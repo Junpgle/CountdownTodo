@@ -12,6 +12,7 @@ import '../storage_service.dart';
 import '../utils/app_image_filters.dart';
 import '../utils/app_platform.dart';
 import '../utils/theme_color_tokens.dart';
+import 'app_skeleton.dart';
 import 'app_state_views.dart';
 import 'optional_liquid_glass_backdrop.dart';
 import 'platform_backdrop_filter.dart';
@@ -132,6 +133,8 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay>
   final TextEditingController _controller = TextEditingController();
   final FocusNode _inputFocusNode = FocusNode();
   final FocusNode _keyboardFocusNode = FocusNode();
+  final GlobalKey _contentBoundaryKey = GlobalKey();
+  final GlobalKey _searchInputKey = GlobalKey();
   late AnimationController _animController;
   late Animation<double> _fadeAnimation;
 
@@ -488,107 +491,120 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay>
             SafeArea(
               child: AnimatedBuilder(
                 animation: _animController,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: isCompact ? size.width : 1180,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final maxHeight = constraints.maxHeight;
-                        final topMargin =
-                            isCompact && (keyboardInset > 0 || _resultRouteOpen)
-                            ? 16.0
-                            : 60.0;
-                        const horizontalMargin = 20.0;
-                        const bottomMargin = 20.0;
-                        const minPanelHeight = 200.0;
-                        final keyboardAdjustedMaxHeight =
-                            (maxHeight - keyboardInset).clamp(0.0, maxHeight);
-                        final availableHeight =
-                            (keyboardAdjustedMaxHeight -
-                                    topMargin -
-                                    bottomMargin)
-                                .clamp(0.0, maxHeight);
-                        final panelHeight = availableHeight < minPanelHeight
-                            ? availableHeight
-                            : availableHeight.clamp(minPanelHeight, maxHeight);
-
-                        return Container(
-                          margin: EdgeInsets.fromLTRB(
-                            horizontalMargin,
-                            topMargin,
-                            horizontalMargin,
-                            bottomMargin,
-                          ),
-                          padding: const EdgeInsets.all(16),
-                          constraints: BoxConstraints(maxHeight: panelHeight),
-                          decoration: BoxDecoration(
-                            color: panelColor,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
-                              color: colorScheme.outlineVariant,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: colorScheme.shadow.withValues(
-                                  alpha: isDark ? 0.25 : 0.12,
-                                ),
-                                blurRadius: 36,
-                                offset: const Offset(0, 18),
-                              ),
-                            ],
-                          ),
-                          child: LayoutBuilder(
-                            builder: (context, contentConstraints) {
-                              final header = [
-                                _buildSearchInput(colorScheme, isDark),
-                                const SizedBox(height: 8),
-                                _buildSearchScopeHint(colorScheme, isDark),
-                                const SizedBox(height: 12),
-                              ];
-                              // On landscape with a keyboard, keep all controls
-                              // reachable by scrolling instead of overflowing.
-                              if (contentConstraints.maxHeight < 240) {
-                                return SingleChildScrollView(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      ...header,
-                                      if (hasResultsPanel)
-                                        SizedBox(
-                                          height: 200,
-                                          child: _buildResultsPanel(
-                                            colorScheme,
-                                            isDark,
-                                            size,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
+                child: RepaintBoundary(
+                  key: _contentBoundaryKey,
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: isCompact ? size.width : 1180,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final maxHeight = constraints.maxHeight;
+                          final topMargin =
+                              isCompact &&
+                                  (keyboardInset > 0 || _resultRouteOpen)
+                              ? 16.0
+                              : 60.0;
+                          const horizontalMargin = 20.0;
+                          const bottomMargin = 20.0;
+                          const minPanelHeight = 200.0;
+                          final keyboardAdjustedMaxHeight =
+                              (maxHeight - keyboardInset).clamp(0.0, maxHeight);
+                          final availableHeight =
+                              (keyboardAdjustedMaxHeight -
+                                      topMargin -
+                                      bottomMargin)
+                                  .clamp(0.0, maxHeight);
+                          final panelHeight = availableHeight < minPanelHeight
+                              ? availableHeight
+                              : availableHeight.clamp(
+                                  minPanelHeight,
+                                  maxHeight,
                                 );
-                              }
-                              return Column(
-                                mainAxisSize: hasResultsPanel
-                                    ? MainAxisSize.max
-                                    : MainAxisSize.min,
-                                children: [
-                                  ...header,
-                                  if (hasResultsPanel)
-                                    Expanded(
-                                      child: _buildResultsPanel(
-                                        colorScheme,
-                                        isDark,
-                                        size,
-                                      ),
+
+                          return Container(
+                            margin: EdgeInsets.fromLTRB(
+                              horizontalMargin,
+                              topMargin,
+                              horizontalMargin,
+                              bottomMargin,
+                            ),
+                            padding: const EdgeInsets.all(16),
+                            constraints: BoxConstraints(maxHeight: panelHeight),
+                            decoration: BoxDecoration(
+                              color: panelColor,
+                              borderRadius: BorderRadius.circular(28),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: colorScheme.shadow.withValues(
+                                    alpha: isDark ? 0.25 : 0.12,
+                                  ),
+                                  blurRadius: 36,
+                                  offset: const Offset(0, 18),
+                                ),
+                              ],
+                            ),
+                            child: LayoutBuilder(
+                              builder: (context, contentConstraints) {
+                                final header = [
+                                  KeyedSubtree(
+                                    key: _searchInputKey,
+                                    child: _buildSearchInput(
+                                      colorScheme,
+                                      isDark,
                                     ),
-                                ],
-                              );
-                            },
-                          ),
-                        );
-                      },
+                                  ),
+                                  const SizedBox(height: 8),
+                                  _buildSearchScopeHint(colorScheme, isDark),
+                                  const SizedBox(height: 12),
+                                ];
+                                // On landscape with a keyboard, keep all controls
+                                // reachable by scrolling instead of overflowing.
+                                if (contentConstraints.maxHeight < 240) {
+                                  return SingleChildScrollView(
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ...header,
+                                        if (hasResultsPanel)
+                                          SizedBox(
+                                            height: 200,
+                                            child: _buildResultsPanel(
+                                              colorScheme,
+                                              isDark,
+                                              size,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  );
+                                }
+                                return Column(
+                                  mainAxisSize: hasResultsPanel
+                                      ? MainAxisSize.max
+                                      : MainAxisSize.min,
+                                  children: [
+                                    ...header,
+                                    if (hasResultsPanel)
+                                      Expanded(
+                                        child: _buildResultsPanel(
+                                          colorScheme,
+                                          isDark,
+                                          size,
+                                        ),
+                                      ),
+                                  ],
+                                );
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -799,138 +815,154 @@ class _GlobalSearchOverlayState extends State<GlobalSearchOverlay>
     bool isDark,
     Size screenSize,
   ) {
-    if (_results.isEmpty && _isSearching) {
-      return _buildSearchSkeleton(isDark, screenSize);
-    }
-    if (_results.isEmpty && !_isSearching) {
-      return _buildEmptyState(colorScheme, isDark);
-    }
+    return AppSkeletonSwitcher(
+      isLoading: _results.isEmpty && _isSearching,
+      skeletonBuilder: (_) => _buildSearchSkeleton(isDark, screenSize),
+      childBuilder: (_) {
+        if (_results.isEmpty && !_isSearching) {
+          return _buildEmptyState(colorScheme, isDark);
+        }
 
-    final dateQueryHint = _extractDateQueryHint();
+        final dateQueryHint = _extractDateQueryHint();
 
-    final groups = _groupResults();
-    final sections = <_SearchSectionLayoutItem>[];
+        final groups = _groupResults();
+        final sections = <_SearchSectionLayoutItem>[];
 
-    for (var entry in groups.entries) {
-      final type = entry.key;
-      final items = entry.value;
-      final meta = _typeMeta[type] ?? const _TypeMeta('其他', Icons.help_outline);
-      final isExpanded = _expanded[type] ?? false;
-      final displayItems = isExpanded ? items : items.take(3).toList();
-      final hasMore = items.length > 3 && !isExpanded;
-      final estimatedHeight =
-          58 + (displayItems.length * 86.0) + (hasMore ? 38 : 0);
+        for (var entry in groups.entries) {
+          final type = entry.key;
+          final items = entry.value;
+          final meta =
+              _typeMeta[type] ?? const _TypeMeta('其他', Icons.help_outline);
+          final isExpanded = _expanded[type] ?? false;
+          final displayItems = isExpanded ? items : items.take(3).toList();
+          final hasMore = items.length > 3 && !isExpanded;
+          final estimatedHeight =
+              58 + (displayItems.length * 86.0) + (hasMore ? 38 : 0);
 
-      sections.add(
-        _SearchSectionLayoutItem(
-          widget: _buildSection(
-            type: type,
-            meta: meta,
-            items: displayItems,
-            hasMore: hasMore,
-            totalCount: items.length,
-            colorScheme: colorScheme,
-            isDark: isDark,
-          ),
-          estimatedHeight: estimatedHeight,
-        ),
-      );
-    }
-
-    final isCompact = screenSize.shortestSide < 600;
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final banner = dateQueryHint == null
-            ? const SizedBox.shrink()
-            : Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isDark
-                        ? colorScheme.surfaceContainerHighest
-                        : colorScheme.primary.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(
-                      color: colorScheme.primary.withValues(
-                        alpha: isDark ? 0.18 : 0.12,
-                      ),
-                    ),
-                  ),
-                  child: Text(
-                    dateQueryHint,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: isDark
-                          ? colorScheme.onSurface
-                          : colorScheme.primary,
-                    ),
-                  ),
-                ),
-              );
-
-        final useTwoColumns = !isCompact && constraints.maxWidth >= 960;
-        if (!useTwoColumns) {
-          return SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [banner, ...sections.map((section) => section.widget)],
+          sections.add(
+            _SearchSectionLayoutItem(
+              widget: _buildSection(
+                type: type,
+                meta: meta,
+                items: displayItems,
+                hasMore: hasMore,
+                totalCount: items.length,
+                colorScheme: colorScheme,
+                isDark: isDark,
+              ),
+              estimatedHeight: estimatedHeight,
             ),
           );
         }
 
-        final gutter = 12.0;
-        final columnWidth = (constraints.maxWidth - gutter) / 2;
-        final leftColumn = <Widget>[];
-        final rightColumn = <Widget>[];
-        double leftHeight = 0;
-        double rightHeight = 0;
+        final isCompact = screenSize.shortestSide < 600;
 
-        for (final section in sections) {
-          final wrapped = SizedBox(width: columnWidth, child: section.widget);
-          if (leftHeight <= rightHeight) {
-            leftColumn.add(wrapped);
-            leftHeight += section.estimatedHeight;
-          } else {
-            rightColumn.add(wrapped);
-            rightHeight += section.estimatedHeight;
-          }
-        }
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final banner = dateQueryHint == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? colorScheme.surfaceContainerHighest
+                            : colorScheme.primary.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: colorScheme.primary.withValues(
+                            alpha: isDark ? 0.18 : 0.12,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        dateQueryHint,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: isDark
+                              ? colorScheme.onSurface
+                              : colorScheme.primary,
+                        ),
+                      ),
+                    ),
+                  );
 
-        Widget buildColumn(List<Widget> children) {
-          if (children.isEmpty) return const SizedBox.shrink();
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                children[i],
-                if (i != children.length - 1) const SizedBox(height: 12),
-              ],
-            ],
-          );
-        }
+            final useTwoColumns = !isCompact && constraints.maxWidth >= 960;
+            if (!useTwoColumns) {
+              return SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    banner,
+                    ...sections.map((section) => section.widget),
+                  ],
+                ),
+              );
+            }
 
-        return SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              banner,
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            final gutter = 12.0;
+            final columnWidth = (constraints.maxWidth - gutter) / 2;
+            final leftColumn = <Widget>[];
+            final rightColumn = <Widget>[];
+            double leftHeight = 0;
+            double rightHeight = 0;
+
+            for (final section in sections) {
+              final wrapped = SizedBox(
+                width: columnWidth,
+                child: section.widget,
+              );
+              if (leftHeight <= rightHeight) {
+                leftColumn.add(wrapped);
+                leftHeight += section.estimatedHeight;
+              } else {
+                rightColumn.add(wrapped);
+                rightHeight += section.estimatedHeight;
+              }
+            }
+
+            Widget buildColumn(List<Widget> children) {
+              if (children.isEmpty) return const SizedBox.shrink();
+              return Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(width: columnWidth, child: buildColumn(leftColumn)),
-                  const SizedBox(width: 12),
-                  SizedBox(width: columnWidth, child: buildColumn(rightColumn)),
+                  for (var i = 0; i < children.length; i++) ...[
+                    children[i],
+                    if (i != children.length - 1) const SizedBox(height: 12),
+                  ],
+                ],
+              );
+            }
+
+            return SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  banner,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: columnWidth,
+                        child: buildColumn(leftColumn),
+                      ),
+                      const SizedBox(width: 12),
+                      SizedBox(
+                        width: columnWidth,
+                        child: buildColumn(rightColumn),
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );

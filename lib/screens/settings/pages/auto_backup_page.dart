@@ -246,17 +246,19 @@ class _AutoBackupPageState extends State<AutoBackupPage> {
       body: floatingGlassSettingsBody(
         context,
         standalone: standalone,
-        child: _isLoading
-            ? AppSkeletonSettingsPage(
-                topPadding: standalone
-                    ? floatingGlassSettingsContentTopInset(context)
-                    : 16,
-                sectionCount: 2,
-                rowsPerSection: 3,
-              )
-            : !AutoBackupService.isSupported
-            ? _buildWebUnsupportedView(colorScheme)
-            : _buildContent(colorScheme, standalone: standalone),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonSettingsPage(
+            topPadding: standalone
+                ? floatingGlassSettingsContentTopInset(context)
+                : 16,
+            sectionCount: 2,
+            rowsPerSection: 3,
+          ),
+          childBuilder: (_) => !AutoBackupService.isSupported
+              ? _buildWebUnsupportedView(colorScheme)
+              : _buildContent(colorScheme, standalone: standalone),
+        ),
       ),
     );
   }

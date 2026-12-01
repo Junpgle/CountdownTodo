@@ -417,93 +417,99 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
       fallbackDecoration: fallbackDecoration,
       padding: const EdgeInsets.all(18),
       width: double.infinity,
-      child: (_isLoading && !_hasLoaded)
-          ? AppSkeletonScope(
-              isLightSurface: widget.isLight && isDark,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: AppSkeletonSwitcher(
+        isLoading: _isLoading && !_hasLoaded,
+        expand: false,
+        slideOffset: 6.0,
+        skeletonBuilder: (_) => AppSkeletonScope(
+          isLightSurface: widget.isLight && isDark,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 16),
-                        SizedBox(width: 8),
-                        AppSkeletonLine(width: 86, height: 12),
-                        SizedBox(width: 10),
-                        Expanded(child: AppSkeletonLine(height: 11)),
-                      ],
-                    ),
-                    SizedBox(height: 14),
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 10),
-                        SizedBox(width: 10),
-                        AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
-                        SizedBox(width: 10),
-                        Expanded(child: AppSkeletonLine(height: 13)),
-                      ],
-                    ),
-                    SizedBox(height: 10),
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 10),
-                        SizedBox(width: 10),
-                        AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: 0.72,
-                              child: AppSkeletonLine(height: 13),
-                            ),
-                          ),
+                    AppSkeletonCircle(size: 16),
+                    SizedBox(width: 8),
+                    AppSkeletonLine(width: 86, height: 12),
+                    SizedBox(width: 10),
+                    Expanded(child: AppSkeletonLine(height: 11)),
+                  ],
+                ),
+                SizedBox(height: 14),
+                Row(
+                  children: [
+                    AppSkeletonCircle(size: 10),
+                    SizedBox(width: 10),
+                    AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
+                    SizedBox(width: 10),
+                    Expanded(child: AppSkeletonLine(height: 13)),
+                  ],
+                ),
+                SizedBox(height: 10),
+                Row(
+                  children: [
+                    AppSkeletonCircle(size: 10),
+                    SizedBox(width: 10),
+                    AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.72,
+                          child: AppSkeletonLine(height: 13),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            )
-          : _events.isEmpty
-          ? _buildEmptyState(colorScheme, isDark)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. 顶部全天轨迹跨度概览
-                _buildHeaderStrip(colorScheme, isDark),
-
-                // 2. 真实时间流节点（折叠时平滑收起）
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                  child: _collapsed
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 垂直微型时光流
-                            _buildTimelineStream(colorScheme, isDark),
-                            // 底部进入完整报告按钮
-                            _buildBottomAction(colorScheme, isDark),
-                          ],
-                        ),
-                ),
               ],
             ),
+          ),
+        ),
+        childBuilder: (_) => _events.isEmpty
+            ? _buildEmptyState(colorScheme, isDark)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. 顶部全天轨迹跨度概览
+                  _buildHeaderStrip(colorScheme, isDark),
+
+                  // 2. 真实时间流节点（折叠时平滑收起）
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeInOut,
+                    child: _collapsed
+                        ? const SizedBox.shrink()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                child: Divider(
+                                  height: 1,
+                                  thickness: 0.8,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                ),
+                              ),
+                              // 垂直微型时光流
+                              _buildTimelineStream(colorScheme, isDark),
+                              // 底部进入完整报告按钮
+                              _buildBottomAction(colorScheme, isDark),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 

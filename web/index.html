@@ -820,6 +820,14 @@
       }
 
       window.cdtOpenFullApp = function () {
+        if (window.history && typeof window.history.replaceState === 'function') {
+          try {
+            var baseEl = document.querySelector('base');
+            var baseHref = baseEl && baseEl.getAttribute('href');
+            var targetUrl = (baseHref && baseHref.indexOf('$') === -1) ? baseHref : '/';
+            window.history.replaceState(null, '', targetUrl);
+          } catch (_) {}
+        }
         var shareRoot = document.getElementById('share-root');
         if (shareRoot) shareRoot.remove();
         bootFlutterApp();

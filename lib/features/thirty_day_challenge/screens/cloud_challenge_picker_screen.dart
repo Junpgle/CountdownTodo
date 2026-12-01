@@ -416,18 +416,20 @@ class _CloudChallengePickerScreenState
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: kToolbarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: floatingGlassTopBarHeight(context) + 12,
-                showFilterChips: true,
-                itemCount: 5,
-                itemHeight: 108,
-              )
-            : _error != null
-            ? _buildErrorState(scheme)
-            : catalog == null
-            ? _buildErrorState(scheme)
-            : _buildCatalog(catalog, scheme),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: floatingGlassTopBarHeight(context) + 12,
+            showFilterChips: true,
+            itemCount: 5,
+            itemHeight: 108,
+          ),
+          childBuilder: (_) => _error != null
+              ? _buildErrorState(scheme)
+              : catalog == null
+              ? _buildErrorState(scheme)
+              : _buildCatalog(catalog, scheme),
+        ),
       ),
       bottomNavigationBar: useFloatingBottomBar
           ? SafeArea(

@@ -273,42 +273,44 @@ class _RebindTagPageState extends State<RebindTagPage>
         context,
         standalone: true,
         topBarHeight: kToolbarHeight + kTextTabBarHeight,
-        child: _isLoading
-            ? const AppSkeletonListPage(
-                topPadding: kToolbarHeight + kTextTabBarHeight + 12,
-                itemCount: 6,
-                itemHeight: 68,
-              )
-            : Padding(
-                padding: EdgeInsets.only(
-                  top:
-                      floatingGlassSettingsContentTopInset(context) +
-                      kTextTabBarHeight,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => const AppSkeletonListPage(
+            topPadding: kToolbarHeight + kTextTabBarHeight + 12,
+            itemCount: 6,
+            itemHeight: 68,
+          ),
+          childBuilder: (_) => Padding(
+            padding: EdgeInsets.only(
+              top:
+                  floatingGlassSettingsContentTopInset(context) +
+                  kTextTabBarHeight,
+            ),
+            child: Column(
+              children: [
+                // 旧标签选择区域
+                _buildOldTagSelector(colorScheme),
+
+                // 新标签选择区域
+                _buildNewTagSelector(colorScheme),
+
+                // 筛选工具栏
+                _buildFilterToolbar(colorScheme),
+
+                // 记录列表
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildPomodoroList(colorScheme),
+                      _buildTimeLogList(colorScheme),
+                    ],
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    // 旧标签选择区域
-                    _buildOldTagSelector(colorScheme),
-
-                    // 新标签选择区域
-                    _buildNewTagSelector(colorScheme),
-
-                    // 筛选工具栏
-                    _buildFilterToolbar(colorScheme),
-
-                    // 记录列表
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildPomodoroList(colorScheme),
-                          _buildTimeLogList(colorScheme),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
+            ),
+          ),
+        ),
       ),
       floatingActionButton:
           (_selectedOldTagUuids.isNotEmpty &&

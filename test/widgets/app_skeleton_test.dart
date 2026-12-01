@@ -418,4 +418,235 @@ void main() {
       },
     );
   });
+
+  group('AppSkeletonSwitcher', () {
+    testWidgets(
+      'wipes top-to-bottom from skeleton to loaded content and drops ShaderMask when settled',
+      (tester) async {
+        var isLoading = true;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return AppSkeletonSwitcher(
+                    isLoading: isLoading,
+                    skeletonBuilder: (_) => const SizedBox(
+                      key: ValueKey<String>('test-skeleton'),
+                      child: AppSkeletonListPage(itemCount: 2),
+                    ),
+                    childBuilder: (_) => const Center(
+                      key: ValueKey<String>('test-content'),
+                      child: Text('Loaded UI'),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        final switcherMaskFinder = find.descendant(
+          of: find.byType(AppSkeletonSwitcher),
+          matching: find.byType(ShaderMask),
+        );
+
+        expect(
+          find.byKey(const ValueKey<String>('test-skeleton')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('test-content')),
+          findsNothing,
+        );
+        expect(switcherMaskFinder, findsNothing);
+
+        setHostState(() => isLoading = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 150));
+
+        expect(
+          find.byKey(const ValueKey<String>('test-skeleton')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('test-content')),
+          findsOneWidget,
+        );
+        expect(switcherMaskFinder, findsNWidgets(2));
+
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey<String>('test-skeleton')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const ValueKey<String>('test-content')),
+          findsOneWidget,
+        );
+        expect(switcherMaskFinder, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'expand=false lays out cleanly inside unbounded SingleChildScrollView Column',
+      (tester) async {
+        var isLoading = true;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        AppSkeletonSwitcher(
+                          isLoading: isLoading,
+                          expand: false,
+                          slideOffset: 6.0,
+                          skeletonBuilder: (_) => const SizedBox(
+                            key: ValueKey<String>('inline-skeleton'),
+                            height: 48,
+                          ),
+                          childBuilder: (_) => const SizedBox(
+                            key: ValueKey<String>('inline-content'),
+                            height: 72,
+                            child: Text('Inline Loaded'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        setHostState(() => isLoading = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+
+        await tester.pumpAndSettle();
+        expect(find.text('Inline Loaded'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'switches immediately without scheduling frames when disableAnimations is true',
+      (tester) async {
+        var isLoading = true;
+        late StateSetter setHostState;
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(disableAnimations: true),
+              child: Scaffold(
+                body: StatefulBuilder(
+                  builder: (context, setState) {
+                    setHostState = setState;
+                    return AppSkeletonSwitcher(
+                      isLoading: isLoading,
+                      skeletonBuilder: (_) => const SizedBox(
+                        key: ValueKey<String>('noanim-skeleton'),
+                      ),
+                      childBuilder: (_) => const Text('Immediate Content'),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(SchedulerBinding.instance.transientCallbackCount, 0);
+
+        setHostState(() => isLoading = false);
+        await tester.pump();
+
+        expect(SchedulerBinding.instance.transientCallbackCount, 0);
+        expect(
+          find.byKey(const ValueKey<String>('noanim-skeleton')),
+          findsNothing,
+        );
+        expect(find.text('Immediate Content'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byType(AppSkeletonSwitcher),
+            matching: find.byType(ShaderMask),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'preserves child state and scroll offset across transition settle',
+      (tester) async {
+        var isLoading = true;
+        late StateSetter setHostState;
+        final scrollController = ScrollController();
+        addTearDown(scrollController.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: StatefulBuilder(
+                builder: (context, setState) {
+                  setHostState = setState;
+                  return AppSkeletonSwitcher(
+                    isLoading: isLoading,
+                    skeletonBuilder: (_) => const SizedBox(
+                      key: ValueKey<String>('state-skeleton'),
+                      child: AppSkeletonListPage(itemCount: 2),
+                    ),
+                    childBuilder: (_) => ListView.builder(
+                      controller: scrollController,
+                      itemCount: 30,
+                      itemBuilder: (_, index) =>
+                          SizedBox(height: 60, child: Text('Item $index')),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        setHostState(() => isLoading = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+
+        expect(find.text('Item 0'), findsOneWidget);
+        scrollController.jumpTo(240);
+        await tester.pump();
+        expect(scrollController.offset, 240);
+
+        await tester.pumpAndSettle();
+
+        expect(scrollController.offset, 240);
+        expect(
+          find.descendant(
+            of: find.byType(AppSkeletonSwitcher),
+            matching: find.byType(ShaderMask),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }

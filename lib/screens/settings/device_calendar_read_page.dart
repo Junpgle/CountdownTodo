@@ -226,32 +226,47 @@ class _DeviceCalendarReadPageState extends State<DeviceCalendarReadPage> {
                 padding: EdgeInsets.only(top: 16),
                 child: Text('仅 Android 和 iPhone 支持读取手机系统日历。'),
               )
-            else if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: AppSkeletonSettingsSection(rows: 3, showHeader: false),
-              )
-            else if (_permissionGranted) ...[
-              const SizedBox(height: 20),
-              Text('可读取的日历', style: Theme.of(context).textTheme.titleSmall),
-              const SizedBox(height: 8),
-              if (_sources.isEmpty)
-                const Text('系统没有返回可读取的日历。')
-              else
-                ..._sources.map(
-                  (source) => ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                    leading: Icon(
-                      Icons.calendar_today_outlined,
-                      color: colors.primary,
-                    ),
-                    title: Text(source.name),
-                    subtitle: source.account == null
-                        ? null
-                        : Text(source.account!),
-                  ),
+            else
+              AppSkeletonSwitcher(
+                isLoading: _loading,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: AppSkeletonSettingsSection(rows: 3, showHeader: false),
                 ),
-            ],
+                childBuilder: (_) => _permissionGranted
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 20),
+                          Text(
+                            '可读取的日历',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 8),
+                          if (_sources.isEmpty)
+                            const Text('系统没有返回可读取的日历。')
+                          else
+                            ..._sources.map(
+                              (source) => ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                leading: Icon(
+                                  Icons.calendar_today_outlined,
+                                  color: colors.primary,
+                                ),
+                                title: Text(source.name),
+                                subtitle: source.account == null
+                                    ? null
+                                    : Text(source.account!),
+                              ),
+                            ),
+                        ],
+                      )
+                    : const SizedBox.shrink(),
+              ),
             if (AppPlatform.isIOS)
               const Padding(
                 padding: EdgeInsets.only(top: 12),

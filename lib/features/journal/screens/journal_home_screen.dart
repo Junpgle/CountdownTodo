@@ -251,49 +251,51 @@ class _JournalHomeScreenState extends State<JournalHomeScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                horizontalPadding: isWide ? 40 : 16,
-                useTwoColumnsOnWide: true,
-                wideBreakpoint: 900,
-                narrowColumns: _isPhotoWall ? 2 : 1,
-                wideColumns: _isPhotoWall ? 4 : 2,
-                itemCount: _isPhotoWall ? 8 : 6,
-                itemHeight: 112,
-              )
-            : entries.isEmpty
-            ? _JournalEmptyState(
-                hasSearch: _query.isNotEmpty,
-                onClearSearch: () async {
-                  setState(() {
-                    _query = '';
-                    _searchController.clear();
-                  });
-                  await _loadEntries();
-                },
-              )
-            : RefreshIndicator(
-                onRefresh: _loadEntries,
-                child: _isPhotoWall
-                    ? _PhotoWall(
-                        topPadding: topBarHeight,
-                        entries: entries,
-                        isWide: isWide,
-                        controller: _scrollController,
-                        accountId: widget.username,
-                        onTap: _openEntry,
-                      )
-                    : _Timeline(
-                        topPadding: topBarHeight,
-                        entries: entries,
-                        isWide: isWide,
-                        controller: _scrollController,
-                        isLoadingMore: _isLoadingMore,
-                        accountId: widget.username,
-                        onTap: _openEntry,
-                      ),
-              ),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            horizontalPadding: isWide ? 40 : 16,
+            useTwoColumnsOnWide: true,
+            wideBreakpoint: 900,
+            narrowColumns: _isPhotoWall ? 2 : 1,
+            wideColumns: _isPhotoWall ? 4 : 2,
+            itemCount: _isPhotoWall ? 8 : 6,
+            itemHeight: 112,
+          ),
+          childBuilder: (_) => entries.isEmpty
+              ? _JournalEmptyState(
+                  hasSearch: _query.isNotEmpty,
+                  onClearSearch: () async {
+                    setState(() {
+                      _query = '';
+                      _searchController.clear();
+                    });
+                    await _loadEntries();
+                  },
+                )
+              : RefreshIndicator(
+                  onRefresh: _loadEntries,
+                  child: _isPhotoWall
+                      ? _PhotoWall(
+                          topPadding: topBarHeight,
+                          entries: entries,
+                          isWide: isWide,
+                          controller: _scrollController,
+                          accountId: widget.username,
+                          onTap: _openEntry,
+                        )
+                      : _Timeline(
+                          topPadding: topBarHeight,
+                          entries: entries,
+                          isWide: isWide,
+                          controller: _scrollController,
+                          isLoadingMore: _isLoadingMore,
+                          accountId: widget.username,
+                          onTap: _openEntry,
+                        ),
+                ),
+        ),
       ),
       floatingActionButton: FloatingGlassActionButton.extended(
         onPressed: _createEntry,

@@ -259,67 +259,66 @@ class _ChallengeCenterScreenState extends State<ChallengeCenterScreen> {
           ),
         ],
       ),
-      body: _isLoading
-          ? AppSkeletonDashboardPage(
-              topPadding: floatingGlassTopBarHeight(context) + 16,
-              maxWidth: 1080,
-              showMetricGrid: true,
-              showChart: false,
-              listCount: 4,
-              wideLayout: AppSkeletonDashboardWideLayout.metricsAndGrid,
-              wideBreakpoint: 760,
-              wideHorizontalPadding: 28,
-              wideListColumns: 2,
-            )
-          : FloatingGlassTopBarContentFade(
-              topBarHeight: kToolbarHeight,
-              child: Stack(
-                children: [
-                  Positioned.fill(child: _buildBackdrop(scheme)),
-                  RefreshIndicator(
-                    onRefresh: () => _load(showLoading: false),
-                    color: scheme.primary,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isWide = constraints.maxWidth >= 760;
-                        return SingleChildScrollView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(
-                            isWide ? 28 : 16,
-                            floatingGlassTopBarHeight(context) + 16,
-                            isWide ? 28 : 16,
-                            40,
+      body: AppSkeletonSwitcher(
+        isLoading: _isLoading,
+        skeletonBuilder: (_) => AppSkeletonDashboardPage(
+          topPadding: floatingGlassTopBarHeight(context) + 16,
+          maxWidth: 1080,
+          showMetricGrid: true,
+          showChart: false,
+          listCount: 4,
+          wideLayout: AppSkeletonDashboardWideLayout.metricsAndGrid,
+          wideBreakpoint: 760,
+          wideHorizontalPadding: 28,
+          wideListColumns: 2,
+        ),
+        childBuilder: (_) => FloatingGlassTopBarContentFade(
+          topBarHeight: kToolbarHeight,
+          child: Stack(
+            children: [
+              Positioned.fill(child: _buildBackdrop(scheme)),
+              RefreshIndicator(
+                onRefresh: () => _load(showLoading: false),
+                color: scheme.primary,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final isWide = constraints.maxWidth >= 760;
+                    return SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: EdgeInsets.fromLTRB(
+                        isWide ? 28 : 16,
+                        floatingGlassTopBarHeight(context) + 16,
+                        isWide ? 28 : 16,
+                        40,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 1080),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHero(scheme, isWide: isWide),
+                              const SizedBox(height: 28),
+                              if (_hasStarted && _currentChallenge != null)
+                                _buildActiveSection(scheme, _currentChallenge!)
+                              else
+                                _buildEmptyState(scheme),
+                              const SizedBox(height: 28),
+                              _buildStartSection(scheme, isWide: isWide),
+                              const SizedBox(height: 28),
+                              _buildRulesSection(scheme, isWide: isWide),
+                            ],
                           ),
-                          child: Center(
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 1080),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _buildHero(scheme, isWide: isWide),
-                                  const SizedBox(height: 28),
-                                  if (_hasStarted && _currentChallenge != null)
-                                    _buildActiveSection(
-                                      scheme,
-                                      _currentChallenge!,
-                                    )
-                                  else
-                                    _buildEmptyState(scheme),
-                                  const SizedBox(height: 28),
-                                  _buildStartSection(scheme, isWide: isWide),
-                                  const SizedBox(height: 28),
-                                  _buildRulesSection(scheme, isWide: isWide),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

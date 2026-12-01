@@ -450,16 +450,18 @@ class _FinanceBillImportScreenState extends State<FinanceBillImportScreen> {
       bottomNavigationBar: result == null ? null : _buildBottomBar(context),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isParsing
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                showHeroCard: true,
-                itemCount: 5,
-                itemHeight: 74,
-              )
-            : result == null
-            ? _buildEmptyState(context, topBarHeight)
-            : _buildPreviewBody(context, topBarHeight, result),
+        child: AppSkeletonSwitcher(
+          isLoading: _isParsing,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            showHeroCard: true,
+            itemCount: 5,
+            itemHeight: 74,
+          ),
+          childBuilder: (_) => result == null
+              ? _buildEmptyState(context, topBarHeight)
+              : _buildPreviewBody(context, topBarHeight, result),
+        ),
       ),
     );
   }

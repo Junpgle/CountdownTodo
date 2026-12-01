@@ -296,13 +296,17 @@ class _DataImportPageState extends State<DataImportPage> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final parsingOrPreview = <Widget>[
-      if (_isParsing)
-        const Padding(
+      AppSkeletonSwitcher(
+        isLoading: _isParsing,
+        expand: false,
+        slideOffset: 6.0,
+        skeletonBuilder: (_) => const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
           child: AppSkeletonSettingsSection(rows: 3, showHeader: false),
-        )
-      else if (_preview != null)
-        _buildPreviewSection(),
+        ),
+        childBuilder: (_) =>
+            _preview != null ? _buildPreviewSection() : const SizedBox.shrink(),
+      ),
     ];
     final restoreActions = <Widget>[
       if (!_isParsing && _preview != null) ...[

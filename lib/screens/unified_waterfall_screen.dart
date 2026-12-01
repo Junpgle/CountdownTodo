@@ -7,6 +7,7 @@ import '../storage_service.dart';
 import '../utils/time_utils.dart';
 import '../utils/app_dialogs.dart';
 import '../widgets/optional_liquid_glass_surface.dart';
+import '../widgets/app_skeleton.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/team_heatmap_widget.dart';
 import '../widgets/app_sheet_widgets.dart';
@@ -305,199 +306,195 @@ class _UnifiedWaterfallScreenState extends State<UnifiedWaterfallScreen> {
 
     return Scaffold(
       backgroundColor: bgColor,
-      body: _isLoading
-          ? _buildSkeleton(isDark)
-          : GestureDetector(
-              onScaleUpdate: _handleScaleUpdate,
-              child: OptionalLiquidGlassScrollOptimizer(
-                child: CustomScrollView(
-                physics: const BouncingScrollPhysics(
-                  parent: AlwaysScrollableScrollPhysics(),
-                ),
-                slivers: [
-                  FloatingGlassSliverAppBar(
-                    floating: true,
-                    pinned: true,
-                    expandedHeight: 60,
-                    elevation: 0,
-                    backgroundColor: Colors.transparent,
-                    flexibleSpace: const FloatingGlassTopBarBackground(),
-                    title: const Text(
-                      '全景汇聚看板',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5,
+      body: AppSkeletonSwitcher(
+        isLoading: _isLoading,
+        skeletonBuilder: (_) => _buildSkeleton(isDark),
+        childBuilder: (_) => GestureDetector(
+          onScaleUpdate: _handleScaleUpdate,
+          child: OptionalLiquidGlassScrollOptimizer(
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              slivers: [
+                FloatingGlassSliverAppBar(
+                  floating: true,
+                  pinned: true,
+                  expandedHeight: 60,
+                  elevation: 0,
+                  backgroundColor: Colors.transparent,
+                  flexibleSpace: const FloatingGlassTopBarBackground(),
+                  title: const Text(
+                    '全景汇聚看板',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  centerTitle: false,
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: IconButton(
+                        icon: const Icon(Icons.refresh_rounded),
+                        tooltip: '刷新数据',
+                        onPressed: _loadAllTeamData,
                       ),
                     ),
-                    centerTitle: false,
-                    actions: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8.0),
-                        child: IconButton(
-                          icon: const Icon(Icons.refresh_rounded),
-                          tooltip: '刷新数据',
-                          onPressed: _loadAllTeamData,
+                  ],
+                ),
+                FloatingGlassSliverContentFadeGroup(
+                  topBarHeight: floatingGlassTopBarHeight(context),
+                  slivers: [
+                    // 🚀 看板功能区 (热力图 & 甘特图)
+                    SliverToBoxAdapter(
+                      child: OptionalLiquidGlassCard(
+                        margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 24,
+                          horizontal: 16,
                         ),
-                      ),
-                    ],
-                  ),
-                  FloatingGlassSliverContentFadeGroup(
-                    topBarHeight: floatingGlassTopBarHeight(context),
-                    slivers: [
-                      // 🚀 看板功能区 (热力图 & 甘特图)
-                      SliverToBoxAdapter(
-                        child: OptionalLiquidGlassCard(
-                          margin: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 24,
-                            horizontal: 16,
+                        borderRadius: 28,
+                        highContrast: true,
+                        fallbackDecoration: BoxDecoration(
+                          color: Theme.of(context).cardColor,
+                          borderRadius: BorderRadius.circular(28),
+                          border: Border.all(
+                            color: isDark ? Colors.white10 : Colors.transparent,
                           ),
-                          borderRadius: 28,
-                          highContrast: true,
-                          fallbackDecoration: BoxDecoration(
-                            color: Theme.of(context).cardColor,
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(
+                          boxShadow: [
+                            BoxShadow(
                               color: isDark
-                                  ? Colors.white10
-                                  : Colors.transparent,
+                                  ? Colors.black.withValues(alpha: 0.3)
+                                  : Colors.black.withValues(alpha: 0.04),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
                             ),
-                            boxShadow: [
-                              BoxShadow(
+                          ],
+                        ),
+                        child: Column(
+                          children: [
+                            TeamHeatmapWidget(
+                              todos: _allCombinedTodos,
+                              viewDays: _viewDays == 30 ? 35 : _viewDays,
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 20),
+                              child: Divider(
+                                height: 1,
                                 color: isDark
-                                    ? Colors.black.withValues(alpha: 0.3)
-                                    : Colors.black.withValues(alpha: 0.04),
-                                blurRadius: 24,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            children: [
-                              TeamHeatmapWidget(
-                                todos: _allCombinedTodos,
-                                viewDays: _viewDays == 30 ? 35 : _viewDays,
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 20,
-                                ),
-                                child: Divider(
-                                  height: 1,
-                                  color: isDark
-                                      ? Colors.white10
-                                      : Colors.grey.withValues(alpha: 0.1),
-                                ),
-                              ),
-                              TeamGanttWidget(
-                                todos: _allCombinedTodos,
-                                viewDays: _viewDays,
-                                onTodoTap: _showTodoDetails,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // 数据指标行
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: _buildStatChip(
-                                  context,
-                                  "活跃任务",
-                                  "${_allCombinedTodos.length}",
-                                  Theme.of(context).colorScheme.primary,
-                                  Icons.flash_on_rounded,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: _buildStatChip(
-                                  context,
-                                  "团队关联",
-                                  "$_teamLinkedTodoCount",
-                                  Colors.purple,
-                                  Icons.hub_rounded,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
-
-                      // 任务流
-                      _allCombinedTodos.isEmpty
-                          ? SliverFillRemaining(
-                              hasScrollBody: false,
-                              child: Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.task_alt_rounded,
-                                      size: 64,
-                                      color: Colors.grey.withValues(alpha: 0.3),
-                                    ),
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      "暂无活跃的全景任务",
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        color: Colors.grey,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )
-                          : SliverPadding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              sliver: SliverList(
-                                delegate: SliverChildBuilderDelegate(
-                                  (context, index) => _buildWaterfallItem(
-                                    _allCombinedTodos[index],
-                                    isLast:
-                                        index == _allCombinedTodos.length - 1,
-                                  ),
-                                  findChildIndexCallback: (Key key) {
-                                    if (key is ValueKey<String>) {
-                                      final id = key.value;
-                                      final index = _allCombinedTodos
-                                          .indexWhere((t) => t.id == id);
-                                      return index != -1 ? index : null;
-                                    }
-                                    return null;
-                                  },
-                                  childCount: _allCombinedTodos.length,
-                                ),
+                                    ? Colors.white10
+                                    : Colors.grey.withValues(alpha: 0.1),
                               ),
                             ),
-
-                      // 底部留白
-                      SliverToBoxAdapter(
-                        child: SizedBox(
-                          height: MediaQuery.paddingOf(context).bottom + 50,
+                            TeamGanttWidget(
+                              todos: _allCombinedTodos,
+                              viewDays: _viewDays,
+                              onTodoTap: _showTodoDetails,
+                            ),
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
-              ),
+                    ),
+
+                    // 数据指标行
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _buildStatChip(
+                                context,
+                                "活跃任务",
+                                "${_allCombinedTodos.length}",
+                                Theme.of(context).colorScheme.primary,
+                                Icons.flash_on_rounded,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: _buildStatChip(
+                                context,
+                                "团队关联",
+                                "$_teamLinkedTodoCount",
+                                Colors.purple,
+                                Icons.hub_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+
+                    // 任务流
+                    _allCombinedTodos.isEmpty
+                        ? SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.task_alt_rounded,
+                                    size: 64,
+                                    color: Colors.grey.withValues(alpha: 0.3),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    "暂无活跃的全景任务",
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      color: Colors.grey,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) => _buildWaterfallItem(
+                                  _allCombinedTodos[index],
+                                  isLast: index == _allCombinedTodos.length - 1,
+                                ),
+                                findChildIndexCallback: (Key key) {
+                                  if (key is ValueKey<String>) {
+                                    final id = key.value;
+                                    final index = _allCombinedTodos.indexWhere(
+                                      (t) => t.id == id,
+                                    );
+                                    return index != -1 ? index : null;
+                                  }
+                                  return null;
+                                },
+                                childCount: _allCombinedTodos.length,
+                              ),
+                            ),
+                          ),
+
+                    // 底部留白
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: MediaQuery.paddingOf(context).bottom + 50,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 

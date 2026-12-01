@@ -374,7 +374,17 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
       body: floatingGlassSettingsBody(
         context,
         standalone: standalone,
-        child: _buildBody(standalone: standalone),
+        child: AppSkeletonSwitcher(
+          isLoading: _loading,
+          skeletonBuilder: (_) => AppSkeletonSettingsPage(
+            topPadding: standalone
+                ? floatingGlassSettingsContentTopInset(context)
+                : 16,
+            sectionCount: 2,
+            rowsPerSection: 3,
+          ),
+          childBuilder: (_) => _buildBody(standalone: standalone),
+        ),
       ),
       bottomNavigationBar: _loading || _error != null
           ? null
@@ -435,15 +445,6 @@ class _CalendarSyncPageState extends State<CalendarSyncPage> {
   }
 
   Widget _buildBody({required bool standalone}) {
-    if (_loading) {
-      return AppSkeletonSettingsPage(
-        topPadding: standalone
-            ? floatingGlassSettingsContentTopInset(context)
-            : 16,
-        sectionCount: 2,
-        rowsPerSection: 3,
-      );
-    }
     if (_error != null) {
       return Center(
         child: Padding(

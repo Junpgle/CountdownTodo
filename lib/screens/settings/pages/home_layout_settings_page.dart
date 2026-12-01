@@ -396,93 +396,95 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: widget.isEmbedded
-                    ? 16
-                    : floatingGlassSettingsContentTopInset(context),
-                showHeroCard: true,
-                useTwoColumnsOnWide: true,
-                wideBreakpoint: 640,
-                itemCount: 6,
-                itemHeight: 68,
-              )
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  widget.isEmbedded
-                      ? 16
-                      : floatingGlassSettingsContentTopInset(context),
-                  16,
-                  32,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: widget.isEmbedded
+                ? 16
+                : floatingGlassSettingsContentTopInset(context),
+            showHeroCard: true,
+            useTwoColumnsOnWide: true,
+            wideBreakpoint: 640,
+            itemCount: 6,
+            itemHeight: 68,
+          ),
+          childBuilder: (_) => ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              widget.isEmbedded
+                  ? 16
+                  : floatingGlassSettingsContentTopInset(context),
+              16,
+              32,
+            ),
+            children: [
+              if (widget.isEmbedded)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: _buildResetButton(),
                 ),
-                children: [
-                  if (widget.isEmbedded)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: _buildResetButton(),
-                    ),
-                  Text(
-                    isWide
-                        ? '当前为宽屏设备，仅显示宽屏布局。组件可在左右栏之间迁移。'
-                        : '当前为手机端，仅显示手机布局。组件可在首页和专注之间迁移。',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  _buildHabitDisplayLimitSetting(context),
-                  const SizedBox(height: 16),
-                  OptionalLiquidGlassCard(
-                    highContrast: true,
-                    borderRadius: 12,
-                    fallbackDecoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Column(
-                        children: [
-                          SwitchListTile(
-                            title: const Text('今日安排：课程与日程'),
-                            subtitle: const Text('课程、固定日程、系统日历和带时间的待办'),
-                            value: _visibility['agendaSchedules'] ?? true,
-                            onChanged: (value) =>
-                                _setVisibility('agendaSchedules', value),
-                          ),
-                          SwitchListTile(
-                            title: const Text('今日安排：待办规划'),
-                            subtitle: const Text('规划时段、统计和快捷操作'),
-                            value: _visibility['agendaPlans'] ?? true,
-                            onChanged: (value) =>
-                                _setVisibility('agendaPlans', value),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (isWide)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _buildGroup(context, targets[0], targets[1]),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: _buildGroup(context, targets[1], targets[0]),
-                        ),
-                      ],
-                    )
-                  else ...[
-                    _buildGroup(context, targets[0], targets[1]),
-                    const SizedBox(height: 16),
-                    _buildGroup(context, targets[1], targets[0]),
-                  ],
-                ],
+              Text(
+                isWide
+                    ? '当前为宽屏设备，仅显示宽屏布局。组件可在左右栏之间迁移。'
+                    : '当前为手机端，仅显示手机布局。组件可在首页和专注之间迁移。',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
+              const SizedBox(height: 16),
+              _buildHabitDisplayLimitSetting(context),
+              const SizedBox(height: 16),
+              OptionalLiquidGlassCard(
+                highContrast: true,
+                borderRadius: 12,
+                fallbackDecoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Column(
+                    children: [
+                      SwitchListTile(
+                        title: const Text('今日安排：课程与日程'),
+                        subtitle: const Text('课程、固定日程、系统日历和带时间的待办'),
+                        value: _visibility['agendaSchedules'] ?? true,
+                        onChanged: (value) =>
+                            _setVisibility('agendaSchedules', value),
+                      ),
+                      SwitchListTile(
+                        title: const Text('今日安排：待办规划'),
+                        subtitle: const Text('规划时段、统计和快捷操作'),
+                        value: _visibility['agendaPlans'] ?? true,
+                        onChanged: (value) =>
+                            _setVisibility('agendaPlans', value),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (isWide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _buildGroup(context, targets[0], targets[1]),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: _buildGroup(context, targets[1], targets[0]),
+                    ),
+                  ],
+                )
+              else ...[
+                _buildGroup(context, targets[0], targets[1]),
+                const SizedBox(height: 16),
+                _buildGroup(context, targets[1], targets[0]),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -4,6 +4,96 @@ part of 'todo_chat_screen.dart';
 
 const double _todoChatWideSidebarWidth = 304.0;
 
+/// Builds deduplicated preset prompts for the empty AI assistant chat state.
+List<String> buildTodoChatEmptySuggestions({
+  required List<Map<String, dynamic>> todos,
+  required bool hasCourses,
+  required bool hasPomodoroRecords,
+  required bool hasHabits,
+  required bool hasCountdowns,
+  required bool hasConflicts,
+  required bool hasPlanBlocks,
+  required bool hasFixedSchedules,
+  DateTime? now,
+}) {
+  final currentNow = now ?? DateTime.now();
+  final suggestions = <String>[
+    // 1. 基础引导 (恒定)
+    '帮我规划今天的待办',
+    '今天还有哪些空档可以专注？',
+    '分析一下我最近的效率',
+    '有哪些紧急任务需要处理？',
+  ];
+
+  // 2. 基于课程数据
+  if (hasCourses) {
+    suggestions.addAll(['明天的课程表是什么？', '这周我还有多少节课？', '按课程空档规划今天的待办']);
+  }
+
+  // 3. 基于待办状态
+  if (todos.isNotEmpty) {
+    var hasHighPriority = false;
+    var hasOverdue = false;
+    for (final todo in todos) {
+      if (todo['isCompleted'] == true) continue;
+      final priority = todo['priority'];
+      if (priority is num && priority >= 2) {
+        hasHighPriority = true;
+      }
+
+      final dueDate = todo['dueDate'] as String?;
+      if (dueDate == null || dueDate.isEmpty) continue;
+      final date = DateTime.tryParse(dueDate);
+      if (date != null && date.isBefore(currentNow)) {
+        hasOverdue = true;
+      }
+      if (hasHighPriority && hasOverdue) break;
+    }
+    if (hasHighPriority) suggestions.add('列出所有高优先级任务');
+    if (hasOverdue) suggestions.add('有哪些任务已经逾期了？');
+
+    suggestions.addAll(['帮我给这些待办分个类', '预测一下我完成所有任务需要多久']);
+  }
+
+  // 4. 基于专注记录
+  if (hasPomodoroRecords) {
+    suggestions.addAll(['我这周专注时长达标了吗？', '分析我的专注分布情况']);
+  }
+
+  // 5. 基于习惯目标
+  if (hasHabits) {
+    suggestions.addAll(['看看我最近的习惯打卡情况', '哪些习惯今天还没打卡？']);
+  }
+
+  // 6. 基于倒计时/目标
+  if (hasCountdowns) {
+    suggestions.add('最近的考试/目标还有多久？');
+  }
+
+  // 7. 基于规划冲突、规划块与固定日程
+  if (hasConflicts) {
+    suggestions.add('帮我解决目前的规划冲突');
+  }
+  if (hasPlanBlocks) {
+    suggestions.add('检查一下今天的规划块安排');
+  }
+  if (hasFixedSchedules) {
+    suggestions.add('这周有哪些固定日程？');
+  }
+
+  // 8. 通用高频与新能力提示词
+  suggestions.addAll([
+    '帮我记一笔今天午饭 25 元',
+    '看看我这个月的消费汇总',
+    '创建每天喝水 8 杯的习惯',
+    '整理一下我最近的时间日志',
+    '帮我制定一个复习计划',
+    '有哪些建议能让我更自律？',
+  ]);
+
+  return suggestions.toSet().toList(growable: false);
+}
+
 Widget _keepTodoChatButtonBackground(
   BuildContext context,
   Set<WidgetState> states,
@@ -284,9 +374,10 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
   Widget _buildActionRail(bool isDark, ColorScheme colorScheme) {
     final actionMessages = _pendingActionMessages;
     final actionCount = _pendingActionCount;
-    final showSuggestions = _suggestions.isNotEmpty && !_isLoading;
+    final suggestions = List<String>.unmodifiable(_suggestions);
+    final showSuggestions = suggestions.isNotEmpty && !_isLoading;
     final itemCount =
-        actionMessages.length + (showSuggestions ? _suggestions.length + 1 : 0);
+        actionMessages.length + (showSuggestions ? suggestions.length + 1 : 0);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colorScheme.surface,
@@ -368,11 +459,11 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
                   return FadeTransition(opacity: animation, child: child);
                 },
               ),
-              child: actionMessages.isEmpty && _suggestions.isEmpty
+              child: actionMessages.isEmpty && suggestions.isEmpty
                   ? _buildActionRailEmptyState(colorScheme)
                   : ListView.builder(
                       key: ValueKey(
-                        '${actionMessages.length}-${_suggestions.length}',
+                        '${actionMessages.length}-${suggestions.length}',
                       ),
                       padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
                       itemCount: itemCount,
@@ -420,7 +511,7 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 8),
                           child: _buildQuickQuestion(
-                            _suggestions[suggestionIndex],
+                            suggestions[suggestionIndex],
                             compact: true,
                             expand: true,
                           ),
@@ -619,117 +710,141 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
     );
   }
 
+  List<String> _getEmptyStateSuggestions() {
+    return buildTodoChatEmptySuggestions(
+      todos: widget.todos,
+      hasCourses: _courses.isNotEmpty,
+      hasPomodoroRecords: _pomodoroRecords.isNotEmpty,
+      hasHabits: _habitGoals.isNotEmpty,
+      hasCountdowns: widget.countdowns.isNotEmpty,
+      hasConflicts: widget.conflicts.isNotEmpty,
+      hasPlanBlocks: _planBlocks.isNotEmpty,
+      hasFixedSchedules: _fixedSchedules.isNotEmpty,
+    );
+  }
+
   Widget _buildEmptyState(ColorScheme colorScheme) {
+    final emptySuggestions = _getEmptyStateSuggestions();
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(28, 32, 28, 32),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _StaggeredFadeSlide(
-                delay: const Duration(milliseconds: 40),
-                child: _PulseAvatar(
-                  child: Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: colorScheme.primaryContainer.withValues(
-                        alpha: 0.55,
+        padding: const EdgeInsets.symmetric(vertical: 32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 560),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _StaggeredFadeSlide(
+                      delay: const Duration(milliseconds: 40),
+                      child: _PulseAvatar(
+                        child: Container(
+                          width: 72,
+                          height: 72,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primaryContainer.withValues(
+                              alpha: 0.55,
+                            ),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.smart_toy_rounded,
+                            size: 36,
+                            color: colorScheme.onPrimaryContainer,
+                          ),
+                        ),
                       ),
-                      shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      Icons.smart_toy_rounded,
-                      size: 36,
-                      color: colorScheme.onPrimaryContainer,
+                    const SizedBox(height: 24),
+                    _StaggeredFadeSlide(
+                      delay: const Duration(milliseconds: 110),
+                      child: Text(
+                        'AI效率助手',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0,
+                          color: colorScheme.onSurface,
+                        ),
+                      ),
                     ),
+                    const SizedBox(height: 10),
+                    _StaggeredFadeSlide(
+                      delay: const Duration(milliseconds: 170),
+                      child: Text(
+                        '可以直接问习惯、日程、课程、待办、规划块和专注记录，也可以让它生成可执行操作。',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          height: 1.55,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+                    _StaggeredFadeSlide(
+                      delay: const Duration(milliseconds: 200),
+                      child: FloatingGlassControl(
+                        key: _tutorialButtonKey,
+                        height: 48,
+                        borderRadius: 16,
+                        tint: colorScheme.primaryContainer,
+                        haloColor: colorScheme.primary,
+                        child: OutlinedButton.icon(
+                          onPressed: _openTutorialPage,
+                          icon: const Icon(Icons.menu_book_rounded, size: 18),
+                          label: const Text('查看使用教程'),
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 12,
+                            ),
+                            backgroundBuilder: _keepTodoChatButtonBackground,
+                            backgroundColor: Colors.transparent,
+                            foregroundColor: colorScheme.primary,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            side: BorderSide(
+                              color: colorScheme.primary.withValues(alpha: 0.5),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 32),
+            if (emptySuggestions.isNotEmpty)
+              _StaggeredFadeSlide(
+                child: SizedBox(
+                  height: _isWide ? 148 : 136,
+                  width: double.infinity,
+                  child: _DanmakuSuggestions(
+                    suggestions: emptySuggestions,
+                    onTap: (text) {
+                      if (_isLoading) return;
+                      _inputCtrl.text = text;
+                      _sendMessage();
+                    },
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
-              _StaggeredFadeSlide(
-                delay: const Duration(milliseconds: 110),
-                child: Text(
-                  'AI效率助手',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0,
-                    color: colorScheme.onSurface,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              _StaggeredFadeSlide(
-                delay: const Duration(milliseconds: 170),
-                child: Text(
-                  '可以直接问习惯、日程、课程、待办、规划块和专注记录，也可以让它生成可执行操作。',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.55,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 28),
-              _StaggeredFadeSlide(
-                delay: const Duration(milliseconds: 200),
-                child: FloatingGlassControl(
-                  key: _tutorialButtonKey,
-                  height: 48,
-                  borderRadius: 16,
-                  tint: colorScheme.primaryContainer,
-                  haloColor: colorScheme.primary,
-                  child: OutlinedButton.icon(
-                    onPressed: _openTutorialPage,
-                    icon: const Icon(Icons.menu_book_rounded, size: 18),
-                    label: const Text('查看使用教程'),
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                      backgroundBuilder: _keepTodoChatButtonBackground,
-                      backgroundColor: Colors.transparent,
-                      foregroundColor: colorScheme.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      side: BorderSide(
-                        color: colorScheme.primary.withValues(alpha: 0.5),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 32),
-              if (_suggestions.isNotEmpty)
-                _StaggeredFadeSlide(
-                  child: SizedBox(
-                    height: _isWide ? 180 : 140,
-                    width: double.infinity,
-                    child: _DanmakuSuggestions(
-                      suggestions: _suggestions,
-                      onTap: (text) {
-                        _inputCtrl.text = text;
-                        _sendMessage();
-                      },
-                    ),
-                  ),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildSuggestionsArea(ColorScheme colorScheme) {
+    final suggestions = List<String>.unmodifiable(_suggestions);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colorScheme.surface,
@@ -749,16 +864,16 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
           findItemIndexCallback: (Key key) {
             if (key is ValueKey<String>) {
               final text = key.value;
-              final idx = _suggestions.indexOf(text);
+              final idx = suggestions.indexOf(text);
               return idx != -1 ? idx : null;
             }
             return null;
           },
-          itemCount: _suggestions.length,
+          itemCount: suggestions.length,
           separatorBuilder: (_, _) => const SizedBox(width: 8),
           itemBuilder: (context, index) => RepaintBoundary(
-            key: ValueKey<String>(_suggestions[index]),
-            child: _buildQuickQuestion(_suggestions[index], compact: true),
+            key: ValueKey<String>(suggestions[index]),
+            child: _buildQuickQuestion(suggestions[index], compact: true),
           ),
         ),
       ),

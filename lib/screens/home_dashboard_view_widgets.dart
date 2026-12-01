@@ -1,6 +1,16 @@
 part of 'home_dashboard.dart';
 
-enum _HomeAddAction { todo, countdown, finance }
+enum _HomeAddAction {
+  todo,
+  countdown,
+  finance,
+  planBlock,
+  timeLog,
+  fixedSchedule,
+  habit,
+  challenge,
+  journal,
+}
 
 /// The phone homepage body is painted underneath its pinned header. Its final
 /// spacer must therefore reserve both the floating bottom bar and the header;

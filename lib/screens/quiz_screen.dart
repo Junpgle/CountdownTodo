@@ -460,8 +460,13 @@ class _QuizScreenState extends State<QuizScreen>
 
   @override
   Widget build(BuildContext context) {
-    if (isLoading) {
-      return Scaffold(
+    final progressValueColor = AlwaysStoppedAnimation<Color>(
+      Theme.of(context).colorScheme.primary,
+    );
+
+    return AppSkeletonSwitcher(
+      isLoading: isLoading,
+      skeletonBuilder: (_) => Scaffold(
         appBar: FloatingGlassAppBar(
           flexibleSpace: const FloatingGlassTopBarBackground(),
           title: const Text("准备中..."),
@@ -471,140 +476,137 @@ class _QuizScreenState extends State<QuizScreen>
           showAmountHeader: true,
           fieldCount: 4,
         ),
-      );
-    }
-
-    if (questions.isEmpty) {
-      return Scaffold(
-        appBar: FloatingGlassAppBar(
-          flexibleSpace: const FloatingGlassTopBarBackground(),
-          title: const Text("错误"),
-        ),
-        body: const Center(child: Text("无法生成题目，请调整设置范围")),
-      );
-    }
-
-    final progressValueColor = AlwaysStoppedAnimation<Color>(
-      Theme.of(context).colorScheme.primary,
-    );
-
-    return Scaffold(
-      appBar: FloatingGlassAppBar(
-        flexibleSpace: const FloatingGlassTopBarBackground(),
-        title: Text("第 ${currentIndex + 1} / ${questions.length} 题"),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: "重新开始",
-            onPressed: () async {
-              bool? confirm = await showAppDialog(
-                context: context,
-                builder: (ctx) => AlertDialog(
-                  title: const Text("重新开始？"),
-                  content: const Text("当前进度将丢失。"),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, false),
-                      child: const Text("取消"),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(ctx, true),
-                      child: const Text("确定"),
-                    ),
-                  ],
-                ),
-              );
-              if (confirm == true) {
-                startNewTest();
-              }
-            },
-          ),
-        ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          children: [
-            // 进度条
-            TweenAnimationBuilder<double>(
-              tween: Tween<double>(
-                begin: 0,
-                end: questions.isNotEmpty
-                    ? (currentIndex + 1) / questions.length
-                    : 0,
-              ),
-              duration: const Duration(milliseconds: 500),
-              curve: Curves.easeInOut,
-              builder: (context, value, child) {
-                return Column(
-                  children: [
-                    LinearProgressIndicator(
-                      value: value,
-                      backgroundColor: Colors.grey[200],
-                      valueColor: progressValueColor,
-                      minHeight: 8,
-                    ),
-                    const SizedBox(height: 4),
-                    child!,
-                  ],
-                );
-              },
-              child: Text(
-                "进度: ${currentIndex + 1} / ${questions.length}",
-                style: const TextStyle(fontSize: 12, color: Colors.grey),
-              ),
+      childBuilder: (_) {
+        if (questions.isEmpty) {
+          return Scaffold(
+            appBar: FloatingGlassAppBar(
+              flexibleSpace: const FloatingGlassTopBarBackground(),
+              title: const Text("错误"),
             ),
-            const SizedBox(height: 20),
-            // PageView 题目区域
-            Expanded(
-              flex: 2,
-              child: PageView.builder(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                itemCount: questions.length,
-                itemBuilder: (context, index) {
-                  return _buildQuestionCard(questions[index], index);
+            body: const Center(child: Text("无法生成题目，请调整设置范围")),
+          );
+        }
+
+        return Scaffold(
+          appBar: FloatingGlassAppBar(
+            flexibleSpace: const FloatingGlassTopBarBackground(),
+            title: Text("第 ${currentIndex + 1} / ${questions.length} 题"),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: "重新开始",
+                onPressed: () async {
+                  bool? confirm = await showAppDialog(
+                    context: context,
+                    builder: (ctx) => AlertDialog(
+                      title: const Text("重新开始？"),
+                      content: const Text("当前进度将丢失。"),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, false),
+                          child: const Text("取消"),
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx, true),
+                          child: const Text("确定"),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (confirm == true) {
+                    startNewTest();
+                  }
                 },
               ),
-            ),
-            const SizedBox(height: 30),
-            TextField(
-              controller: _answerController,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 24),
-              decoration: const InputDecoration(
-                hintText: "请输入答案",
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: (_) => _submitAnswer(),
-            ),
-            const SizedBox(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            ],
+          ),
+          body: Padding(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
               children: [
-                ElevatedButton(
-                  onPressed: currentIndex == 0 ? null : _prevQuestion,
-                  child: const Text("上一题"),
-                ),
-                ElevatedButton(
-                  onPressed: _answerAdvanceTimer?.isActive == true
-                      ? null
-                      : _submitAnswer,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Theme.of(context).colorScheme.primary,
-                    foregroundColor: Colors.white,
+                // 进度条
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(
+                    begin: 0,
+                    end: questions.isNotEmpty
+                        ? (currentIndex + 1) / questions.length
+                        : 0,
                   ),
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeInOut,
+                  builder: (context, value, child) {
+                    return Column(
+                      children: [
+                        LinearProgressIndicator(
+                          value: value,
+                          backgroundColor: Colors.grey[200],
+                          valueColor: progressValueColor,
+                          minHeight: 8,
+                        ),
+                        const SizedBox(height: 4),
+                        child!,
+                      ],
+                    );
+                  },
                   child: Text(
-                    currentIndex == questions.length - 1 ? "提交试卷" : "下一题",
+                    "进度: ${currentIndex + 1} / ${questions.length}",
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 ),
+                const SizedBox(height: 20),
+                // PageView 题目区域
+                Expanded(
+                  flex: 2,
+                  child: PageView.builder(
+                    controller: _pageController,
+                    onPageChanged: _onPageChanged,
+                    itemCount: questions.length,
+                    itemBuilder: (context, index) {
+                      return _buildQuestionCard(questions[index], index);
+                    },
+                  ),
+                ),
+                const SizedBox(height: 30),
+                TextField(
+                  controller: _answerController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 24),
+                  decoration: const InputDecoration(
+                    hintText: "请输入答案",
+                    border: OutlineInputBorder(),
+                  ),
+                  onSubmitted: (_) => _submitAnswer(),
+                ),
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    ElevatedButton(
+                      onPressed: currentIndex == 0 ? null : _prevQuestion,
+                      child: const Text("上一题"),
+                    ),
+                    ElevatedButton(
+                      onPressed: _answerAdvanceTimer?.isActive == true
+                          ? null
+                          : _submitAnswer,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Theme.of(context).colorScheme.primary,
+                        foregroundColor: Colors.white,
+                      ),
+                      child: Text(
+                        currentIndex == questions.length - 1 ? "提交试卷" : "下一题",
+                      ),
+                    ),
+                  ],
+                ),
+                const Spacer(),
               ],
             ),
-            const Spacer(),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

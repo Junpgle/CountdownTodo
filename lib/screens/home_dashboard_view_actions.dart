@@ -392,13 +392,23 @@ mixin _HomeDashboardViewActionsMixin
     }
   }
 
-  Future<void> _openHomeFinanceQuickEntry() async {
-    await PageTransitions.pushFromRect<FinanceTransaction>(
+  Future<T?> _pushFromHomeAddAction<T>({
+    required Widget page,
+    required IconData placeholderIcon,
+  }) {
+    return PageTransitions.pushFromRect<T>(
       context: context,
-      page: const FinanceEntryScreen(),
+      page: page,
       sourceKey: _homeAddActionKey,
-      placeholderIcon: Icons.account_balance_wallet_outlined,
+      placeholderIcon: placeholderIcon,
       sourceBorderRadius: const BorderRadius.all(Radius.circular(22)),
+    );
+  }
+
+  Future<void> _openHomeFinanceQuickEntry() async {
+    await _pushFromHomeAddAction<FinanceTransaction>(
+      page: const FinanceEntryScreen(),
+      placeholderIcon: Icons.account_balance_wallet_outlined,
     );
   }
 
@@ -620,6 +630,117 @@ mixin _HomeDashboardViewActionsMixin
     );
   }
 
+  Future<void> _openHomeAddPlanBlock() async {
+    final now = DateTime.now();
+    final roundedMinute = ((now.minute + 14) ~/ 15) * 15;
+    final startTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+    ).add(Duration(minutes: roundedMinute));
+    final endTime = startTime.add(const Duration(minutes: 30));
+    await _pushFromHomeAddAction<void>(
+      page: PlanBlockEditorSheet(
+        fullPage: true,
+        username: widget.username,
+        todos: _todos,
+        todoGroups: _todoGroups,
+        startTime: startTime,
+        endTime: endTime,
+        autoRecommendTime: true,
+        autoFillEstimateOnTodoChange: true,
+        onSaved: () {
+          if (!mounted) return;
+          _scheduleRevision.value++;
+          _timelineRevision.value++;
+        },
+      ),
+      placeholderIcon: Icons.view_timeline_rounded,
+    );
+  }
+
+  Future<void> _openHomeAddTimeLog() async {
+    await _pushFromHomeAddAction<void>(
+      page: TimeLogScreen(username: widget.username, openAddEntryOnInit: true),
+      placeholderIcon: Icons.history_toggle_off_rounded,
+    );
+    if (mounted) {
+      _timelineRevision.value++;
+    }
+  }
+
+  Future<void> _openHomeAddFixedSchedule() async {
+    final saved = await _pushFromHomeAddAction<FixedScheduleItem>(
+      page: FixedScheduleEditorScreen(username: widget.username),
+      placeholderIcon: Icons.event_repeat_rounded,
+    );
+    if (saved != null && mounted) {
+      _scheduleRevision.value++;
+      _timelineRevision.value++;
+    }
+  }
+
+  Future<void> _openHomeAddHabit() async {
+    final saved = await _pushFromHomeAddAction<bool>(
+      page: const HabitEditScreen(),
+      placeholderIcon: Icons.track_changes_rounded,
+    );
+    if (saved == true && mounted) {
+      _habitsRevision.value++;
+      _timelineRevision.value++;
+    }
+  }
+
+  Future<void> _openHomeAddChallenge() async {
+    final draft = await _pushFromHomeAddAction<ChallengeDraft>(
+      page: const NewChallengeScreen(),
+      placeholderIcon: Icons.flag_rounded,
+    );
+    if (draft == null || !mounted) return;
+    if (_isThirtyDayChallengeActive) {
+      final shouldReplace = await AppDialogs.confirm(
+        context,
+        title: '开启新挑战？',
+        message: '当前正在进行「$_thirtyDayChallengeTitle」。开始新挑战后，当前挑战会被替换。',
+        cancelLabel: '继续当前挑战',
+        confirmLabel: '开启新挑战',
+      );
+      if (!shouldReplace || !mounted) return;
+    }
+    try {
+      await ThirtyDayChallengeRepository.startNewChallenge(
+        title: draft.title,
+        taskTitles: draft.taskTitles,
+      );
+      await _loadThirtyDayChallengeStatus();
+      if (!mounted) return;
+      AppSnackBars.showSnackBar(
+        context,
+        SnackBar(content: Text('已开启「${draft.title}」')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppSnackBars.showSnackBar(
+        context,
+        const SnackBar(content: Text('创建挑战失败，请稍后再试')),
+      );
+    }
+  }
+
+  Future<void> _openHomeAddJournal() async {
+    final saved = await _pushFromHomeAddAction<bool>(
+      page: JournalEditorScreen(accountId: widget.username),
+      placeholderIcon: Icons.edit_note_rounded,
+    );
+    if (saved == true && mounted) {
+      AppSnackBars.showSnackBar(
+        context,
+        const SnackBar(content: Text('日记已保存')),
+      );
+    }
+  }
+
   Widget _buildHomeAddOption(
     BuildContext context, {
     required Key key,
@@ -682,8 +803,81 @@ mixin _HomeDashboardViewActionsMixin
     );
   }
 
+  Widget _buildHomeAddCompactOption(
+    BuildContext context, {
+    required Key key,
+    required _HomeAddAction action,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    void Function(ModalRoute<_HomeAddAction>?)? onBeforeSelect,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Material(
+      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.42),
+      borderRadius: BorderRadius.circular(18),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: key,
+        onTap: () {
+          onBeforeSelect?.call(ModalRoute.of<_HomeAddAction>(context));
+          Navigator.of(context).pop(action);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colorScheme.primaryContainer,
+                  shape: BoxShape.circle,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(9),
+                  child: Icon(
+                    icon,
+                    color: colorScheme.onPrimaryContainer,
+                    size: 20,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _openHomeAddMenu() async {
     ModalRoute<_HomeAddAction>? menuRoute;
+    void captureMenuRoute(ModalRoute<_HomeAddAction>? route) {
+      menuRoute = route;
+    }
+
     final action = await showAppModalBottomSheet<_HomeAddAction>(
       context: context,
       showDragHandle: true,
@@ -703,7 +897,7 @@ mixin _HomeDashboardViewActionsMixin
               ),
             ),
             SizedBox(
-              height: 132,
+              height: 124,
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -715,6 +909,7 @@ mixin _HomeDashboardViewActionsMixin
                       icon: Icons.add_task_rounded,
                       title: '待办',
                       subtitle: '记录任务',
+                      onBeforeSelect: captureMenuRoute,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -737,7 +932,103 @@ mixin _HomeDashboardViewActionsMixin
                       icon: Icons.account_balance_wallet_outlined,
                       title: '记账',
                       subtitle: '收入或支出',
-                      onBeforeSelect: (route) => menuRoute = route,
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 64,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-plan-block'),
+                      action: _HomeAddAction.planBlock,
+                      icon: Icons.view_timeline_rounded,
+                      title: '规划块',
+                      subtitle: '安排专注时段',
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-time-log'),
+                      action: _HomeAddAction.timeLog,
+                      icon: Icons.history_toggle_off_rounded,
+                      title: '时间日志',
+                      subtitle: '记录时间去向',
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 64,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-fixed-schedule'),
+                      action: _HomeAddAction.fixedSchedule,
+                      icon: Icons.event_repeat_rounded,
+                      title: '固定日程',
+                      subtitle: '会议或周期安排',
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-habit'),
+                      action: _HomeAddAction.habit,
+                      icon: Icons.track_changes_rounded,
+                      title: '习惯',
+                      subtitle: '养成每日打卡',
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 64,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-challenge'),
+                      action: _HomeAddAction.challenge,
+                      icon: Icons.flag_rounded,
+                      title: '30天挑战',
+                      subtitle: '发起阶段目标',
+                      onBeforeSelect: captureMenuRoute,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _buildHomeAddCompactOption(
+                      context,
+                      key: const ValueKey<String>('home-add-journal'),
+                      action: _HomeAddAction.journal,
+                      icon: Icons.edit_note_rounded,
+                      title: '日记',
+                      subtitle: '记录今日随笔',
+                      onBeforeSelect: captureMenuRoute,
                     ),
                   ),
                 ],
@@ -749,7 +1040,7 @@ mixin _HomeDashboardViewActionsMixin
     );
     if (!mounted || action == null) return;
 
-    if (action == _HomeAddAction.finance) {
+    if (action != _HomeAddAction.countdown) {
       // The sheet result arrives before its exit animation finishes.
       await menuRoute?.completed;
       if (!mounted) return;
@@ -762,6 +1053,18 @@ mixin _HomeDashboardViewActionsMixin
         await _openHomeAddCountdown();
       case _HomeAddAction.finance:
         await _openHomeFinanceQuickEntry();
+      case _HomeAddAction.planBlock:
+        await _openHomeAddPlanBlock();
+      case _HomeAddAction.timeLog:
+        await _openHomeAddTimeLog();
+      case _HomeAddAction.fixedSchedule:
+        await _openHomeAddFixedSchedule();
+      case _HomeAddAction.habit:
+        await _openHomeAddHabit();
+      case _HomeAddAction.challenge:
+        await _openHomeAddChallenge();
+      case _HomeAddAction.journal:
+        await _openHomeAddJournal();
     }
   }
 

@@ -328,14 +328,6 @@ class _FinanceLoanScreenState extends State<FinanceLoanScreen>
   }
 
   Widget _buildBody(ColorScheme colorScheme, double topPadding) {
-    if (_isLoading) {
-      return AppSkeletonListPage(
-        topPadding: topPadding,
-        showHeroCard: true,
-        itemCount: 4,
-        itemHeight: 88,
-      );
-    }
     if (_loadError != null) {
       return FinancePageList(
         topPadding: topPadding,
@@ -463,7 +455,16 @@ class _FinanceLoanScreenState extends State<FinanceLoanScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _buildBody(colorScheme, topBarHeight),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight,
+            showHeroCard: true,
+            itemCount: 4,
+            itemHeight: 88,
+          ),
+          childBuilder: (_) => _buildBody(colorScheme, topBarHeight),
+        ),
       ),
       floatingActionButton: _isLoading || _loadError != null
           ? null
@@ -875,14 +876,6 @@ class _FinanceLoanDetailScreenState extends State<FinanceLoanDetailScreen>
   }
 
   Widget _buildBody(ColorScheme colorScheme, double topPadding) {
-    if (_isLoading) {
-      return AppSkeletonListPage(
-        topPadding: topPadding,
-        showHeroCard: true,
-        itemCount: 4,
-        itemHeight: 88,
-      );
-    }
     if (_loadError != null) {
       return FinancePageList(
         topPadding: topPadding,
@@ -982,7 +975,17 @@ class _FinanceLoanDetailScreenState extends State<FinanceLoanDetailScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _buildBody(Theme.of(context).colorScheme, topBarHeight),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight,
+            showHeroCard: true,
+            itemCount: 4,
+            itemHeight: 88,
+          ),
+          childBuilder: (_) =>
+              _buildBody(Theme.of(context).colorScheme, topBarHeight),
+        ),
       ),
     );
   }

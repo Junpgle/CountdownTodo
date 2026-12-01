@@ -139,56 +139,62 @@ class _AccountDevicesPageState extends State<AccountDevicesPage> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final body = _loading
-        ? AppSkeletonListPage(
-            topPadding: floatingGlassSettingsContentTopInset(context),
-            showHeroCard: true,
-            itemCount: 3,
-            itemHeight: 84,
-          )
-        : _error != null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    final body = AppSkeletonSwitcher(
+      isLoading: _loading,
+      skeletonBuilder: (_) => AppSkeletonListPage(
+        topPadding: floatingGlassSettingsContentTopInset(context),
+        showHeroCard: true,
+        itemCount: 3,
+        itemHeight: 84,
+      ),
+      childBuilder: (_) => _error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: colorScheme.error,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(_error!, textAlign: TextAlign.center),
+                    const SizedBox(height: 16),
+                    FilledButton(
+                      onPressed: _loadDevices,
+                      child: const Text('重试'),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : RefreshIndicator(
+              onRefresh: _loadDevices,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  floatingGlassSettingsContentTopInset(context),
+                  16,
+                  24,
+                ),
                 children: [
-                  Icon(Icons.error_outline, size: 48, color: colorScheme.error),
-                  const SizedBox(height: 12),
-                  Text(_error!, textAlign: TextAlign.center),
+                  _buildOverviewCard(colorScheme),
                   const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _loadDevices,
-                    child: const Text('重试'),
-                  ),
+                  if (_devices.isEmpty)
+                    _buildEmptyCard(colorScheme)
+                  else
+                    ..._devices.map(
+                      (device) => Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _buildDeviceCard(device, colorScheme),
+                      ),
+                    ),
                 ],
               ),
             ),
-          )
-        : RefreshIndicator(
-            onRefresh: _loadDevices,
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                floatingGlassSettingsContentTopInset(context),
-                16,
-                24,
-              ),
-              children: [
-                _buildOverviewCard(colorScheme),
-                const SizedBox(height: 16),
-                if (_devices.isEmpty)
-                  _buildEmptyCard(colorScheme)
-                else
-                  ..._devices.map(
-                    (device) => Padding(
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: _buildDeviceCard(device, colorScheme),
-                    ),
-                  ),
-              ],
-            ),
-          );
+    );
 
     return Scaffold(
       extendBodyBehindAppBar: !widget.isEmbedded,

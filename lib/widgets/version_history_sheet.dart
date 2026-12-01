@@ -278,27 +278,30 @@ class _VersionHistorySheetState extends State<VersionHistorySheet>
             ),
             const Divider(height: 1),
             Expanded(
-              child: _isLoading
-                  ? const AppSkeletonSheetList(itemCount: 4, itemHeight: 72)
-                  : TabBarView(
-                      controller: _tabController,
-                      children: [
-                        _buildHistoryList(
-                          history: localHistory,
-                          emptyLabel: '暂无本地修改记录',
-                          scrollController: _currentTabIndex == 0
-                              ? scrollController
-                              : null,
-                        ),
-                        _buildHistoryList(
-                          history: cloudHistory,
-                          emptyLabel: '暂无云端修改记录',
-                          scrollController: _currentTabIndex == 1
-                              ? scrollController
-                              : null,
-                        ),
-                      ],
+              child: AppSkeletonSwitcher(
+                isLoading: _isLoading,
+                skeletonBuilder: (_) =>
+                    const AppSkeletonSheetList(itemCount: 4, itemHeight: 72),
+                childBuilder: (_) => TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildHistoryList(
+                      history: localHistory,
+                      emptyLabel: '暂无本地修改记录',
+                      scrollController: _currentTabIndex == 0
+                          ? scrollController
+                          : null,
                     ),
+                    _buildHistoryList(
+                      history: cloudHistory,
+                      emptyLabel: '暂无云端修改记录',
+                      scrollController: _currentTabIndex == 1
+                          ? scrollController
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         );

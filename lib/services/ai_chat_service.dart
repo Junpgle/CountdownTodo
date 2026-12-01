@@ -743,19 +743,25 @@ class AiChatService {
     await _ensureAiInteractionAllowed();
     final resolvedUrl = resolveChatUrl(provider, apiUrl);
 
+    final effective = effectiveProvider(provider, apiUrl);
+    final bool isNvidiaNim = effective == 'nvidia_nim';
+    final bool isMimo = usesMimoChatProtocol(provider, apiUrl);
+
     final body = <String, dynamic>{
       'model': model,
-      'messages': messages,
+      'messages': isNvidiaNim ? normalizeMessagesForNim(messages) : messages,
       'temperature': temperature,
     };
 
-    if (effectiveProvider(provider, apiUrl) == 'nvidia_nim') {
-      body['messages'] = normalizeMessagesForNim(messages);
+    if (isNvidiaNim) {
+      body['max_tokens'] = maxTokens;
+      if (model.startsWith('deepseek-ai/deepseek-v4')) {
+        body['reasoning_effort'] = 'none';
+      }
+    } else {
+      body[isMimo ? 'max_completion_tokens' : 'max_tokens'] = maxTokens;
+      body['thinking'] = {'type': 'disabled'};
     }
-    body[usesMimoChatProtocol(provider, apiUrl)
-            ? 'max_completion_tokens'
-            : 'max_tokens'] =
-        maxTokens;
 
     final response = await http
         .post(

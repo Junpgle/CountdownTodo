@@ -375,9 +375,13 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
     FinanceTransactionType? type,
   ) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6),
       child: ChoiceChip(
         label: Text(label),
+        labelStyle: const TextStyle(fontSize: 12.5),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         selected: filterType == type,
         onSelected: (_) => _updateFilterType(type),
       ),
@@ -398,11 +402,15 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
         ? '分类 · 未分类'
         : '分类 · ${selected.length} 项';
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6),
       child: FilterChip(
         key: const ValueKey('finance-ledger-category-filter'),
         avatar: category == null ? null : Text(category.icon),
         label: Text(label),
+        labelStyle: const TextStyle(fontSize: 12.5),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        visualDensity: const VisualDensity(horizontal: -2, vertical: -3),
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         selected: selected.isNotEmpty,
         onSelected: (_) {
           if (widget.categoryUuids == null &&
@@ -413,32 +421,6 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
             _pickCategories();
           }
         },
-      ),
-    );
-  }
-
-  Widget _buildDateRangeFilterChip(BuildContext context) {
-    final now = widget.clock();
-    final month = widget.month ?? now;
-    final range =
-        dateRange ??
-        DateTimeRange(
-          start: DateTime(month.year, month.month),
-          end: DateTime(month.year, month.month + 1, 0),
-        );
-    final isCustomRange = dateRange != null;
-    return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: InputChip(
-        key: const ValueKey('finance-ledger-date-range-filter'),
-        avatar: const Icon(Icons.date_range_outlined, size: 18),
-        label: Text(
-          '${dateKey(range.start)} – ${dateKey(range.end)}',
-          maxLines: 1,
-        ),
-        onPressed: _pickDateRange,
-        onDeleted: isCustomRange ? _resetDateRange : null,
-        deleteButtonTooltipMessage: '恢复当前月',
       ),
     );
   }
@@ -467,7 +449,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
           (entry) => _selectedTransactionUuids.contains(entry.transaction.uuid),
         );
     final amountLabels = <String>[
-      if (totals.expenseMinor > 0)
+      if (totals.expenseMinor > 0 && totals.refundMinor > 0)
         '支出 ${formatFinanceAmount(totals.expenseMinor)}',
       if (totals.refundMinor > 0)
         '退款 ${formatFinanceAmount(totals.refundMinor)}',
@@ -484,6 +466,12 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
       if (totals.plannedIncomeMinor > 0)
         '计划收入 ${formatFinanceAmount(totals.plannedIncomeMinor)}',
     ];
+    final compactTextButtonStyle = TextButton.styleFrom(
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      minimumSize: const Size(0, 28),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
 
     return Card(
       color: colorScheme.surfaceContainerHigh,
@@ -491,50 +479,42 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
       shadowColor: colorScheme.shadow.withValues(alpha: 0.16),
       elevation: 4,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: colorScheme.outlineVariant.withValues(alpha: 0.45),
         ),
       ),
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
+        padding: const EdgeInsets.fromLTRB(12, 6, 6, 8),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    _selectionMode
-                        ? Icons.checklist_rounded
-                        : Icons.analytics_outlined,
-                    size: 16,
-                    color: colorScheme.primary,
-                  ),
+                Icon(
+                  _selectionMode
+                      ? Icons.checklist_rounded
+                      : Icons.analytics_outlined,
+                  size: 15,
+                  color: colorScheme.primary,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     showSelectedTotals
                         ? '${_selectionMode ? '已选' : '所选'} $selectedCount 笔 / ${filtered.length} 笔'
                         : '筛选结果 · ${filtered.length} 笔',
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 if (_selectionMode) ...[
                   TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
+                    style: compactTextButtonStyle,
                     onPressed: filtered.isEmpty
                         ? null
                         : () => _toggleSelectAll(filtered),
@@ -544,36 +524,28 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
                     style: FilledButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 28),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: _toggleSelectionMode,
                     child: const Text('完成'),
                   ),
                 ] else if (_hasCommittedSelection) ...[
                   TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
+                    style: compactTextButtonStyle,
                     onPressed: _toggleSelectionMode,
                     child: const Text('继续选择'),
                   ),
                   TextButton(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                    ),
+                    style: compactTextButtonStyle,
                     onPressed: _clearSelection,
                     child: const Text('清除'),
                   ),
                 ] else ...[
                   TextButton.icon(
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                    ),
+                    style: compactTextButtonStyle,
                     onPressed: _toggleSelectionMode,
-                    icon: const Icon(Icons.checklist_rounded, size: 16),
+                    icon: const Icon(Icons.checklist_rounded, size: 15),
                     label: const Text('选择账单'),
                   ),
                 ],
@@ -582,16 +554,21 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
                   key: const ValueKey('finance-ledger-summary-collapse'),
                   tooltip: '收起账单合计',
                   visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 28,
+                    height: 28,
+                  ),
                   onPressed: onCollapse,
-                  icon: const Icon(Icons.close_rounded, size: 18),
+                  icon: const Icon(Icons.close_rounded, size: 17),
                 ),
               ],
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             if (amountLabels.isNotEmpty)
               Wrap(
-                spacing: 8,
-                runSpacing: 6,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
                   for (final label in amountLabels)
                     _buildSummaryMetricChip(context, label),
@@ -599,7 +576,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
               )
             else if (selectedCount == 0)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.symmetric(vertical: 2),
                 child: Text(
                   _selectionMode ? '勾选账单后查看所选合计' : '暂无可合计的账目',
                   style: TextStyle(
@@ -609,12 +586,12 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
                 ),
               ),
             if (plannedLabels.isNotEmpty) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
+                  horizontal: 8,
+                  vertical: 3,
                 ),
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withValues(
@@ -762,17 +739,17 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: borderColor, width: 0.8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 13, color: fgColor),
-          const SizedBox(width: 5),
+          Icon(icon, size: 12, color: fgColor),
+          const SizedBox(width: 4),
           Flexible(
             child: Text(
               label,
@@ -780,7 +757,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: fgColor,
-                fontSize: 12,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w700,
                 letterSpacing: -0.2,
               ),
@@ -825,62 +802,59 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
 
     return RepaintBoundary(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              padding: const EdgeInsets.all(5),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(
-                Icons.calendar_today_outlined,
-                size: 15,
-                color: colorScheme.primary,
-              ),
-            ),
-            const SizedBox(width: 8),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Row(
                 children: [
-                  Text(
-                    _formatFinanceDayLabel(group.date),
-                    style: Theme.of(context).textTheme.titleSmall
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                  Flexible(
+                    child: Text(
+                      _formatFinanceDayLabel(group.date),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: 6),
                   Text(
                     '${group.transactions.length} 笔账单',
                     style: TextStyle(
                       color: colorScheme.onSurfaceVariant,
-                      fontSize: 12,
+                      fontSize: 11.5,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  for (final label in amountLabels)
-                    Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: labelColor(label),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12.5,
-                        letterSpacing: -0.2,
+            if (amountLabels.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 2,
+                  children: [
+                    for (final label in amountLabels)
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: labelColor(label),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                          letterSpacing: -0.2,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -947,7 +921,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
             ? colorScheme.primaryContainer.withValues(alpha: 0.25)
             : colorScheme.surfaceContainerLowest,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(14),
           side: BorderSide(
             color: selected
                 ? colorScheme.primary.withValues(alpha: 0.8)
@@ -957,6 +931,9 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
         ),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
+          dense: true,
+          visualDensity: const VisualDensity(vertical: -1),
+          minVerticalPadding: 6,
           onTap: selectionMode
               ? onToggleSelection
               : () => onOpenDetail(transaction, sourceKey),
@@ -964,8 +941,8 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
               ? null
               : () => _enterSelectionModeWith(transaction),
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 3,
+            horizontal: 12,
+            vertical: 0,
           ),
           leading: selectionMode
               ? Checkbox(
@@ -976,18 +953,18 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
                   ),
                 )
               : Container(
-                  width: 44,
-                  height: 44,
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
                     color: colorScheme.secondaryContainer.withValues(
                       alpha: 0.7,
                     ),
-                    borderRadius: BorderRadius.circular(13),
+                    borderRadius: BorderRadius.circular(11),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     category?.icon ?? '💰',
-                    style: const TextStyle(fontSize: 22),
+                    style: const TextStyle(fontSize: 19),
                   ),
                 ),
           title: Text(
@@ -1001,7 +978,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
             subtitleParts.isEmpty
                 ? transaction.type.label
                 : subtitleParts.join(' · '),
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: colorScheme.onSurfaceVariant),
@@ -1027,7 +1004,7 @@ extension _FinanceLedgerActionsExt on _FinanceLedgerPanelState {
                     style: TextStyle(
                       color: amountColor,
                       fontWeight: FontWeight.w700,
-                      fontSize: 16,
+                      fontSize: 15,
                       letterSpacing: -0.3,
                     ),
                   ),

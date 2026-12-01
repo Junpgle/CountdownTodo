@@ -227,8 +227,11 @@ class _HabitTodaySectionState extends State<HabitTodaySection> {
         SizedBox(height: widget.compact ? 2 : 4),
 
         // ── 内容 ──
-        if (_loading && _snapshot == null)
-          AppSkeletonScope(
+        AppSkeletonSwitcher(
+          isLoading: _loading && _snapshot == null,
+          expand: false,
+          slideOffset: 6.0,
+          skeletonBuilder: (_) => AppSkeletonScope(
             isLightSurface: widget.isLight,
             child: Column(
               children: List.generate(
@@ -273,30 +276,39 @@ class _HabitTodaySectionState extends State<HabitTodaySection> {
                 ),
               ),
             ),
-          )
-        else if (_snapshot == null || _snapshot!.isEmpty)
-          _buildEmpty(subColor)
-        else ...[
-          // 首页仅展示配置数量，超出通过「查看全部」进入习惯中心。
-          ..._snapshot!.goalsForDisplay
-              .take(displayLimit)
-              .map((goal) => _buildCard(goal)),
-          if (_snapshot!.goals.length > displayLimit)
-            Center(
-              child: TextButton.icon(
-                onPressed: widget.onTap,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
+          ),
+          childBuilder: (_) => (_snapshot == null || _snapshot!.isEmpty)
+              ? _buildEmpty(subColor)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 首页仅展示配置数量，超出通过「查看全部」进入习惯中心。
+                    ..._snapshot!.goalsForDisplay
+                        .take(displayLimit)
+                        .map((goal) => _buildCard(goal)),
+                    if (_snapshot!.goals.length > displayLimit)
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: widget.onTap,
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 36),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: Icon(
+                            Icons.apps_rounded,
+                            size: 16,
+                            color: subColor,
+                          ),
+                          label: Text(
+                            '查看全部习惯（共 ${_snapshot!.goals.length} 个）',
+                            style: TextStyle(fontSize: 12.5, color: subColor),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                icon: Icon(Icons.apps_rounded, size: 16, color: subColor),
-                label: Text(
-                  '查看全部习惯（共 ${_snapshot!.goals.length} 个）',
-                  style: TextStyle(fontSize: 12.5, color: subColor),
-                ),
-              ),
-            ),
-        ],
+        ),
       ],
     );
   }

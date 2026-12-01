@@ -285,63 +285,67 @@ class _FinanceTodaySectionState extends State<FinanceTodaySection>
                   ),
                 ],
               ),
-              child: (_isLoading && !_hasLoaded)
-                  ? AppSkeletonScope(
-                      isLightSurface: widget.isLight && isDark,
-                      child: SizedBox(
-                        height: 78,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: AppSkeletonSwitcher(
+                isLoading: _isLoading && !_hasLoaded,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => AppSkeletonScope(
+                  isLightSurface: widget.isLight && isDark,
+                  child: SizedBox(
+                    height: 78,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                for (var i = 0; i < 3; i++) ...[
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        const AppSkeletonLine(
-                                          width: 40,
-                                          height: 10,
-                                        ),
-                                        const SizedBox(height: 8),
-                                        AppSkeletonLine(
-                                          width: i == 0 ? 64 : 54,
-                                          height: 16,
-                                        ),
-                                      ],
+                            for (var i = 0; i < 3; i++) ...[
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const AppSkeletonLine(
+                                      width: 40,
+                                      height: 10,
                                     ),
-                                  ),
-                                  if (i < 2)
-                                    Container(
-                                      width: 1,
-                                      height: 28,
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                      ),
-                                      color: isDark
-                                          ? Colors.white.withValues(alpha: 0.16)
-                                          : colorScheme.outlineVariant
-                                                .withValues(alpha: 0.35),
+                                    const SizedBox(height: 8),
+                                    AppSkeletonLine(
+                                      width: i == 0 ? 64 : 54,
+                                      height: 16,
                                     ),
-                                ],
-                              ],
-                            ),
-                            const Align(
-                              alignment: Alignment.centerLeft,
-                              child: FractionallySizedBox(
-                                widthFactor: 0.62,
-                                child: AppSkeletonLine(height: 11),
+                                  ],
+                                ),
                               ),
-                            ),
+                              if (i < 2)
+                                Container(
+                                  width: 1,
+                                  height: 28,
+                                  margin: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                ),
+                            ],
                           ],
                         ),
-                      ),
-                    )
-                  : _hasError
-                  ? _buildError(cardSubColor)
-                  : _buildSummary(colorScheme, cardSubColor),
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.62,
+                            child: AppSkeletonLine(height: 11),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                childBuilder: (_) => _hasError
+                    ? _buildError(cardSubColor)
+                    : _buildSummary(colorScheme, cardSubColor),
+              ),
             ),
           ),
         ),

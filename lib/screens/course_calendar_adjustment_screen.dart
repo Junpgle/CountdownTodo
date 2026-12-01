@@ -233,44 +233,43 @@ class _CourseCalendarAdjustmentScreenState
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: _loading
-            ? AppSkeletonListPage(
-                topPadding: widget.isEmbedded
-                    ? 16
-                    : floatingGlassSettingsContentTopInset(context),
-                maxWidth: 1000,
-                useTwoColumnsOnWide: true,
-                wideBreakpoint: 620,
-                itemCount: 4,
-                itemHeight: 82,
-              )
-            : ListView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  widget.isEmbedded
-                      ? 12
-                      : floatingGlassSettingsContentTopInset(
-                          context,
-                          extra: 12,
-                        ),
-                  16,
-                  24,
-                ),
-                children: [
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 1000),
-                      child: Column(
-                        children: [
-                          _buildTopBar(),
-                          const SizedBox(height: 12),
-                          _buildCurrentPanel(),
-                        ],
-                      ),
-                    ),
+        child: AppSkeletonSwitcher(
+          isLoading: _loading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: widget.isEmbedded
+                ? 16
+                : floatingGlassSettingsContentTopInset(context),
+            maxWidth: 1000,
+            useTwoColumnsOnWide: true,
+            wideBreakpoint: 620,
+            itemCount: 4,
+            itemHeight: 82,
+          ),
+          childBuilder: (_) => ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              widget.isEmbedded
+                  ? 12
+                  : floatingGlassSettingsContentTopInset(context, extra: 12),
+              16,
+              24,
+            ),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Column(
+                    children: [
+                      _buildTopBar(),
+                      const SizedBox(height: 12),
+                      _buildCurrentPanel(),
+                    ],
                   ),
-                ],
+                ),
               ),
+            ],
+          ),
+        ),
       ),
     );
   }

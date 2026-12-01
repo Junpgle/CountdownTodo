@@ -260,84 +260,89 @@ class _PlanEditorDraftsScreenState extends State<PlanEditorDraftsScreen>
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
-          child: _loading
-              ? const AppSkeletonListPage(itemCount: 4, itemHeight: 84)
-              : _error != null
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(_error!),
-                        TextButton(onPressed: _load, child: const Text('重试')),
-                      ],
-                    ),
-                  ),
-                )
-              : ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    Text(
-                      '仅保存在本机 · ${_rows.length}/5份',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: 8),
-                    if (_rows.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: Text(
-                          '暂无规划草稿\n新建规划时可选择“保留草稿”，稍后继续。',
-                          textAlign: TextAlign.center,
-                        ),
+          child: AppSkeletonSwitcher(
+            isLoading: _loading,
+            skeletonBuilder: (_) =>
+                const AppSkeletonListPage(itemCount: 4, itemHeight: 84),
+            childBuilder: (_) => _error != null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(_error!),
+                          TextButton(onPressed: _load, child: const Text('重试')),
+                        ],
                       ),
-                    for (final row in _rows)
-                      Card(
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Text(
-                                row.title,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              Text(
-                                row.parts > 1
-                                    ? '${row.parts}段 · 共${row.total}分钟 · 日期${AppTimeFormats.dateFormatter('M/d').format(DateTime.fromMillisecondsSinceEpoch(row.start))}至${AppTimeFormats.dateFormatter('M/d').format(DateTime.fromMillisecondsSinceEpoch(row.lastEnd))}'
-                                    : '${_time(row.start)} — ${_time(row.end)}',
-                              ),
-                              Text('保留于 ${_time(row.updatedAt)}'),
-                              if (!row.readable) const Text('草稿无法读取，格式暂不支持'),
-                              Wrap(
-                                spacing: 8,
-                                children: [
-                                  FilledButton.tonal(
-                                    onPressed: _opening
-                                        ? null
-                                        : () => _resume(row),
-                                    child: const Text('继续'),
-                                  ),
-                                  TextButton(
-                                    onPressed: _opening
-                                        ? null
-                                        : () => _details(row),
-                                    child: const Text('查看内容'),
-                                  ),
-                                  TextButton(
-                                    onPressed: _opening
-                                        ? null
-                                        : () => _delete(row),
-                                    child: const Text('删除'),
-                                  ),
-                                ],
-                              ),
-                            ],
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        '仅保存在本机 · ${_rows.length}/5份',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      if (_rows.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 48),
+                          child: Text(
+                            '暂无规划草稿\n新建规划时可选择“保留草稿”，稍后继续。',
+                            textAlign: TextAlign.center,
                           ),
                         ),
-                      ),
-                  ],
-                ),
+                      for (final row in _rows)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  row.title,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                Text(
+                                  row.parts > 1
+                                      ? '${row.parts}段 · 共${row.total}分钟 · 日期${AppTimeFormats.dateFormatter('M/d').format(DateTime.fromMillisecondsSinceEpoch(row.start))}至${AppTimeFormats.dateFormatter('M/d').format(DateTime.fromMillisecondsSinceEpoch(row.lastEnd))}'
+                                      : '${_time(row.start)} — ${_time(row.end)}',
+                                ),
+                                Text('保留于 ${_time(row.updatedAt)}'),
+                                if (!row.readable) const Text('草稿无法读取，格式暂不支持'),
+                                Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    FilledButton.tonal(
+                                      onPressed: _opening
+                                          ? null
+                                          : () => _resume(row),
+                                      child: const Text('继续'),
+                                    ),
+                                    TextButton(
+                                      onPressed: _opening
+                                          ? null
+                                          : () => _details(row),
+                                      child: const Text('查看内容'),
+                                    ),
+                                    TextButton(
+                                      onPressed: _opening
+                                          ? null
+                                          : () => _delete(row),
+                                      child: const Text('删除'),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+          ),
         ),
       ),
     ),

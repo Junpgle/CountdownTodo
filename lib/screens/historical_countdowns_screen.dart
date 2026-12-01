@@ -204,30 +204,32 @@ class _HistoricalCountdownsScreenState
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 5,
-                itemHeight: 88,
-              )
-            : RefreshIndicator(
-                onRefresh: _loadData,
-                child: ManagementPage.builder(
-                  topPadding: topBarHeight,
-                  maxWidth: 900,
-                  itemCount: headerChildren.length + visible.length,
-                  itemBuilder: (context, index) {
-                    if (index < headerChildren.length) {
-                      return headerChildren[index];
-                    }
-                    final visibleIndex = index - headerChildren.length;
-                    final recordIndex = _oldestFirst
-                        ? visible.length - 1 - visibleIndex
-                        : visibleIndex;
-                    return _buildCard(visible[recordIndex]);
-                  },
-                ),
-              ),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 5,
+            itemHeight: 88,
+          ),
+          childBuilder: (_) => RefreshIndicator(
+            onRefresh: _loadData,
+            child: ManagementPage.builder(
+              topPadding: topBarHeight,
+              maxWidth: 900,
+              itemCount: headerChildren.length + visible.length,
+              itemBuilder: (context, index) {
+                if (index < headerChildren.length) {
+                  return headerChildren[index];
+                }
+                final visibleIndex = index - headerChildren.length;
+                final recordIndex = _oldestFirst
+                    ? visible.length - 1 - visibleIndex
+                    : visibleIndex;
+                return _buildCard(visible[recordIndex]);
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

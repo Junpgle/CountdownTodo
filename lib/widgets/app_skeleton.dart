@@ -379,6 +379,27 @@ class AppSkeletonCard extends StatelessWidget {
   }
 }
 
+Widget _wrapNonScrollingSkeleton(Widget body, {required bool shrinkWrap}) {
+  if (shrinkWrap) return body;
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      if (!constraints.hasBoundedHeight) {
+        return body;
+      }
+      return ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topCenter,
+          minWidth: constraints.minWidth,
+          maxWidth: constraints.maxWidth,
+          minHeight: 0,
+          maxHeight: double.infinity,
+          child: body,
+        ),
+      );
+    },
+  );
+}
+
 class _AppSkeletonViewportShell extends StatelessWidget {
   final Widget child;
   final double topPadding;
@@ -416,12 +437,7 @@ class _AppSkeletonViewportShell extends StatelessWidget {
         ),
       );
     }
-    if (!shrinkWrap) {
-      content = SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: content,
-      );
-    }
+    content = _wrapNonScrollingSkeleton(content, shrinkWrap: shrinkWrap);
     return Semantics(
       label: '加载中',
       child: ExcludeSemantics(
@@ -657,9 +673,9 @@ class AppSkeletonListPage extends StatelessWidget {
                 const SizedBox(height: 12),
               ],
               if (showFilterChips) ...[
-                const SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: NeverScrollableScrollPhysics(),
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
                   child: Row(
                     children: [
                       AppSkeletonBox(width: 68, height: 30, borderRadius: 15),
@@ -961,9 +977,9 @@ class AppSkeletonDashboardPage extends StatelessWidget {
                 const SizedBox(height: 14),
               ],
               if (showFilterChips) ...[
-                const SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: NeverScrollableScrollPhysics(),
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
                   child: Row(
                     children: [
                       AppSkeletonBox(width: 64, height: 30, borderRadius: 15),
@@ -1519,36 +1535,21 @@ class AppSkeletonSettingsPage extends StatelessWidget {
                         horizontal: 12,
                         vertical: 20,
                       ),
-                      child: shrinkWrap
-                          ? sidebarContent
-                          : SingleChildScrollView(
-                              physics: const NeverScrollableScrollPhysics(),
-                              child: sidebarContent,
-                            ),
+                      child: _wrapNonScrollingSkeleton(
+                        sidebarContent,
+                        shrinkWrap: shrinkWrap,
+                      ),
                     ),
                     if (!shrinkWrap)
                       const VerticalDivider(width: 1, thickness: 1),
                     Expanded(
-                      child: shrinkWrap
-                          ? Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                24,
-                                20,
-                                24,
-                                32,
-                              ),
-                              child: rightContent,
-                            )
-                          : SingleChildScrollView(
-                              physics: const NeverScrollableScrollPhysics(),
-                              padding: const EdgeInsets.fromLTRB(
-                                24,
-                                20,
-                                24,
-                                32,
-                              ),
-                              child: rightContent,
-                            ),
+                      child: _wrapNonScrollingSkeleton(
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
+                          child: rightContent,
+                        ),
+                        shrinkWrap: shrinkWrap,
+                      ),
                     ),
                   ],
                 ),
@@ -1615,12 +1616,7 @@ class AppSkeletonSheetList extends StatelessWidget {
       ),
     );
 
-    if (!shrinkWrap) {
-      body = SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: body,
-      );
-    }
+    body = _wrapNonScrollingSkeleton(body, shrinkWrap: shrinkWrap);
 
     return Semantics(
       label: '加载中',
@@ -1675,18 +1671,194 @@ class AppSkeletonDocument extends StatelessWidget {
       ),
     );
 
-    if (!shrinkWrap) {
-      body = SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: body,
-      );
-    }
+    body = _wrapNonScrollingSkeleton(body, shrinkWrap: shrinkWrap);
 
     return Semantics(
       label: '加载中',
       child: ExcludeSemantics(
         child: AppSkeletonScope(isLightSurface: isLightSurface, child: body),
       ),
+    );
+  }
+}
+
+/// Smoothly transitions between a skeleton placeholder and loaded content.
+///
+/// When animations are disabled via platform accessibility settings,
+/// [PowerSaveModeService], or [AnimationConfigService], swaps immediately with
+/// zero animation frames.
+class AppSkeletonSwitcher extends StatefulWidget {
+  final bool isLoading;
+  final WidgetBuilder skeletonBuilder;
+  final WidgetBuilder childBuilder;
+  final Duration duration;
+  final Duration reverseDuration;
+  final double slideOffset;
+  final bool expand;
+
+  const AppSkeletonSwitcher({
+    super.key,
+    required this.isLoading,
+    required this.skeletonBuilder,
+    required this.childBuilder,
+    this.duration = const Duration(milliseconds: 360),
+    this.reverseDuration = const Duration(milliseconds: 360),
+    this.slideOffset = 10.0,
+    this.expand = true,
+  });
+
+  @override
+  State<AppSkeletonSwitcher> createState() => _AppSkeletonSwitcherState();
+}
+
+class _AppSkeletonSwitcherState extends State<AppSkeletonSwitcher> {
+  static const ValueKey<String> _skeletonKey = ValueKey<String>(
+    'app-skeleton-switcher-skeleton',
+  );
+
+  int _contentGeneration = 0;
+  GlobalKey _contentBoundaryKey = GlobalKey();
+
+  ValueKey<String> get _currentContentKey =>
+      ValueKey<String>('app-skeleton-switcher-content-$_contentGeneration');
+
+  @override
+  void didUpdateWidget(covariant AppSkeletonSwitcher oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isLoading && !widget.isLoading) {
+      _contentGeneration++;
+      _contentBoundaryKey = GlobalKey();
+    }
+  }
+
+  Widget _buildVerticalWipeMask({
+    required double progress,
+    required bool eraseFromTop,
+    required Widget child,
+    double feather = 0.22,
+  }) {
+    final clamped = progress.clamp(0.0, 1.0);
+    final edgeEnd = clamped * (1.0 + feather);
+    final edgeStart = edgeEnd - feather;
+    final s1 = edgeStart.clamp(0.0, 1.0);
+    final s2 = edgeEnd.clamp(0.0, 1.0);
+
+    final List<Color> colors;
+    if (eraseFromTop) {
+      final topAlpha = (1.0 - edgeEnd / feather).clamp(0.0, 1.0);
+      final bottomAlpha = (1.0 - (edgeEnd - 1.0) / feather).clamp(0.0, 1.0);
+      colors = [
+        Colors.white.withValues(alpha: topAlpha),
+        edgeStart > 0.0
+            ? Colors.transparent
+            : Colors.white.withValues(alpha: topAlpha),
+        Colors.white.withValues(alpha: bottomAlpha),
+        Colors.white.withValues(alpha: bottomAlpha),
+      ];
+    } else {
+      final topAlpha = (edgeEnd / feather).clamp(0.0, 1.0);
+      final bottomAlpha = ((edgeEnd - 1.0) / feather).clamp(0.0, 1.0);
+      colors = [
+        Colors.white.withValues(alpha: topAlpha),
+        edgeStart > 0.0
+            ? Colors.white
+            : Colors.white.withValues(alpha: topAlpha),
+        Colors.white.withValues(alpha: bottomAlpha),
+        Colors.white.withValues(alpha: bottomAlpha),
+      ];
+    }
+
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) => LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        stops: [0.0, s1, s2, 1.0],
+        colors: colors,
+      ).createShader(bounds),
+      child: child,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentContentKey = _currentContentKey;
+    final contentBoundaryKey = _contentBoundaryKey;
+    final shouldAnimate =
+        !MediaQuery.disableAnimationsOf(context) &&
+        !PowerSaveModeService.isEnabled &&
+        AnimationConfigService.animationsEnabled;
+    if (!shouldAnimate) {
+      return widget.isLoading
+          ? KeyedSubtree(
+              key: _skeletonKey,
+              child: widget.skeletonBuilder(context),
+            )
+          : KeyedSubtree(
+              key: currentContentKey,
+              child: RepaintBoundary(
+                key: contentBoundaryKey,
+                child: widget.childBuilder(context),
+              ),
+            );
+    }
+
+    return AnimatedSwitcher(
+      duration: widget.duration,
+      reverseDuration: widget.reverseDuration,
+      switchInCurve: Curves.easeInOutCubic,
+      switchOutCurve: Curves.easeInOutCubic,
+      layoutBuilder: (currentChild, previousChildren) {
+        return Stack(
+          fit: widget.expand ? StackFit.expand : StackFit.loose,
+          alignment: widget.expand
+              ? AlignmentDirectional.topStart
+              : Alignment.topCenter,
+          children: [...previousChildren, ?currentChild],
+        );
+      },
+      transitionBuilder: (child, animation) {
+        final isSkeleton = child.key == _skeletonKey;
+        final isCurrentContent = child.key == currentContentKey;
+        return AnimatedBuilder(
+          animation: animation,
+          child: RepaintBoundary(
+            key: isCurrentContent ? contentBoundaryKey : null,
+            child: child,
+          ),
+          builder: (context, boundaryChild) {
+            if (isSkeleton && animation.value <= 0.001) {
+              return const SizedBox.shrink();
+            }
+            if (animation.value >= 0.999) {
+              return boundaryChild!;
+            }
+            if (isSkeleton) {
+              return IgnorePointer(
+                child: _buildVerticalWipeMask(
+                  progress: 1.0 - animation.value,
+                  eraseFromTop: true,
+                  child: boundaryChild!,
+                ),
+              );
+            }
+            return _buildVerticalWipeMask(
+              progress: animation.value,
+              eraseFromTop: false,
+              child: boundaryChild!,
+            );
+          },
+        );
+      },
+      child: widget.isLoading
+          ? KeyedSubtree(
+              key: _skeletonKey,
+              child: widget.skeletonBuilder(context),
+            )
+          : KeyedSubtree(
+              key: currentContentKey,
+              child: widget.childBuilder(context),
+            ),
     );
   }
 }

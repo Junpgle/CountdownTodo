@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../models/todo_create_save_result.dart';
 import '../utils/app_dialogs.dart';
+import 'app_skeleton.dart';
 import 'home_sections.dart';
 
 import '../screens/add_todo_screen.dart';
@@ -506,13 +507,15 @@ class _TodayScheduleListState extends State<_TodayScheduleList> {
     final items = showingTomorrow ? tomorrowItems : activeItems;
 
     final scheduleTitle = showingTomorrow ? '明日日程' : '今日日程';
-    final Widget content;
-    if (_loading && todayItems.isEmpty && tomorrowItems.isEmpty) {
-      content = const _TodayScheduleSkeleton();
-    } else if (items.isEmpty && endedItems.isEmpty) {
-      content = EmptyState(text: '今日和明日暂无课程、日程与规划', isLight: widget.isLight);
+    final isLoading = _loading && todayItems.isEmpty && tomorrowItems.isEmpty;
+    final Widget loadedContent;
+    if (items.isEmpty && endedItems.isEmpty) {
+      loadedContent = EmptyState(
+        text: '今日和明日暂无课程、日程与规划',
+        isLight: widget.isLight,
+      );
     } else {
-      content = Column(
+      loadedContent = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (endedItems.isNotEmpty && !showingTomorrow) ...[
@@ -559,7 +562,13 @@ class _TodayScheduleListState extends State<_TodayScheduleList> {
           actionKey: widget.actionKey,
           isLight: widget.isLight,
         ),
-        content,
+        AppSkeletonSwitcher(
+          isLoading: isLoading,
+          expand: false,
+          slideOffset: 6.0,
+          skeletonBuilder: (_) => const _TodayScheduleSkeleton(),
+          childBuilder: (_) => loadedContent,
+        ),
       ],
     );
   }

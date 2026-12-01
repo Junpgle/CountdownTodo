@@ -395,8 +395,11 @@ class _PlanBlockStatsScreenState
                           ),
                         ],
                       ),
-                      if (_loading && _data == null)
-                        const AppSkeletonDashboardPage(
+                      AppSkeletonSwitcher(
+                        isLoading: _loading && _data == null,
+                        expand: false,
+                        slideOffset: 6.0,
+                        skeletonBuilder: (_) => const AppSkeletonDashboardPage(
                           shrinkWrap: true,
                           showMetricGrid: true,
                           metricCount: 4,
@@ -406,11 +409,17 @@ class _PlanBlockStatsScreenState
                               AppSkeletonDashboardWideLayout.metricsAndGrid,
                           wideBreakpoint: 720,
                           wideListColumns: 2,
-                        )
-                      else if (_error != null)
-                        _ReviewError(error: _error!, retry: load)
-                      else if (_data != null)
-                        ..._content(_data!),
+                        ),
+                        childBuilder: (_) => _error != null
+                            ? _ReviewError(error: _error!, retry: load)
+                            : _data != null
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                mainAxisSize: MainAxisSize.min,
+                                children: _content(_data!),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
                       if (_loading && _data != null)
                         const LinearProgressIndicator(),
                     ],

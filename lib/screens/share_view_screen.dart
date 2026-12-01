@@ -337,10 +337,15 @@ class _ShareViewScreenState extends State<ShareViewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return _buildLoading();
-    if (_hasError) return _buildError();
-    if (_needsPassword) return _buildPasswordInput();
-    return _buildDashboard();
+    return AppSkeletonSwitcher(
+      isLoading: _isLoading,
+      skeletonBuilder: (_) => _buildLoading(),
+      childBuilder: (_) {
+        if (_hasError) return _buildError();
+        if (_needsPassword) return _buildPasswordInput();
+        return _buildDashboard();
+      },
+    );
   }
 
   Widget _buildLoading() {

@@ -155,32 +155,41 @@ extension _FeatureGuideChangelogAndPlatformPages on _FeatureGuideScreenState {
                   ],
                 ),
                 const SizedBox(height: 14),
-                if (_loadingChangelog)
-                  const AppSkeletonDocument(
+                AppSkeletonSwitcher(
+                  isLoading: _loadingChangelog,
+                  expand: false,
+                  slideOffset: 6.0,
+                  skeletonBuilder: (_) => const AppSkeletonDocument(
                     paragraphs: 2,
                     shrinkWrap: true,
                     padding: EdgeInsets.symmetric(vertical: 8),
-                  )
-                else if (_changelogFetchFailed)
-                  Text(
-                    '请联网后查看详细更新内容。',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  )
-                else if (current == null || current.items.isEmpty)
-                  Text(
-                    '本版本暂无更新日志。',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: scheme.onSurface.withValues(alpha: 0.6),
-                    ),
-                  )
-                else
-                  ...current.items.map(
-                    (item) => _buildBulletItem(item, scheme),
                   ),
+                  childBuilder: (_) => _changelogFetchFailed
+                      ? Text(
+                          '请联网后查看详细更新内容。',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurface.withValues(alpha: 0.6),
+                          ),
+                        )
+                      : current == null || current.items.isEmpty
+                      ? Text(
+                          '本版本暂无更新日志。',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: scheme.onSurface.withValues(alpha: 0.6),
+                          ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ...current.items.map(
+                              (item) => _buildBulletItem(item, scheme),
+                            ),
+                          ],
+                        ),
+                ),
               ],
             ),
           ),

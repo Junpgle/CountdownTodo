@@ -204,20 +204,29 @@ class _WhatsNewScreenState extends State<WhatsNewScreen> {
           ],
         ),
         const SizedBox(height: 16),
-        if (_loading)
-          const AppSkeletonDocument(
+        AppSkeletonSwitcher(
+          isLoading: _loading,
+          expand: false,
+          slideOffset: 6.0,
+          skeletonBuilder: (_) => const AppSkeletonDocument(
             paragraphs: 3,
             shrinkWrap: true,
             padding: EdgeInsets.symmetric(vertical: 8),
-          )
-        else if (_fetchFailed)
-          _buildOfflineNotice(scheme)
-        else if (_changelogHistory.isEmpty)
-          _buildEmptyNotice(scheme)
-        else
-          ..._changelogHistory.map(
-            (entry) => _buildVersionEntry(entry, scheme),
           ),
+          childBuilder: (_) => _fetchFailed
+              ? _buildOfflineNotice(scheme)
+              : _changelogHistory.isEmpty
+              ? _buildEmptyNotice(scheme)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ..._changelogHistory.map(
+                      (entry) => _buildVersionEntry(entry, scheme),
+                    ),
+                  ],
+                ),
+        ),
       ],
     );
   }

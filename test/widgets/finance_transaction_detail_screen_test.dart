@@ -195,7 +195,7 @@ void main() {
 
     await tester.tap(find.text('周视图'));
     await tester.pumpAndSettle();
-    expect(find.text('周一至周日'), findsOneWidget);
+    expect(find.text('第36周'), findsOneWidget);
     await _scrollOverviewToText(tester, '8月31日 - 9月6日每日净支出');
     expect(find.text('8月31日 - 9月6日每日净支出'), findsOneWidget);
     await _scrollOverviewToTop(tester);
@@ -211,6 +211,7 @@ void main() {
       find.byKey(const ValueKey('finance-overview-period-next')),
     );
     await tester.pumpAndSettle();
+    expect(find.text('第37周'), findsOneWidget);
     await _scrollOverviewToText(tester, '9月7日 - 13日每日净支出');
     expect(find.text('9月7日 - 13日每日净支出'), findsOneWidget);
     await _scrollOverviewToTop(tester);
@@ -232,7 +233,13 @@ void main() {
     await _scrollOverviewToTop(tester);
     await tester.tap(find.text('日视图'));
     await tester.pumpAndSettle();
-    expect(find.text('选择具体日期'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('finance-overview-period-picker')),
+        matching: find.text('9月1日 周二'),
+      ),
+      findsOneWidget,
+    );
     await _scrollOverviewToText(tester, '9月1日 周二时段净支出');
     expect(find.text('9月1日 周二时段净支出'), findsOneWidget);
     await _scrollOverviewToTop(tester);

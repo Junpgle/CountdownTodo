@@ -524,276 +524,252 @@ mixin _WeeklyCourseView on _WeeklyCourseScreenStateBase {
           // week header below it so dates and weekdays are not covered by the
           // status bar or toolbar.
           padding: EdgeInsets.only(top: topBarHeight),
-          child: _isLoading
-              ? _buildSkeleton()
-              : LayoutBuilder(
-                  builder: (context, constraints) {
-                    final bool isWide = constraints.maxWidth > 900;
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoading,
+            skeletonBuilder: (_) => _buildSkeleton(),
+            childBuilder: (_) => LayoutBuilder(
+              builder: (context, constraints) {
+                final bool isWide = constraints.maxWidth > 900;
 
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onScaleUpdate: (details) {
-                              final now = DateTime.now();
-                              if (_lastModeSwitch != null &&
-                                  now
-                                          .difference(_lastModeSwitch!)
-                                          .inMilliseconds <
-                                      800) {
-                                return;
+                return Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onScaleUpdate: (details) {
+                          final now = DateTime.now();
+                          if (_lastModeSwitch != null &&
+                              now.difference(_lastModeSwitch!).inMilliseconds <
+                                  800) {
+                            return;
+                          }
+
+                          if (details.scale < 0.7) {
+                            if (_viewMode < 2) {
+                              _toggleViewMode(_viewMode + 1);
+                              _lastModeSwitch = now;
+                              HapticFeedback.lightImpact();
+                            }
+                          } else if (details.scale > 1.5) {
+                            if (_viewMode > 0) {
+                              _toggleViewMode(_viewMode - 1);
+                              _lastModeSwitch = now;
+                              HapticFeedback.lightImpact();
+                            }
+                          }
+                        },
+                        onHorizontalDragUpdate: (details) {
+                          // 让视图跟手移动
+                          setState(() {
+                            _dragOffset += details.delta.dx;
+                          });
+                        },
+                        onHorizontalDragEnd: (details) {
+                          final screenWidth = MediaQuery.sizeOf(context).width;
+                          final threshold = screenWidth * 0.2; // 20% 宽度触发切换
+
+                          if (_dragOffset.abs() > threshold ||
+                              details.primaryVelocity!.abs() > 300) {
+                            if (_dragOffset > 0 ||
+                                (details.primaryVelocity ?? 0) > 300) {
+                              // 向右滑动 -> 上一个
+                              if (_viewMode == 2) {
+                                _changeMonth(-1);
+                              } else {
+                                _changeWeek(-1);
                               }
-
-                              if (details.scale < 0.7) {
-                                if (_viewMode < 2) {
-                                  _toggleViewMode(_viewMode + 1);
-                                  _lastModeSwitch = now;
-                                  HapticFeedback.lightImpact();
-                                }
-                              } else if (details.scale > 1.5) {
-                                if (_viewMode > 0) {
-                                  _toggleViewMode(_viewMode - 1);
-                                  _lastModeSwitch = now;
-                                  HapticFeedback.lightImpact();
-                                }
+                            } else {
+                              // 向左滑动 -> 下一个
+                              if (_viewMode == 2) {
+                                _changeMonth(1);
+                              } else {
+                                _changeWeek(1);
                               }
-                            },
-                            onHorizontalDragUpdate: (details) {
-                              // 让视图跟手移动
-                              setState(() {
-                                _dragOffset += details.delta.dx;
-                              });
-                            },
-                            onHorizontalDragEnd: (details) {
-                              final screenWidth = MediaQuery.sizeOf(context)
-                                  .width;
-                              final threshold = screenWidth * 0.2; // 20% 宽度触发切换
+                            }
+                            HapticFeedback.lightImpact();
+                          }
 
-                              if (_dragOffset.abs() > threshold ||
-                                  details.primaryVelocity!.abs() > 300) {
-                                if (_dragOffset > 0 ||
-                                    (details.primaryVelocity ?? 0) > 300) {
-                                  // 向右滑动 -> 上一个
-                                  if (_viewMode == 2) {
-                                    _changeMonth(-1);
-                                  } else {
-                                    _changeWeek(-1);
-                                  }
-                                } else {
-                                  // 向左滑动 -> 下一个
-                                  if (_viewMode == 2) {
-                                    _changeMonth(1);
-                                  } else {
-                                    _changeWeek(1);
-                                  }
-                                }
-                                HapticFeedback.lightImpact();
-                              }
-
-                              // 重置位移（AnimatedSwitcher 会处理新旧视图的平滑切换）
-                              setState(() {
-                                _dragOffset = 0;
-                              });
-                            },
-                            child: Column(
-                              children: [
-                                if (_viewMode == 0) ...[
-                                  SizedBox(
-                                    key: _dayHeaderKey,
-                                    child: _buildHeader(
-                                      _getMondayOfCurrentWeek(),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    key: _allDayKey,
-                                    child: _buildAllDayHeaderRow(
-                                      _getMondayOfCurrentWeek(),
-                                    ),
-                                  ),
-                                  Divider(
-                                    height: 1,
-                                    thickness: 0.5,
-                                    color: isDark
-                                        ? Colors.white10
-                                        : Colors.black12,
-                                  ),
-                                ],
-                                Expanded(
-                                  child: _viewMode > 0
-                                      ? CourseMonthView(
-                                          key: ValueKey(
-                                            'MonthView_${_selectedMonth.year}_${_selectedMonth.month}_mode$_viewMode',
-                                          ),
-                                          selectedMonth: _selectedMonth,
-                                          courseMap: _monthCourseMap,
-                                          todoMap: _monthTodoMap,
-                                          crossDayTodoMap:
-                                              _monthCrossDayTodoMap,
-                                          logMap: _monthLogMap,
-                                          pomMap: _monthPomMap,
-                                          fixedScheduleMap:
-                                              _monthFixedScheduleMap,
-                                          deviceCalendarMap:
-                                              _monthDeviceCalendarMap,
-                                          pomodoroTags: _pomodoroTags,
-                                          activeDataViews: _activeDataViews,
-                                          allTodos: _allTodos,
-                                          viewMode: _viewMode,
-                                          currentWeekMonday:
-                                              _getMondayOfCurrentWeek(),
-                                          deviceCalendarCardKeyBuilder:
-                                              (event, dateKey) =>
-                                                  _getDeviceCalendarCardKey(
-                                                    event.id,
-                                                    dateKey,
-                                                    surface: 'month',
-                                                  ),
-                                          onDeviceCalendarTap:
-                                              (event, sourceKey) {
-                                                _showDeviceCalendarEventDetail(
-                                                  context,
-                                                  event,
-                                                  sourceKey: sourceKey,
-                                                );
-                                              },
-                                          onMonthChanged: (m) => setState(
-                                            () => _selectedMonth = m,
-                                          ),
-                                          onDayTapped: (d) {
-                                            setState(
-                                              () => _selectedMonthDay = d,
-                                            );
-                                            if (constraints.maxWidth <= 900) {
-                                              _showDayDetailSheet(d);
-                                            }
-                                          },
-                                          onGanttTodoTap: (todo) {
-                                            if (todo.dueDate != null) {
-                                              setState(
-                                                () => _selectedMonthDay =
-                                                    todo.dueDate,
-                                              );
-                                              if (constraints.maxWidth <= 900) {
-                                                _showDayDetailSheet(
-                                                  todo.dueDate!,
-                                                );
-                                              }
-                                            }
-                                          },
-                                        )
-                                      : LayoutBuilder(
-                                          builder: (context, innerConstraints) {
-                                            double cellWidth =
-                                                (innerConstraints.maxWidth -
-                                                    timeColumnWidth) /
-                                                7;
-                                            double totalMinutes =
-                                                (endHour - startHour) * 60.0 -
-                                                _totalHiddenMinutes;
-                                            double minuteHeight =
-                                                innerConstraints.maxHeight /
-                                                totalMinutes;
-
-                                            return AnimatedSwitcher(
-                                              key: _gridKey,
-                                              duration: const Duration(
-                                                milliseconds: 400,
+                          // 重置位移（AnimatedSwitcher 会处理新旧视图的平滑切换）
+                          setState(() {
+                            _dragOffset = 0;
+                          });
+                        },
+                        child: Column(
+                          children: [
+                            if (_viewMode == 0) ...[
+                              SizedBox(
+                                key: _dayHeaderKey,
+                                child: _buildHeader(_getMondayOfCurrentWeek()),
+                              ),
+                              SizedBox(
+                                key: _allDayKey,
+                                child: _buildAllDayHeaderRow(
+                                  _getMondayOfCurrentWeek(),
+                                ),
+                              ),
+                              Divider(
+                                height: 1,
+                                thickness: 0.5,
+                                color: isDark ? Colors.white10 : Colors.black12,
+                              ),
+                            ],
+                            Expanded(
+                              child: _viewMode > 0
+                                  ? CourseMonthView(
+                                      key: ValueKey(
+                                        'MonthView_${_selectedMonth.year}_${_selectedMonth.month}_mode$_viewMode',
+                                      ),
+                                      selectedMonth: _selectedMonth,
+                                      courseMap: _monthCourseMap,
+                                      todoMap: _monthTodoMap,
+                                      crossDayTodoMap: _monthCrossDayTodoMap,
+                                      logMap: _monthLogMap,
+                                      pomMap: _monthPomMap,
+                                      fixedScheduleMap: _monthFixedScheduleMap,
+                                      deviceCalendarMap:
+                                          _monthDeviceCalendarMap,
+                                      pomodoroTags: _pomodoroTags,
+                                      activeDataViews: _activeDataViews,
+                                      allTodos: _allTodos,
+                                      viewMode: _viewMode,
+                                      currentWeekMonday:
+                                          _getMondayOfCurrentWeek(),
+                                      deviceCalendarCardKeyBuilder:
+                                          (event, dateKey) =>
+                                              _getDeviceCalendarCardKey(
+                                                event.id,
+                                                dateKey,
+                                                surface: 'month',
                                               ),
-                                              transitionBuilder: (child, animation) {
-                                                final slidePosition =
-                                                    Tween<Offset>(
-                                                      begin: Offset(
-                                                        _isNextSlide
-                                                            ? 1.0
-                                                            : -1.0,
-                                                        0.0,
-                                                      ),
-                                                      end: Offset.zero,
-                                                    ).animate(
-                                                      animation.drive(
-                                                        CurveTween(
-                                                          curve: Curves
-                                                              .easeOutCubic,
-                                                        ),
+                                      onDeviceCalendarTap: (event, sourceKey) {
+                                        _showDeviceCalendarEventDetail(
+                                          context,
+                                          event,
+                                          sourceKey: sourceKey,
+                                        );
+                                      },
+                                      onMonthChanged: (m) =>
+                                          setState(() => _selectedMonth = m),
+                                      onDayTapped: (d) {
+                                        setState(() => _selectedMonthDay = d);
+                                        if (constraints.maxWidth <= 900) {
+                                          _showDayDetailSheet(d);
+                                        }
+                                      },
+                                      onGanttTodoTap: (todo) {
+                                        if (todo.dueDate != null) {
+                                          setState(
+                                            () => _selectedMonthDay =
+                                                todo.dueDate,
+                                          );
+                                          if (constraints.maxWidth <= 900) {
+                                            _showDayDetailSheet(todo.dueDate!);
+                                          }
+                                        }
+                                      },
+                                    )
+                                  : LayoutBuilder(
+                                      builder: (context, innerConstraints) {
+                                        double cellWidth =
+                                            (innerConstraints.maxWidth -
+                                                timeColumnWidth) /
+                                            7;
+                                        double totalMinutes =
+                                            (endHour - startHour) * 60.0 -
+                                            _totalHiddenMinutes;
+                                        double minuteHeight =
+                                            innerConstraints.maxHeight /
+                                            totalMinutes;
+
+                                        return AnimatedSwitcher(
+                                          key: _gridKey,
+                                          duration: const Duration(
+                                            milliseconds: 400,
+                                          ),
+                                          transitionBuilder: (child, animation) {
+                                            final slidePosition =
+                                                Tween<Offset>(
+                                                  begin: Offset(
+                                                    _isNextSlide ? 1.0 : -1.0,
+                                                    0.0,
+                                                  ),
+                                                  end: Offset.zero,
+                                                ).animate(
+                                                  animation.drive(
+                                                    CurveTween(
+                                                      curve:
+                                                          Curves.easeOutCubic,
+                                                    ),
+                                                  ),
+                                                );
+                                            return AnimatedBuilder(
+                                              animation: animation,
+                                              child: child,
+                                              builder: (context, child) {
+                                                if (animation.value <= 0.001) {
+                                                  return const SizedBox.shrink();
+                                                }
+                                                if (animation.value >= 0.999) {
+                                                  return child!;
+                                                }
+                                                Widget current =
+                                                    SlideTransition(
+                                                      position: slidePosition,
+                                                      child: FadeTransition(
+                                                        opacity: animation,
+                                                        child: child,
                                                       ),
                                                     );
-                                                return AnimatedBuilder(
-                                                  animation: animation,
-                                                  child: child,
-                                                  builder: (context, child) {
-                                                    if (animation.value <=
-                                                        0.001) {
-                                                      return const SizedBox.shrink();
-                                                    }
-                                                    if (animation.value >=
-                                                        0.999) {
-                                                      return child!;
-                                                    }
-                                                    Widget current =
-                                                        SlideTransition(
-                                                          position:
-                                                              slidePosition,
-                                                          child: FadeTransition(
-                                                            opacity: animation,
-                                                            child: child,
-                                                          ),
-                                                        );
-                                                    final dx =
-                                                        _dragOffset *
-                                                        (1.0 - animation.value);
-                                                    if (dx.abs() > 0.01) {
-                                                      current =
-                                                          Transform.translate(
-                                                            offset: Offset(
-                                                              dx,
-                                                              0,
-                                                            ),
-                                                            child: current,
-                                                          );
-                                                    }
-                                                    return current;
-                                                  },
-                                                );
+                                                final dx =
+                                                    _dragOffset *
+                                                    (1.0 - animation.value);
+                                                if (dx.abs() > 0.01) {
+                                                  current = Transform.translate(
+                                                    offset: Offset(dx, 0),
+                                                    child: current,
+                                                  );
+                                                }
+                                                return current;
                                               },
-                                              child: RepaintBoundary(
-                                                key: ValueKey(
-                                                  'WeekView_${_currentWeek}_$_weekViewGeneration',
-                                                ),
-                                                child: _buildGrid(
-                                                  cellWidth,
-                                                  minuteHeight,
-                                                ),
-                                              ),
                                             );
                                           },
-                                        ),
-                                ),
-                              ],
+                                          child: RepaintBoundary(
+                                            key: ValueKey(
+                                              'WeekView_${_currentWeek}_$_weekViewGeneration',
+                                            ),
+                                            child: _buildGrid(
+                                              cellWidth,
+                                              minuteHeight,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    if (isWide)
+                      Container(
+                        width: 350,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(
+                              color: isDark ? Colors.white10 : Colors.black12,
+                              width: 1,
                             ),
                           ),
                         ),
-                        if (isWide)
-                          Container(
-                            width: 350,
-                            decoration: BoxDecoration(
-                              border: Border(
-                                left: BorderSide(
-                                  color: isDark
-                                      ? Colors.white10
-                                      : Colors.black12,
-                                  width: 1,
-                                ),
-                              ),
-                            ),
-                            child: _selectedMonthDay != null
-                                ? _buildMonthDaySidebar(_selectedMonthDay!)
-                                : _buildTodaySidebar(),
-                          ),
-                      ],
-                    );
-                  },
-                ),
+                        child: _selectedMonthDay != null
+                            ? _buildMonthDaySidebar(_selectedMonthDay!)
+                            : _buildTodaySidebar(),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
       ),
     );

@@ -242,10 +242,18 @@ class _PlanWeeklyAvailabilityScreenState
             controller: _scroll,
             padding: const EdgeInsets.all(16),
             children: [
-              if (_loading && _rules == null)
-                const AppSkeletonSettingsSection(rows: 7, showHeader: false)
-              else if (_loading)
-                const LinearProgressIndicator(),
+              AppSkeletonSwitcher(
+                isLoading: _loading && _rules == null,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => const AppSkeletonSettingsSection(
+                  rows: 7,
+                  showHeader: false,
+                ),
+                childBuilder: (_) => _loading
+                    ? const LinearProgressIndicator()
+                    : const SizedBox.shrink(),
+              ),
               if (_error != null) ...[
                 Text(
                   _error!,

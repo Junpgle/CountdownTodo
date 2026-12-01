@@ -506,104 +506,112 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
       fallbackDecoration: fallbackDecoration,
       padding: const EdgeInsets.all(18),
       width: double.infinity,
-      child: (_loading && !_hasLoaded)
-          ? AppSkeletonScope(
-              isLightSurface: widget.isLight && isDark,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    AppSkeletonCircle(size: 56),
-                    SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      child: AppSkeletonSwitcher(
+        isLoading: _loading && !_hasLoaded,
+        expand: false,
+        slideOffset: 6.0,
+        skeletonBuilder: (_) => AppSkeletonScope(
+          isLightSurface: widget.isLight && isDark,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                AppSkeletonCircle(size: 56),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              AppSkeletonLine(width: 96, height: 22),
-                              Spacer(),
-                              AppSkeletonBox(
-                                width: 58,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 10),
-                          Row(
-                            children: [
-                              AppSkeletonBox(
-                                width: 72,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                              SizedBox(width: 8),
-                              AppSkeletonBox(
-                                width: 64,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                            ],
+                          AppSkeletonLine(width: 96, height: 22),
+                          Spacer(),
+                          AppSkeletonBox(
+                            width: 58,
+                            height: 20,
+                            borderRadius: 10,
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : _records.isEmpty
-          ? _buildEmptyState(colorScheme, isDark)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. 核心数据与环形概览
-                _buildCoreMetrics(colorScheme, isDark),
-
-                // 2. 详情内容（折叠时平滑隐藏）
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                  child: _collapsed
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 24小时时段分布柱状图
-                            _buildHourlyChart(colorScheme, isDark),
-
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 专注明细列表
-                            _buildRecordsList(colorScheme, isDark),
-                          ],
-                        ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          AppSkeletonBox(
+                            width: 72,
+                            height: 20,
+                            borderRadius: 10,
+                          ),
+                          SizedBox(width: 8),
+                          AppSkeletonBox(
+                            width: 64,
+                            height: 20,
+                            borderRadius: 10,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
+          ),
+        ),
+        childBuilder: (_) => _records.isEmpty
+            ? _buildEmptyState(colorScheme, isDark)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. 核心数据与环形概览
+                  _buildCoreMetrics(colorScheme, isDark),
+
+                  // 2. 详情内容（折叠时平滑隐藏）
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    child: _collapsed
+                        ? const SizedBox.shrink()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                child: Divider(
+                                  height: 1,
+                                  thickness: 0.8,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                ),
+                              ),
+                              // 24小时时段分布柱状图
+                              _buildHourlyChart(colorScheme, isDark),
+
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
+                                child: Divider(
+                                  height: 1,
+                                  thickness: 0.8,
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : colorScheme.outlineVariant.withValues(
+                                          alpha: 0.35,
+                                        ),
+                                ),
+                              ),
+                              // 专注明细列表
+                              _buildRecordsList(colorScheme, isDark),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 

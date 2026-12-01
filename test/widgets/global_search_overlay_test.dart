@@ -418,4 +418,135 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('入场淡入结束后保持同一输入框实例与输入法焦点', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GlobalSearchOverlay(
+          search: (query, {required scope, required recordHistory}) async => [],
+          warmupRemote: () async {},
+        ),
+      ),
+    );
+
+    // 50ms focus timer fires while the 300ms entrance fade is still running.
+    await tester.pump(const Duration(milliseconds: 60));
+    final initialState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    expect(initialState.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Completing the 300ms animation drops FadeTransition; GlobalKey must
+    // preserve the EditableTextState instance and keep the IME visible.
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+
+    final afterState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    expect(identical(afterState, initialState), isTrue);
+    expect(afterState.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('通过 pushFromRect 懒加载打开搜索后输入法保持弹出状态', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'enable_animations': true,
+      'enable_lazy_load': true,
+      'container_content_start': 28,
+      'animation_duration': 300,
+    });
+    await PageTransitions.init();
+
+    final sourceKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: ElevatedButton(
+              key: sourceKey,
+              onPressed: () {
+                PageTransitions.pushFromRect(
+                  context: sourceKey.currentContext!,
+                  page: GlobalSearchOverlay(
+                    search: (
+                      query, {
+                      required scope,
+                      required recordHistory,
+                    }) async => [],
+                    warmupRemote: () async {},
+                  ),
+                  sourceKey: sourceKey,
+                  placeholderIcon: Icons.search_rounded,
+                );
+              },
+              child: const Text('搜索'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(sourceKey));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final editableState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    expect(editableState.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('键盘弹出压缩面板高度跨过 240 阈值时保持输入框与焦点', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 600);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final keyboardInset = ValueNotifier<double>(0);
+    addTearDown(keyboardInset.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => ValueListenableBuilder<double>(
+          valueListenable: keyboardInset,
+          builder: (context, inset, innerChild) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(viewInsets: EdgeInsets.only(bottom: inset)),
+            child: innerChild!,
+          ),
+          child: child,
+        ),
+        home: GlobalSearchOverlay(
+          search: (query, {required scope, required recordHistory}) async => [],
+          warmupRemote: () async {},
+        ),
+      ),
+    );
+
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final initialState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    expect(initialState.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+
+    // Shrink available height so contentConstraints.maxHeight drops below 240
+    // and triggers the Column <-> SingleChildScrollView layout switch.
+    keyboardInset.value = 340;
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    final afterState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    expect(identical(afterState, initialState), isTrue);
+    expect(afterState.widget.focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
 }

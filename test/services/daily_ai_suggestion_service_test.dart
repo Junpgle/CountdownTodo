@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/daily_ai_suggestion_service.dart';
 import 'package:countdown_todo/services/pomodoro_service.dart';
+import 'package:countdown_todo/services/storage/storage_key_scope.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -400,8 +403,8 @@ void main() {
           weekIndex: 10,
           weekday: 1,
           date: '2026-11-16',
-          startTime: DateTime(2026, 11, 16, 8, 30).millisecondsSinceEpoch,
-          endTime: DateTime(2026, 11, 16, 10, 0).millisecondsSinceEpoch,
+          startTime: 830,
+          endTime: 1000,
         ),
       ];
       final yesterdayPomodoros = [
@@ -604,6 +607,188 @@ void main() {
       expect(capturedPrompt, contains('【今日时间日志'));
       expect(capturedPrompt, isNot(contains('【今日剩余可用空档')));
       expect(capturedPrompt, isNot(contains('【今日习惯打卡')));
+    },
+  );
+
+  test(
+    'buildPromptMessages renders today HHMM courses and excludes them from free slots',
+    () {
+      final now = DateTime(2026, 11, 30, 12, 45);
+      final courses = [
+        CourseItem(
+          courseName: '编译原理',
+          roomName: '教A-302',
+          teacherName: '李老师',
+          weekIndex: 13,
+          weekday: 1,
+          date: '2026-11-30',
+          startTime: 1400,
+          endTime: 1540,
+        ),
+        CourseItem(
+          courseName: '早八数学',
+          roomName: '教B-101',
+          teacherName: '王老师',
+          weekIndex: 13,
+          weekday: 2,
+          date: '2026-12-01',
+          startTime: 830,
+          endTime: 1000,
+        ),
+        CourseItem(
+          courseName: '明午体育',
+          roomName: '操场',
+          teacherName: '赵老师',
+          weekIndex: 13,
+          weekday: 2,
+          date: '2026-12-01',
+          startTime: 1400,
+          endTime: 1540,
+        ),
+      ];
+
+      final messages = DailyAiSuggestionService.buildPromptMessages(
+        now: now,
+        todos: const [],
+        countdowns: const [],
+        planBlocks: const [],
+        fixedSchedules: const [],
+        courses: courses,
+      );
+
+      final userContent = messages[1]['content'] as String;
+      expect(userContent, contains('- 课程 14:00-15:40 编译原理 @教A-302'));
+      expect(userContent, contains('12:45-14:00 (75分钟)'));
+      expect(userContent, contains('15:40-23:00 (440分钟)'));
+      expect(userContent, isNot(contains('12:45-23:00')));
+      expect(userContent, contains('明早08:30 课程:早八数学'));
+      expect(userContent, isNot(contains('明午体育')));
+    },
+  );
+
+  test(
+    'parseAiResponse handles think blocks, prose around fenced JSON, and trailing commas',
+    () {
+      const reply = '''<think>
+先梳理用户今天的任务安排。
+</think>
+好的，以下是为你整理的今日建议：
+```json
+{
+  "summary": "下午14:00有课，建议利用课前空档先推进实验报告。",
+  "items": [
+    {
+      "title": "完成实验报告框架",
+      "reason": "12:45-14:00空档可完成",
+      "priority": "high",
+      "todoId": null,
+    },
+  ],
+}
+```
+祝你学习顺利！''';
+
+      final parsed = DailyAiSuggestionService.parseAiResponse(
+        reply,
+        dateKey: '2026-11-30',
+        generatedAtMs: 999999,
+      );
+      expect(parsed.summary, '下午14:00有课，建议利用课前空档先推进实验报告。');
+      expect(parsed.items.length, 1);
+      expect(parsed.items.first.title, '完成实验报告框架');
+      expect(parsed.items.first.priority, DailyAiSuggestionPriority.high);
+    },
+  );
+
+  test(
+    'parseAiResponse throws on empty or truncated JSON and ensureTodaySuggestion does not cache it',
+    () async {
+      expect(
+        () => DailyAiSuggestionService.parseAiResponse(
+          '   ',
+          dateKey: '2026-11-30',
+          generatedAtMs: 123,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => DailyAiSuggestionService.parseAiResponse(
+          '<think>思考被截断',
+          dateKey: '2026-11-30',
+          generatedAtMs: 123,
+        ),
+        throwsFormatException,
+      );
+      expect(
+        () => DailyAiSuggestionService.parseAiResponse(
+          '{"summary":"今天下午有空档',
+          dateKey: '2026-11-30',
+          generatedAtMs: 123,
+        ),
+        throwsFormatException,
+      );
+
+      await DailyAiSuggestionService.setEnabled('alice', true);
+      final snapshot = await DailyAiSuggestionService.ensureTodaySuggestion(
+        username: 'alice',
+        todos: const [],
+        countdowns: const [],
+        planBlocks: const [],
+        fixedSchedules: const [],
+        courses: const [],
+        now: DateTime(2026, 11, 30, 13, 0),
+        configResolver: () async => (
+          model: 'glm-4-flash',
+          apiKey: 'test-key',
+          apiUrl: 'https://example.com/v1/chat/completions',
+          provider: 'zhipu',
+        ),
+        completer: ({
+          required String apiUrl,
+          required String apiKey,
+          required String model,
+          required List<Map<String, dynamic>> messages,
+          String provider = 'zhipu',
+          double temperature = 0.5,
+          int maxTokens = 30,
+          Duration timeout = const Duration(seconds: 10),
+          String usageOperation = 'title',
+        }) async => '{"summary":"被截断的JSON',
+      );
+
+      expect(snapshot.errorMessage, isNotNull);
+      expect(snapshot.errorMessage, isNotEmpty);
+      expect(snapshot.suggestion, isNull);
+      expect(
+        await DailyAiSuggestionService.loadCachedSuggestion(
+          'alice',
+          now: DateTime(2026, 11, 30, 13, 0),
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'loadCachedSuggestion discards cached entry whose summary is raw JSON',
+    () async {
+      final now = DateTime(2026, 11, 30, 13, 0);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        StorageKeyScope.scoped('daily_ai_suggestion_cache', 'alice'),
+        jsonEncode({
+          'dateKey': '2026-11-30',
+          'summary': '{"summary":"未解析的原始JSON","items":[]}',
+          'items': const [],
+          'generatedAtMs': now.millisecondsSinceEpoch,
+        }),
+      );
+
+      final cached = await DailyAiSuggestionService.loadCachedSuggestion(
+        'alice',
+        now: now,
+      );
+      expect(cached, isNull);
     },
   );
 }

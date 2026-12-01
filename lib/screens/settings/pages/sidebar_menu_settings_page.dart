@@ -248,36 +248,38 @@ class _SidebarMenuSettingsPageState extends State<SidebarMenuSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final content = _isLoading
-        ? AppSkeletonListPage(
-            topPadding: widget.isEmbedded
-                ? 16
-                : floatingGlassSettingsContentTopInset(context),
-            itemCount: 6,
-            itemHeight: 64,
-          )
-        : ListView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              widget.isEmbedded
-                  ? 16
-                  : floatingGlassSettingsContentTopInset(context),
-              16,
-              32,
+    final content = AppSkeletonSwitcher(
+      isLoading: _isLoading,
+      skeletonBuilder: (_) => AppSkeletonListPage(
+        topPadding: widget.isEmbedded
+            ? 16
+            : floatingGlassSettingsContentTopInset(context),
+        itemCount: 6,
+        itemHeight: 64,
+      ),
+      childBuilder: (_) => ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          widget.isEmbedded
+              ? 16
+              : floatingGlassSettingsContentTopInset(context),
+          16,
+          32,
+        ),
+        children: [
+          Text(
+            '自定义首页侧边栏的入口显示状态和顺序。设置中心始终保留，方便随时恢复其他入口。',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-            children: [
-              Text(
-                '自定义首页侧边栏的入口显示状态和顺序。设置中心始终保留，方便随时恢复其他入口。',
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: 16),
-              _buildGroup(context, SidebarMenuTarget.features, _features),
-              const SizedBox(height: 16),
-              _buildGroup(context, SidebarMenuTarget.utilities, _utilities),
-            ],
-          );
+          ),
+          const SizedBox(height: 16),
+          _buildGroup(context, SidebarMenuTarget.features, _features),
+          const SizedBox(height: 16),
+          _buildGroup(context, SidebarMenuTarget.utilities, _utilities),
+        ],
+      ),
+    );
 
     return Scaffold(
       extendBodyBehindAppBar: !widget.isEmbedded,

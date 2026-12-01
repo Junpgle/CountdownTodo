@@ -168,6 +168,8 @@ class PageTransitions {
 
   static bool get isPowerSaveMode => _AnimSettings.systemPowerSaveMode;
 
+  static bool get animationsEnabled => _AnimSettings.animationsEnabled;
+
   /// 原始目标页面类型名（子串匹配）到遮罩图标的映射。
   ///
   /// 越具体的条目放越前面；未命中的页面回退到通用玻璃图标。
@@ -1176,6 +1178,7 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
   late final CurvedAnimation _backgroundCurve;
   late final Listenable _mergedAnimation;
   late final SnapshotController _contentSnapshot;
+  final GlobalKey _contentBoundaryKey = GlobalKey();
 
   @override
   void initState() {
@@ -1330,7 +1333,7 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
         child: SnapshotWidget(
           controller: _contentSnapshot,
           mode: SnapshotMode.permissive,
-          child: RepaintBoundary(child: widget.child),
+          child: RepaintBoundary(key: _contentBoundaryKey, child: widget.child),
         ),
       ),
     );

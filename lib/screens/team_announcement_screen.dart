@@ -446,36 +446,38 @@ class _TeamAnnouncementScreenState extends State<TeamAnnouncementScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 4,
-                itemHeight: 108,
-              )
-            : _announcements.isEmpty
-            ? _buildEmptyState(isDark)
-            : RefreshIndicator(
-                onRefresh: _loadAnnouncements,
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(16, topBarHeight + 12, 16, 12),
-                  findChildIndexCallback: (Key key) {
-                    if (key is ValueKey<String>) {
-                      final uuid = key.value;
-                      final index = _announcements.indexWhere(
-                        (a) => a.uuid == uuid,
-                      );
-                      return index != -1 ? index : null;
-                    }
-                    return null;
-                  },
-                  itemCount: _announcements.length,
-                  itemBuilder: (context, index) => _buildAnnouncementCard(
-                    _announcements[index],
-                    isDark,
-                    isAdmin,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 4,
+            itemHeight: 108,
+          ),
+          childBuilder: (_) => _announcements.isEmpty
+              ? _buildEmptyState(isDark)
+              : RefreshIndicator(
+                  onRefresh: _loadAnnouncements,
+                  child: ListView.builder(
+                    padding: EdgeInsets.fromLTRB(16, topBarHeight + 12, 16, 12),
+                    findChildIndexCallback: (Key key) {
+                      if (key is ValueKey<String>) {
+                        final uuid = key.value;
+                        final index = _announcements.indexWhere(
+                          (a) => a.uuid == uuid,
+                        );
+                        return index != -1 ? index : null;
+                      }
+                      return null;
+                    },
+                    itemCount: _announcements.length,
+                    itemBuilder: (context, index) => _buildAnnouncementCard(
+                      _announcements[index],
+                      isDark,
+                      isAdmin,
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
       floatingActionButton: isAdmin
           ? FloatingGlassActionButton.extended(

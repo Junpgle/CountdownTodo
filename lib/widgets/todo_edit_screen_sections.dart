@@ -276,150 +276,164 @@ extension _TodoEditScreenSections on TodoEditScreenState {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
 
-    if (_isLoadingRecords) {
-      return const AppSkeletonSheetList(
+    return AppSkeletonSwitcher(
+      isLoading: _isLoadingRecords,
+      expand: false,
+      slideOffset: 6.0,
+      skeletonBuilder: (_) => const AppSkeletonSheetList(
         itemCount: 2,
         itemHeight: 42,
         shrinkWrap: true,
         padding: EdgeInsets.symmetric(vertical: 8),
-      );
-    }
+      ),
+      childBuilder: (_) {
+        if (_focusRecords.isEmpty) return const SizedBox.shrink();
 
-    if (_focusRecords.isEmpty) return const SizedBox.shrink();
+        final totalFocusSeconds = _totalFocusSeconds;
+        final focusedOccurrenceCount = _focusedPeriodCount;
+        final isRecurrenceSeries =
+            _editingTodo.recurrenceSeriesId?.isNotEmpty == true;
 
-    final totalFocusSeconds = _totalFocusSeconds;
-    final focusedOccurrenceCount = _focusedPeriodCount;
-    final isRecurrenceSeries =
-        _editingTodo.recurrenceSeriesId?.isNotEmpty == true;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 16),
-        KeyedSubtree(
-          key: _focusKey,
-          child: const Text(
-            "专注记录",
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          decoration: BoxDecoration(
-            color: colorScheme.primaryContainer.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.timer_rounded, color: colorScheme.primary, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      isRecurrenceSeries ? '循环累计专注' : '累计专注',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                    Text(
-                      PomodoroService.formatDuration(totalFocusSeconds),
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                  ],
-                ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 16),
+            KeyedSubtree(
+              key: _focusKey,
+              child: const Text(
+                "专注记录",
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
               ),
-              Text(
-                isRecurrenceSeries
-                    ? '${_focusRecords.length} 次 · $focusedOccurrenceCount 期'
-                    : '${_focusRecords.length} 次',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onPrimaryContainer,
-                ),
-              ),
-            ],
-          ),
-        ),
-        ..._focusRecords.take(20).map((r) {
-          final startLocal = AppTimeFormats.localFromServerTimestamp(
-            r.startTime,
-          );
-          final durationMin = r.effectiveDuration ~/ 60;
-          final statusIcon = r.isCompleted
-              ? Icons.check_circle_rounded
-              : Icons.timer_off_rounded;
-          final statusColor = r.isCompleted ? Colors.green : Colors.orange;
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
             ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(12),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  PageTransitions.material(
-                    builder: (_) => PomodoroDetailScreen(record: r, tags: []),
-                  ),
-                );
-              },
+            const SizedBox(height: 8),
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: colorScheme.primaryContainer.withValues(alpha: 0.45),
+                borderRadius: BorderRadius.circular(14),
+              ),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(statusIcon, size: 18, color: statusColor),
-                  const SizedBox(width: 8),
+                  Icon(
+                    Icons.timer_rounded,
+                    color: colorScheme.primary,
+                    size: 22,
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${AppTimeFormats.dateFormatter('MM-dd HH:mm').format(startLocal)} · $durationMin 分钟',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w500,
+                          isRecurrenceSeries ? '循环累计专注' : '累计专注',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: colorScheme.onPrimaryContainer,
                           ),
                         ),
-                        if (r.note != null && r.note!.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            r.note!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[600],
-                            ),
+                        Text(
+                          PomodoroService.formatDuration(totalFocusSeconds),
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onPrimaryContainer,
                           ),
-                        ],
+                        ),
                       ],
+                    ),
+                  ),
+                  Text(
+                    isRecurrenceSeries
+                        ? '${_focusRecords.length} 次 · $focusedOccurrenceCount 期'
+                        : '${_focusRecords.length} 次',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onPrimaryContainer,
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        }),
-        if (_focusRecords.length > 20)
-          Text(
-            '仅显示最近 20 条',
-            style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-          ),
-        if (_focusRecords.isNotEmpty) const SizedBox(height: 8),
-      ],
+            ..._focusRecords.take(20).map((r) {
+              final startLocal = AppTimeFormats.localFromServerTimestamp(
+                r.startTime,
+              );
+              final durationMin = r.effectiveDuration ~/ 60;
+              final statusIcon = r.isCompleted
+                  ? Icons.check_circle_rounded
+                  : Icons.timer_off_rounded;
+              final statusColor = r.isCompleted ? Colors.green : Colors.orange;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.04),
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      PageTransitions.material(
+                        builder: (_) =>
+                            PomodoroDetailScreen(record: r, tags: []),
+                      ),
+                    );
+                  },
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(statusIcon, size: 18, color: statusColor),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${AppTimeFormats.dateFormatter('MM-dd HH:mm').format(startLocal)} · $durationMin 分钟',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (r.note != null && r.note!.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                r.note!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+            if (_focusRecords.length > 20)
+              Text(
+                '仅显示最近 20 条',
+                style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+              ),
+            if (_focusRecords.isNotEmpty) const SizedBox(height: 8),
+          ],
+        );
+      },
     );
   }
 
@@ -524,105 +538,111 @@ extension _TodoEditScreenSections on TodoEditScreenState {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(color: Colors.black.withValues(alpha: 0.04)),
           ),
-          child: _isLoadingPlans
-              ? const AppSkeletonSheetList(
-                  itemCount: 2,
-                  itemHeight: 42,
-                  shrinkWrap: true,
-                  padding: EdgeInsets.all(12),
-                )
-              : _relatedPlanBlocks.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(20.0),
-                  child: Column(
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoadingPlans,
+            expand: false,
+            slideOffset: 6.0,
+            skeletonBuilder: (_) => const AppSkeletonSheetList(
+              itemCount: 2,
+              itemHeight: 42,
+              shrinkWrap: true,
+              padding: EdgeInsets.all(12),
+            ),
+            childBuilder: (_) => _relatedPlanBlocks.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(20.0),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.event_note_outlined,
+                          size: 40,
+                          color: Colors.grey.withValues(alpha: 0.3),
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          "暂无为此任务制定的时间计划",
+                          style: TextStyle(fontSize: 13, color: Colors.grey),
+                        ),
+                      ],
+                    ),
+                  )
+                : Column(
                     children: [
-                      Icon(
-                        Icons.event_note_outlined,
-                        size: 40,
-                        color: Colors.grey.withValues(alpha: 0.3),
+                      // ── 统计摘要 ──
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                        child: _buildPlanBlockSummary(colorScheme),
                       ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        "暂无为此任务制定的时间计划",
-                        style: TextStyle(fontSize: 13, color: Colors.grey),
+                      const Divider(height: 1),
+                      // ── 规划块列表 ──
+                      ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        findItemIndexCallback: (Key key) {
+                          if (key is ValueKey<String>) {
+                            final id = key.value;
+                            final idx = _relatedPlanBlocks.indexWhere(
+                              (p) => p.id == id,
+                            );
+                            return idx != -1 ? idx : null;
+                          }
+                          return null;
+                        },
+                        itemCount: _relatedPlanBlocks.length,
+                        separatorBuilder: (context, index) =>
+                            const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final plan = _relatedPlanBlocks[index];
+                          final start = DateTime.fromMillisecondsSinceEpoch(
+                            plan.startTime,
+                          );
+                          final end = DateTime.fromMillisecondsSinceEpoch(
+                            plan.endTime,
+                          );
+                          return RepaintBoundary(
+                            key: ValueKey<String>(plan.id),
+                            child: ListTile(
+                              onTap: () async {
+                                await Navigator.push(
+                                  context,
+                                  PageTransitions.material(
+                                    builder: (_) => TodoPlanScreen(
+                                      username: widget.username,
+                                      initialDate: CalendarDateMath.dateOnly(
+                                        start,
+                                      ),
+                                      initialTodoId: widget.todo.id,
+                                    ),
+                                  ),
+                                );
+                                _loadRelatedPlans();
+                              },
+                              leading: Icon(
+                                Icons.access_time_filled,
+                                color: colorScheme.primary.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                              title: Text(
+                                "${AppTimeFormats.dateFormatter('MM-dd').format(start)} ${AppTimeFormats.dateFormatter('HH:mm').format(start)} - ${AppTimeFormats.dateFormatter('HH:mm').format(end)}",
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              subtitle: Text("预计专注 ${plan.plannedMinutes} 分钟"),
+                              trailing: const Icon(
+                                Icons.chevron_right,
+                                size: 20,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          );
+                        },
                       ),
                     ],
                   ),
-                )
-              : Column(
-                  children: [
-                    // ── 统计摘要 ──
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
-                      child: _buildPlanBlockSummary(colorScheme),
-                    ),
-                    const Divider(height: 1),
-                    // ── 规划块列表 ──
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      findItemIndexCallback: (Key key) {
-                        if (key is ValueKey<String>) {
-                          final id = key.value;
-                          final idx = _relatedPlanBlocks.indexWhere(
-                            (p) => p.id == id,
-                          );
-                          return idx != -1 ? idx : null;
-                        }
-                        return null;
-                      },
-                      itemCount: _relatedPlanBlocks.length,
-                      separatorBuilder: (context, index) =>
-                          const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final plan = _relatedPlanBlocks[index];
-                        final start = DateTime.fromMillisecondsSinceEpoch(
-                          plan.startTime,
-                        );
-                        final end = DateTime.fromMillisecondsSinceEpoch(
-                          plan.endTime,
-                        );
-                        return RepaintBoundary(
-                          key: ValueKey<String>(plan.id),
-                          child: ListTile(
-                            onTap: () async {
-                              await Navigator.push(
-                                context,
-                                PageTransitions.material(
-                                  builder: (_) => TodoPlanScreen(
-                                    username: widget.username,
-                                    initialDate: CalendarDateMath.dateOnly(
-                                      start,
-                                    ),
-                                    initialTodoId: widget.todo.id,
-                                  ),
-                                ),
-                              );
-                              _loadRelatedPlans();
-                            },
-                            leading: Icon(
-                              Icons.access_time_filled,
-                              color: colorScheme.primary.withValues(alpha: 0.7),
-                            ),
-                            title: Text(
-                              "${AppTimeFormats.dateFormatter('MM-dd').format(start)} ${AppTimeFormats.dateFormatter('HH:mm').format(start)} - ${AppTimeFormats.dateFormatter('HH:mm').format(end)}",
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            subtitle: Text("预计专注 ${plan.plannedMinutes} 分钟"),
-                            trailing: const Icon(
-                              Icons.chevron_right,
-                              size: 20,
-                              color: Colors.grey,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+          ),
         ),
         const SizedBox(height: 24),
       ],

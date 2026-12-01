@@ -137,21 +137,22 @@ class _SyncHealthPageState extends State<SyncHealthPage> {
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: _buildBody(context),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading && _snapshot == null,
+          skeletonBuilder: (_) => AppSkeletonDashboardPage(
+            topPadding: floatingGlassSettingsContentTopInset(context),
+            showMetricGrid: true,
+            showChart: false,
+            listCount: 3,
+          ),
+          childBuilder: _buildBody,
+        ),
       ),
     );
   }
 
   Widget _buildBody(BuildContext context) {
     final topInset = floatingGlassSettingsContentTopInset(context);
-    if (_isLoading && _snapshot == null) {
-      return AppSkeletonDashboardPage(
-        topPadding: topInset,
-        showMetricGrid: true,
-        showChart: false,
-        listCount: 3,
-      );
-    }
     if (_loadError != null && _snapshot == null) {
       return ListView(
         padding: EdgeInsets.fromLTRB(16, topInset, 16, 24),

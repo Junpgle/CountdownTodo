@@ -878,15 +878,17 @@ class _AiAssistantSettingsPageState extends State<AiAssistantSettingsPage>
         body: floatingGlassSettingsBody(
           context,
           standalone: standalone,
-          child: _isLoading
-              ? AppSkeletonSettingsPage(
-                  topPadding: standalone
-                      ? floatingGlassSettingsContentTopInset(context)
-                      : 16,
-                  sectionCount: 3,
-                  rowsPerSection: 3,
-                )
-              : _buildContent(context),
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoading,
+            skeletonBuilder: (_) => AppSkeletonSettingsPage(
+              topPadding: standalone
+                  ? floatingGlassSettingsContentTopInset(context)
+                  : 16,
+              sectionCount: 3,
+              rowsPerSection: 3,
+            ),
+            childBuilder: (_) => _buildContent(context),
+          ),
         ),
       ),
     );

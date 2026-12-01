@@ -95,12 +95,10 @@ extension _TeamManagementListViewsExt on _TeamManagementScreenState {
   }
 
   Widget _buildInitialLoadingState(bool isDark) {
-    return const SliverToBoxAdapter(
-      child: AppSkeletonListPage(
-        shrinkWrap: true,
-        itemCount: 4,
-        itemHeight: 112,
-      ),
+    return const AppSkeletonListPage(
+      shrinkWrap: true,
+      itemCount: 4,
+      itemHeight: 112,
     );
   }
 

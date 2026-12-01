@@ -11,6 +11,7 @@ import '../../../utils/app_dialogs.dart';
 import '../../../utils/calendar_date_math.dart';
 import '../../../utils/page_transitions.dart';
 import '../../../utils/todo_recurrence_picker.dart';
+import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/optional_liquid_glass_surface.dart';
 
 part 'parts/stats_view_sections.dart';
@@ -500,7 +501,6 @@ class PomodoroStatsState extends State<PomodoroStats> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return _buildSkeleton();
     final bool isDesktop =
         !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.windows ||
@@ -516,208 +516,214 @@ class PomodoroStatsState extends State<PomodoroStats> {
         ? _yearlyCompletedCount
         : _completedSessionCount;
 
-    return MediaQuery.removePadding(
-      context: context,
-      removeTop: true,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
-          widget.isCompact ? 16 : 20,
-          widget.isCompact ? 4 : 12,
-          widget.isCompact ? 16 : 20,
-          24,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (!widget.isCompact &&
-                (Theme.of(context).platform == TargetPlatform.windows ||
-                    Theme.of(context).platform == TargetPlatform.linux ||
-                    Theme.of(context).platform == TargetPlatform.macOS))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () => Navigator.maybePop(context),
+    return AppSkeletonSwitcher(
+      isLoading: _loading,
+      expand: false,
+      slideOffset: 6.0,
+      skeletonBuilder: (_) => _buildSkeleton(),
+      childBuilder: (_) => MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            widget.isCompact ? 16 : 20,
+            widget.isCompact ? 4 : 12,
+            widget.isCompact ? 16 : 20,
+            24,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!widget.isCompact &&
+                  (Theme.of(context).platform == TargetPlatform.windows ||
+                      Theme.of(context).platform == TargetPlatform.linux ||
+                      Theme.of(context).platform == TargetPlatform.macOS))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.arrow_back),
+                        onPressed: () => Navigator.maybePop(context),
+                      ),
+                      const Text(
+                        '专注统计',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Navigation Row
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  IconButton.filledTonal(
+                    visualDensity: widget.isCompact
+                        ? VisualDensity.compact
+                        : null,
+                    icon: Icon(
+                      Icons.chevron_left,
+                      size: widget.isCompact ? 18 : 24,
                     ),
-                    const Text(
-                      '专注统计',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                    onPressed: _prev,
+                  ),
+                  InkWell(
+                    onTap: _handleTitleTap,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            _rangeLabel(),
+                            style: TextStyle(
+                              fontSize: widget.isCompact ? 14 : 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_drop_down_rounded,
+                            size: widget.isCompact ? 18 : 22,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    visualDensity: widget.isCompact
+                        ? VisualDensity.compact
+                        : null,
+                    icon: Icon(
+                      Icons.chevron_right,
+                      size: widget.isCompact ? 18 : 24,
+                    ),
+                    onPressed: _next,
+                  ),
+                ],
+              ),
+
+              const SizedBox(height: 12),
+              Center(
+                child: SegmentedButton<int>(
+                  segments: [
+                    ButtonSegment(
+                      value: 0,
+                      label: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.isCompact ? 4 : 12,
+                        ),
+                        child: const Text('日'),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: 1,
+                      label: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.isCompact ? 4 : 8,
+                        ),
+                        child: const Text('周'),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: 2,
+                      label: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.isCompact ? 4 : 12,
+                        ),
+                        child: const Text('月'),
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: 3,
+                      label: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.isCompact ? 4 : 12,
+                        ),
+                        child: const Text('年'),
                       ),
                     ),
                   ],
+                  selected: {_dimension},
+                  onSelectionChanged: (s) {
+                    setState(() {
+                      _dimension = s.first;
+                    });
+                    _loadLocal();
+                  },
                 ),
               ),
 
-            // Navigation Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton.filledTonal(
-                  visualDensity: widget.isCompact
-                      ? VisualDensity.compact
-                      : null,
-                  icon: Icon(
-                    Icons.chevron_left,
-                    size: widget.isCompact ? 18 : 24,
-                  ),
-                  onPressed: _prev,
-                ),
-                InkWell(
-                  onTap: _handleTitleTap,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _rangeLabel(),
-                          style: TextStyle(
-                            fontSize: widget.isCompact ? 14 : 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.arrow_drop_down_rounded,
-                          size: widget.isCompact ? 18 : 22,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                IconButton.filledTonal(
-                  visualDensity: widget.isCompact
-                      ? VisualDensity.compact
-                      : null,
-                  icon: Icon(
-                    Icons.chevron_right,
-                    size: widget.isCompact ? 18 : 24,
-                  ),
-                  onPressed: _next,
-                ),
-              ],
-            ),
+              const SizedBox(height: 20),
 
-            const SizedBox(height: 12),
-            Center(
-              child: SegmentedButton<int>(
-                segments: [
-                  ButtonSegment(
-                    value: 0,
-                    label: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.isCompact ? 4 : 12,
-                      ),
-                      child: const Text('日'),
+              // --- Trend Chart ---
+              RepaintBoundary(child: _buildTrendChart()),
+
+              const SizedBox(height: 20),
+
+              RepaintBoundary(
+                child: _buildSummaryCard(totalSecs, completedCount),
+              ),
+
+              const SizedBox(height: 20),
+              const Text(
+                '标签分布',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
+              RepaintBoundary(child: _buildTagDistribution(byTag, totalSecs)),
+
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    _dimension == 3 ? '逐月概览' : '详细记录',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
-                  ButtonSegment(
-                    value: 1,
-                    label: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.isCompact ? 4 : 8,
-                      ),
-                      child: const Text('周'),
+                  if (_syncing)
+                    const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else if (showDesktopActions)
+                    TextButton.icon(
+                      onPressed: _syncAndRefresh,
+                      icon: const Icon(Icons.sync, size: 16),
+                      label: const Text('同步'),
                     ),
-                  ),
-                  ButtonSegment(
-                    value: 2,
-                    label: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.isCompact ? 4 : 12,
-                      ),
-                      child: const Text('月'),
-                    ),
-                  ),
-                  ButtonSegment(
-                    value: 3,
-                    label: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: widget.isCompact ? 4 : 12,
-                      ),
-                      child: const Text('年'),
-                    ),
-                  ),
                 ],
-                selected: {_dimension},
-                onSelectionChanged: (s) {
-                  setState(() {
-                    _dimension = s.first;
-                  });
-                  _loadLocal();
-                },
               ),
-            ),
+              const SizedBox(height: 12),
+              if (_dimension == 3)
+                ..._buildYearlyOverview()
+              else
+                ..._buildSessionList(),
 
-            const SizedBox(height: 20),
-
-            // --- Trend Chart ---
-            RepaintBoundary(child: _buildTrendChart()),
-
-            const SizedBox(height: 20),
-
-            RepaintBoundary(
-              child: _buildSummaryCard(totalSecs, completedCount),
-            ),
-
-            const SizedBox(height: 20),
-            const Text(
-              '标签分布',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            RepaintBoundary(child: _buildTagDistribution(byTag, totalSecs)),
-
-            const SizedBox(height: 24),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  _dimension == 3 ? '逐月概览' : '详细记录',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+              if (showDesktopActions) ...[
+                const SizedBox(height: 40),
+                Center(
+                  child: TextButton(
+                    onPressed: _fullPull,
+                    child: const Text('拉取全部历史记录'),
                   ),
                 ),
-                if (_syncing)
-                  const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                else if (showDesktopActions)
-                  TextButton.icon(
-                    onPressed: _syncAndRefresh,
-                    icon: const Icon(Icons.sync, size: 16),
-                    label: const Text('同步'),
-                  ),
               ],
-            ),
-            const SizedBox(height: 12),
-            if (_dimension == 3)
-              ..._buildYearlyOverview()
-            else
-              ..._buildSessionList(),
-
-            if (showDesktopActions) ...[
-              const SizedBox(height: 40),
-              Center(
-                child: TextButton(
-                  onPressed: _fullPull,
-                  child: const Text('拉取全部历史记录'),
-                ),
-              ),
             ],
-          ],
+          ),
         ),
       ),
     );

@@ -418,8 +418,9 @@ class _HabitAnalysisTabState extends State<HabitAnalysisTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _goals.isEmpty) {
-      return AppSkeletonDashboardPage(
+    return AppSkeletonSwitcher(
+      isLoading: _loading && _goals.isEmpty,
+      skeletonBuilder: (_) => AppSkeletonDashboardPage(
         topPadding: widget.topPadding + 8,
         maxWidth: 840,
         showMetricGrid: true,
@@ -428,89 +429,91 @@ class _HabitAnalysisTabState extends State<HabitAnalysisTab> {
         wideLayout: AppSkeletonDashboardWideLayout.metricsAndGrid,
         wideBreakpoint: 600,
         wideListColumns: 2,
-      );
-    }
-    if (_goals.isEmpty) {
-      return Center(
-        child: Text(
-          '暂无统计数据',
-          style: TextStyle(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      );
-    }
-    return RefreshIndicator(
-      edgeOffset: widget.topPadding,
-      onRefresh: _loadData,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 840),
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              widget.topPadding + 12,
-              16,
-              floatingBottomNavigationContentPaddingFor(context) +
-                  widget.extraBottomPadding,
-            ),
-            children: [
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth > 600) {
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(child: _buildWeekProgressCard()),
-                          const SizedBox(width: 12),
-                          Expanded(flex: 2, child: _buildMonthTrendCard()),
-                        ],
-                      ),
-                    );
-                  }
-                  return Column(
-                    children: [
-                      _buildWeekProgressCard(),
-                      const SizedBox(height: 12),
-                      _buildMonthTrendCard(),
-                    ],
-                  );
-                },
-              ),
-              const SizedBox(height: 12),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth > 600) {
-                    return Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      children: _goals
-                          .map(
-                            (g) => SizedBox(
-                              width: (constraints.maxWidth - 12) / 2,
-                              child: _buildStatCard(g),
-                            ),
-                          )
-                          .toList(),
-                    );
-                  }
-                  return Column(
-                    children: _goals
-                        .map(
-                          (goal) => Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: _buildStatCard(goal),
-                          ),
-                        )
-                        .toList(),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
       ),
+      childBuilder: (context) {
+        if (_goals.isEmpty) {
+          return Center(
+            child: Text(
+              '暂无统计数据',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          );
+        }
+        return RefreshIndicator(
+          edgeOffset: widget.topPadding,
+          onRefresh: _loadData,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  widget.topPadding + 12,
+                  16,
+                  floatingBottomNavigationContentPaddingFor(context) +
+                      widget.extraBottomPadding,
+                ),
+                children: [
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth > 600) {
+                        return IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: _buildWeekProgressCard()),
+                              const SizedBox(width: 12),
+                              Expanded(flex: 2, child: _buildMonthTrendCard()),
+                            ],
+                          ),
+                        );
+                      }
+                      return Column(
+                        children: [
+                          _buildWeekProgressCard(),
+                          const SizedBox(height: 12),
+                          _buildMonthTrendCard(),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (constraints.maxWidth > 600) {
+                        return Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: _goals
+                              .map(
+                                (g) => SizedBox(
+                                  width: (constraints.maxWidth - 12) / 2,
+                                  child: _buildStatCard(g),
+                                ),
+                              )
+                              .toList(),
+                        );
+                      }
+                      return Column(
+                        children: _goals
+                            .map(
+                              (goal) => Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: _buildStatCard(goal),
+                              ),
+                            )
+                            .toList(),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
