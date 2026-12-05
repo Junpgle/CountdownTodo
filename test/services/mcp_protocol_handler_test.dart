@@ -5,6 +5,7 @@ import 'package:countdown_todo/features/finance/models/finance_models.dart';
 import 'package:countdown_todo/models/ai_todo_action.dart';
 import 'package:countdown_todo/services/ai_action_application_service.dart';
 import 'package:countdown_todo/services/ai_chat_service.dart';
+import 'package:countdown_todo/services/mcp/cloud_mcp_service.dart';
 import 'package:countdown_todo/services/mcp/mcp_config.dart';
 import 'package:countdown_todo/services/mcp/mcp_protocol_handler.dart';
 import 'package:countdown_todo/services/mcp/mcp_tool_registry.dart';
@@ -323,5 +324,98 @@ void main() {
     expect(reopenRes['result']['isError'], isFalse);
     expect(fakeActions.lastCompletionTodoId, 'todo-1');
     expect(fakeActions.lastCompletionValue, isFalse);
+  });
+
+  test('McpClientConfigBuilder 生成可直接发给 AI 的自动接入提示词', () {
+    const settings = McpSettings(
+      enabled: true,
+      port: 24567,
+      token: 'secret-token-xyz',
+      readOnly: false,
+      allowDelete: false,
+      allowFinance: true,
+    );
+    final configs = McpClientConfigBuilder.buildAll(
+      settings,
+      mcpServerScriptPath: '/Users/demo/CountdownTodo/mcp-server/src/index.js',
+    );
+
+    final prompt = configs['prompt']!;
+    expect(prompt, contains('http://127.0.0.1:24567/mcp'));
+    expect(prompt, contains('http://127.0.0.1:24567/health'));
+    expect(prompt, contains('secret-token-xyz'));
+    expect(prompt, contains('可读写（禁止删除）'));
+    expect(prompt, contains('记账财务'));
+    expect(prompt, contains('mcp_status'));
+    expect(
+      prompt,
+      contains('/Users/demo/CountdownTodo/mcp-server/src/index.js'),
+    );
+    expect(prompt, contains('切勿把 Bearer Token 写入任何 Git 仓库'));
+    expect(configs['http'], contains('"type": "http"'));
+    expect(configs['stdioBridge'], contains('COUNTDOWN_TODO_MCP_TOKEN'));
+  });
+
+  test('CloudMcpToken 与云端 AI 接入提示词构建正确', () {
+    final parsed = CloudMcpToken.fromJson({
+      'uuid': 'tok-1',
+      'name': 'Claude Web',
+      'tokenPrefix': 'cdt_mcp_123456',
+      'readOnly': false,
+      'allowDelete': true,
+      'scopes': {
+        'todosAndSchedules': true,
+        'habits': true,
+        'focusAndTimeLogs': false,
+        'finance': true,
+        'screenTime': false,
+        'teamData': false,
+      },
+      'createdAt': 1700000000000,
+      'updatedAt': 1700000000000,
+      'lastUsedAt': 1700000001000,
+    });
+    expect(parsed.effectiveAllowDelete, isTrue);
+    expect(parsed.scopes['finance'], isTrue);
+    expect(parsed.scopes['focusAndTimeLogs'], isFalse);
+
+    final prompt = McpClientConfigBuilder.buildCloudAiSetupPrompt(
+      endpointUrl: 'https://api-cdt.junpgle.me/mcp',
+      token: 'cdt_mcp_secret_cloud_token',
+      readOnly: parsed.readOnly,
+      allowDelete: parsed.effectiveAllowDelete,
+      scopes: parsed.scopes,
+    );
+    expect(prompt, contains('https://api-cdt.junpgle.me/mcp'));
+    expect(prompt, contains('https://api-cdt.junpgle.me/mcp/health'));
+    expect(prompt, contains('cdt_mcp_secret_cloud_token'));
+    expect(prompt, contains('可读写 + 允许删除'));
+    expect(prompt, contains('记账财务'));
+    expect(prompt, contains('mcp_status'));
+
+    final quota = CloudMcpQuota.fromJson({
+      'tier': 'Pro',
+      'used': 125,
+      'limit': 500,
+      'remaining': 375,
+      'date': '2026-12-05',
+      'isBanned': false,
+    });
+    expect(quota.tier, 'Pro');
+    expect(quota.used, 125);
+    expect(quota.limit, 500);
+    expect(quota.remaining, 375);
+    expect(quota.progress, closeTo(0.25, 0.0001));
+    expect(quota.isExhausted, isFalse);
+
+    final exhausted = CloudMcpQuota.fromJson({
+      'tier': 'free',
+      'used': 100,
+      'limit': 100,
+      'remaining': 0,
+      'date': '2026-12-05',
+    });
+    expect(exhausted.isExhausted, isTrue);
+    expect(exhausted.progress, 1.0);
   });
 }

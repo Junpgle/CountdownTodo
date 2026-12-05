@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../services/database_helper.dart';
+import '../../../services/mcp/cloud_mcp_service.dart';
 import '../../../services/mcp/mcp_config.dart';
 import '../../../services/mcp_service.dart';
 import '../../../storage_service.dart';
@@ -12,6 +13,8 @@ import '../../../utils/time_utils.dart';
 import '../../../widgets/app_settings_widgets.dart';
 import '../../../widgets/floating_glass_control.dart';
 import '../../../widgets/settings_toggle_card.dart';
+
+part 'mcp_cloud_section.dart';
 
 class McpIntroductionPage extends StatefulWidget {
   final bool isEmbedded;
@@ -26,15 +29,33 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
   final McpService _mcp = McpService.instance;
 
   bool _showToken = false;
-  String _selectedConfigMode = 'http';
+  String _selectedMcpEnvironment = McpService.isSupportedPlatform
+      ? 'local'
+      : 'cloud';
+  String _selectedConfigMode = 'prompt';
   String _username = 'default';
   late Future<List<Map<String, dynamic>>> _auditLogsFuture;
+  late Future<CloudMcpOverview> _cloudOverviewFuture;
 
   @override
   void initState() {
     super.initState();
     _auditLogsFuture = _loadAuditLogs();
+    _cloudOverviewFuture = _loadCloudOverview();
     unawaited(_initMcp());
+  }
+
+  Future<CloudMcpOverview> _loadCloudOverview() async {
+    if (!CloudMcpService.isSignedIn) {
+      return const CloudMcpOverview(tokens: <CloudMcpToken>[]);
+    }
+    return CloudMcpService.fetchOverview();
+  }
+
+  void _refreshCloudTokens() {
+    setState(() {
+      _cloudOverviewFuture = _loadCloudOverview();
+    });
   }
 
   Future<void> _initMcp() async {
@@ -200,9 +221,41 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _buildHeroCard(context, settings, status),
-                          const SizedBox(height: 16),
                           if (status.isSupportedPlatform) ...[
+                            SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: 'local',
+                                  icon: Icon(Icons.computer_rounded),
+                                  label: Text('本地 MCP（桌面端）'),
+                                ),
+                                ButtonSegment(
+                                  value: 'cloud',
+                                  icon: Icon(Icons.cloud_outlined),
+                                  label: Text('云端 MCP（24h 在线）'),
+                                ),
+                              ],
+                              selected: {_selectedMcpEnvironment},
+                              onSelectionChanged: (selection) {
+                                if (selection.isNotEmpty) {
+                                  setState(
+                                    () => _selectedMcpEnvironment =
+                                        selection.first,
+                                  );
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+                          if (_selectedMcpEnvironment == 'cloud' ||
+                              !status.isSupportedPlatform)
+                            _buildCloudMcpBody(
+                              context,
+                              isDesktop: status.isSupportedPlatform,
+                            )
+                          else ...[
+                            _buildHeroCard(context, settings, status),
+                            const SizedBox(height: 16),
                             _buildServiceControls(context, settings, status),
                             const SizedBox(height: 8),
                             _buildSecuritySection(context, settings),
@@ -212,12 +265,13 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                             _buildClientConfigSection(context, settings),
                             const SizedBox(height: 8),
                             _buildAuditLogSection(context),
-                          ] else ...[
-                            _buildUnsupportedPlatformCard(context),
                           ],
                           const SizedBox(height: 14),
                           Text(
-                            '桌面端 MCP 直接复用应用内 AI 助手的查询与执行服务，所有变更会自动写入同步队列与 AI (MCP) 审计日志，并实时刷新应用界面与提醒计划。',
+                            _selectedMcpEnvironment == 'cloud' ||
+                                    !status.isSupportedPlatform
+                                ? '云端 MCP 访问已同步到服务器的数据，写入操作会记录至服务端 audit_logs，各端客户端下次同步时自动拉取。'
+                                : '桌面端 MCP 直接复用应用内 AI 助手的查询与执行服务，所有变更会自动写入同步队列与 AI (MCP) 审计日志，并实时刷新应用界面与提醒计划。',
                             style: TextStyle(
                               color: colorScheme.onSurfaceVariant,
                               fontSize: 12,
@@ -587,9 +641,21 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
   Widget _buildClientConfigSection(BuildContext context, McpSettings settings) {
     final colorScheme = Theme.of(context).colorScheme;
     final configs = _mcp.buildClientConfigs();
-    final activeConfig = _selectedConfigMode == 'http'
-        ? configs['http'] ?? ''
-        : configs['stdioBridge'] ?? '';
+    final activeConfig =
+        configs[_selectedConfigMode] ?? configs['prompt'] ?? '';
+    final hintText = switch (_selectedConfigMode) {
+      'prompt' => '最省事的方式：复制后直接发给 Claude Code、Cursor、Codex 或其他 AI 助手，它会自动检测连通性、写入本地配置并验证 mcp_status。',
+      'http' => '适用于支持远程/Streamable HTTP MCP 的客户端，无需 Node.js。',
+      _ => '适用于仅支持 stdio 命令行的客户端（如 Claude Desktop），请将 args 中的路径替换为本机仓库内 mcp-server/src/index.js 的绝对路径。',
+    };
+    final copyLabel = _selectedConfigMode == 'prompt'
+        ? '一键复制接入提示词'
+        : '一键复制配置 JSON';
+    final copyMessage = switch (_selectedConfigMode) {
+      'prompt' => '已复制接入提示词，直接发送给 AI 即可自动配置',
+      'http' => '已复制 HTTP MCP 配置',
+      _ => '已复制 Stdio 桥接配置',
+    };
 
     return AppSettingsSection(
       title: '客户端快速接入',
@@ -602,9 +668,14 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(
+                    value: 'prompt',
+                    icon: Icon(Icons.auto_awesome_outlined),
+                    label: Text('AI 自动接入'),
+                  ),
+                  ButtonSegment(
                     value: 'http',
                     icon: Icon(Icons.http_rounded),
-                    label: Text('HTTP 直连（推荐）'),
+                    label: Text('HTTP 直连'),
                   ),
                   ButtonSegment(
                     value: 'stdioBridge',
@@ -621,9 +692,7 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
               ),
               const SizedBox(height: 10),
               Text(
-                _selectedConfigMode == 'http'
-                    ? '适用于支持远程/Streamable HTTP MCP 的客户端，无需 Node.js。'
-                    : '适用于仅支持 stdio 命令行的客户端（如 Claude Desktop），请将 args 中的路径替换为本机仓库内 mcp-server/src/index.js 的绝对路径。',
+                hintText,
                 style: TextStyle(
                   fontSize: 12,
                   color: colorScheme.onSurfaceVariant,
@@ -637,13 +706,20 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                   color: colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: SelectableText(
-                  activeConfig,
-                  style: TextStyle(
-                    fontFamily: 'monospace',
-                    fontSize: 12,
-                    color: colorScheme.onSurface,
-                    height: 1.4,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      activeConfig,
+                      style: TextStyle(
+                        fontFamily: _selectedConfigMode == 'prompt'
+                            ? null
+                            : 'monospace',
+                        fontSize: 12,
+                        color: colorScheme.onSurface,
+                        height: 1.45,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -653,16 +729,9 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                 child: FilledButton.icon(
                   onPressed: settings.token.isEmpty
                       ? null
-                      : () => unawaited(
-                          _copyText(
-                            activeConfig,
-                            _selectedConfigMode == 'http'
-                                ? '已复制 HTTP MCP 配置'
-                                : '已复制 Stdio 桥接配置',
-                          ),
-                        ),
+                      : () => unawaited(_copyText(activeConfig, copyMessage)),
                   icon: const Icon(Icons.copy_rounded, size: 18),
-                  label: const Text('一键复制配置 JSON'),
+                  label: Text(copyLabel),
                 ),
               ),
             ],
@@ -742,44 +811,6 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
       leading: Icon(icon, color: iconColor, size: 20),
       title: Text('$opType · $table ($shortUuid)'),
       subtitle: Text(timeText),
-    );
-  }
-
-  Widget _buildUnsupportedPlatformCard(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return AppSettingsSection(
-      title: '桌面端本地能力说明',
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(Icons.desktop_mac_outlined, color: colorScheme.primary),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      '本地 MCP 服务仅在桌面端（macOS / Windows / Linux）运行',
-                      style: TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                '请在 macOS、Windows 或 Linux 桌面端打开此页面以启用本地 MCP 服务、配置业务域权限并复制客户端连接配置。移动端与网页端暂不监听本地端口。',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: colorScheme.onSurfaceVariant,
-                  height: 1.5,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }
