@@ -281,6 +281,8 @@ class ApiService {
         responseFuture = client.post(uri, headers: headers, body: body);
       case 'PUT':
         responseFuture = client.put(uri, headers: headers, body: body);
+      case 'PATCH':
+        responseFuture = client.patch(uri, headers: headers, body: body);
       case 'DELETE':
         responseFuture = client.delete(uri, headers: headers, body: body);
       default:
@@ -316,9 +318,7 @@ class ApiService {
   static void _activateCloudflareFallback() {
     if (_cloudflareFallbackActive) return;
     _cloudflareFallbackActive = true;
-    debugPrint(
-      '⚠️ [ApiService] Cloudflare 代理不可达，已自动回退到阿里云直连: $aliyunProdUrl',
-    );
+    debugPrint('⚠️ [ApiService] Cloudflare 代理不可达，已自动回退到阿里云直连: $aliyunProdUrl');
   }
 
   /// Best-effort cancellation for the combined delta-sync request. Closing the
@@ -1112,4 +1112,117 @@ class ApiService {
 
   static Future<bool> markNotificationsRead(List<int> ids) =>
       _apiTeamMarkNotificationsRead(ids);
+
+  // ==========================================
+  // 云端 MCP Token 管理
+  // ==========================================
+  static Future<Map<String, dynamic>> fetchCloudMcpTokens() async {
+    try {
+      final response = await _request(
+        'GET',
+        '/api/mcp/tokens',
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return {
+          'ok': true,
+          'tokens': List<Map<String, dynamic>>.from(
+            (data['tokens'] as List? ?? const []).map(
+              (e) => Map<String, dynamic>.from(e as Map),
+            ),
+          ),
+          'quota': data['quota'] is Map
+              ? Map<String, dynamic>.from(data['quota'] as Map)
+              : null,
+        };
+      }
+      return {'ok': false, 'error': data['error'] ?? '获取云端 MCP Token 失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> createCloudMcpToken({
+    required String name,
+    required bool readOnly,
+    required bool allowDelete,
+    required Map<String, bool> scopes,
+    int? expiresInDays,
+  }) async {
+    try {
+      final response = await _request(
+        'POST',
+        '/api/mcp/tokens',
+        body: {
+          'name': name,
+          'readOnly': readOnly,
+          'allowDelete': allowDelete,
+          'scopes': scopes,
+          'expiresInDays': ?expiresInDays,
+        },
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 201 && data['ok'] == true) {
+        return {
+          'ok': true,
+          'token': data['token']?.toString() ?? '',
+          'record': Map<String, dynamic>.from(data['record'] as Map),
+        };
+      }
+      return {'ok': false, 'error': data['error'] ?? '创建云端 MCP Token 失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> updateCloudMcpToken(
+    String uuid, {
+    String? name,
+    bool? readOnly,
+    bool? allowDelete,
+    Map<String, bool>? scopes,
+  }) async {
+    try {
+      final response = await _request(
+        'PATCH',
+        '/api/mcp/tokens/${Uri.encodeComponent(uuid)}',
+        body: {
+          'name': ?name,
+          'readOnly': ?readOnly,
+          'allowDelete': ?allowDelete,
+          'scopes': ?scopes,
+        },
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return {
+          'ok': true,
+          'record': Map<String, dynamic>.from(data['record'] as Map),
+        };
+      }
+      return {'ok': false, 'error': data['error'] ?? '更新云端 MCP Token 失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> revokeCloudMcpToken(String uuid) async {
+    try {
+      final response = await _request(
+        'DELETE',
+        '/api/mcp/tokens/${Uri.encodeComponent(uuid)}',
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return {'ok': true};
+      }
+      return {'ok': false, 'error': data['error'] ?? '吊销云端 MCP Token 失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
 }

@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter/foundation.dart';
 
 import 'mcp/mcp_config.dart';
@@ -39,11 +37,9 @@ class McpService {
 
   Future<void> stop() async {}
 
-  Map<String, String> buildClientConfigs({String? mcpServerScriptPath}) {
-    final encoder = const JsonEncoder.withIndent('  ');
-    return {
-      'http': encoder.convert(const <String, dynamic>{}),
-      'stdioBridge': encoder.convert(const <String, dynamic>{}),
-    };
-  }
+  Map<String, String> buildClientConfigs({String? mcpServerScriptPath}) =>
+      McpClientConfigBuilder.buildAll(
+        settings,
+        mcpServerScriptPath: mcpServerScriptPath,
+      );
 }

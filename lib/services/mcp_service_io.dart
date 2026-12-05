@@ -334,39 +334,12 @@ class McpService {
     });
   }
 
-  /// Generates ready-to-paste client configuration snippets.
-  Map<String, String> buildClientConfigs({String? mcpServerScriptPath}) {
-    final s = settings;
-    final scriptPath =
-        mcpServerScriptPath ??
-        '/absolute/path/to/CountdownTodo/mcp-server/src/index.js';
-    final encoder = const JsonEncoder.withIndent('  ');
-
-    final httpJson = encoder.convert({
-      'mcpServers': {
-        'countdown-todo': {
-          'type': 'http',
-          'url': s.endpointUrl,
-          'headers': {'Authorization': 'Bearer ${s.token}'},
-        },
-      },
-    });
-
-    final stdioBridgeJson = encoder.convert({
-      'mcpServers': {
-        'countdown-todo': {
-          'command': 'node',
-          'args': [scriptPath],
-          'env': {
-            'COUNTDOWN_TODO_MCP_URL': s.endpointUrl,
-            'COUNTDOWN_TODO_MCP_TOKEN': s.token,
-          },
-        },
-      },
-    });
-
-    return {'http': httpJson, 'stdioBridge': stdioBridgeJson};
-  }
+  /// Generates ready-to-paste AI onboarding prompt and client configs.
+  Map<String, String> buildClientConfigs({String? mcpServerScriptPath}) =>
+      McpClientConfigBuilder.buildAll(
+        settings,
+        mcpServerScriptPath: mcpServerScriptPath,
+      );
 
   Future<void> _ensureRegistry() async {
     if (_registry != null) return;
