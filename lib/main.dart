@@ -40,6 +40,7 @@ import 'services/pomodoro_service.dart';
 import 'services/focus_do_not_disturb_service.dart';
 import 'services/auto_backup_service.dart';
 import 'services/lan_sync_service.dart';
+import 'services/mcp_service.dart';
 import 'widgets/macos_menu_bar.dart';
 import 'services/pomodoro_sync_service.dart';
 import 'services/widget_service.dart';
@@ -1063,6 +1064,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             LanSyncService.instance.triggerBackgroundAutoSync(isStartup: true),
       ),
     );
+    unawaited(McpService.instance.initFromPreferences());
 
     if (AutoBackupService.isSupported) {
       _autoBackupStartupTimer?.cancel();
