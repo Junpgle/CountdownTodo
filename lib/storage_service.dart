@@ -635,6 +635,7 @@ class StorageService {
     List<FixedScheduleItem>? expectedFixedScheduleBaselines,
     FixedScheduleItem? linkedFixedScheduleBaseline,
     FixedScheduleItem? linkedFixedScheduleUpdate,
+    String? auditOperatorName,
   }) => _storage.saveTodos(
     username,
     items,
@@ -650,6 +651,7 @@ class StorageService {
     expectedFixedScheduleBaselines: expectedFixedScheduleBaselines,
     linkedFixedScheduleBaseline: linkedFixedScheduleBaseline,
     linkedFixedScheduleUpdate: linkedFixedScheduleUpdate,
+    auditOperatorName: auditOperatorName,
   );
 
   /// Creates a manual todo and links it to exactly one fixed-schedule

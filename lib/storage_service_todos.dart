@@ -129,6 +129,7 @@ mixin _StorageTodos on _StorageServiceBase {
     List<FixedScheduleItem>? expectedFixedScheduleBaselines,
     FixedScheduleItem? linkedFixedScheduleBaseline,
     FixedScheduleItem? linkedFixedScheduleUpdate,
+    String? auditOperatorName,
   }) async {
     if ((expectedFixedScheduleTodoIds == null) !=
         (expectedFixedScheduleBaselines == null)) {
@@ -549,7 +550,7 @@ mixin _StorageTodos on _StorageServiceBase {
               beforeData: oldData,
               afterData: data,
               teamUuid: item.teamUuid,
-              operatorName: '本人(离线)',
+              operatorName: auditOperatorName ?? '本人(离线)',
             );
           } catch (error) {
             debugPrint('⚠️ 记录待办审计失败: $error');

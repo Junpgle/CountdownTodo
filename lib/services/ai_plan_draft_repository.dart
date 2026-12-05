@@ -14,6 +14,7 @@ abstract final class AiPlanDraftRepository {
     required List<TodoItem> newTodos,
     required List<TodoPlanBlock> blocks,
     bool sync = true,
+    String? operatorName,
   }) async {
     final session = await UserSessionStorage.captureSession(username);
     Future<bool> isCurrentAccount() async => session != null
@@ -80,7 +81,7 @@ abstract final class AiPlanDraftRepository {
           'op_type': 'INSERT',
           'after_data': jsonEncode(todo.toJson()),
           'timestamp': timestamp,
-          'operator_name': username,
+          'operator_name': operatorName ?? username,
         });
       }
       for (final block in blocks) {

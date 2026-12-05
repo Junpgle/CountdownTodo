@@ -694,6 +694,24 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
     return logs;
   }
 
+  /// 按操作者读取最近的本地审计日志（例如 `AI (MCP)`）。
+  Future<List<Map<String, dynamic>>> getRecentAuditLogsByOperator(
+    String operatorName, {
+    String? username,
+    int limit = 10,
+  }) async {
+    final db = username != null && username.trim().isNotEmpty
+        ? await databaseForUser(username.trim())
+        : await database;
+    return db.query(
+      'local_audit_logs',
+      where: 'operator_name = ?',
+      whereArgs: [operatorName],
+      orderBy: 'timestamp DESC',
+      limit: limit.clamp(1, 100),
+    );
+  }
+
   Future<String> _resolveDatabasePath(String targetName) async {
     return resolveDatabasePath(targetName);
   }

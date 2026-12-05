@@ -16,7 +16,7 @@ import '../widgets/ai_chat_markdown.dart';
 import '../widgets/ai_chat_thinking_panel.dart';
 import '../widgets/ai_chat_composer.dart';
 import '../widgets/ai_water_border.dart';
-import '../services/ai_device_context_service.dart';
+import '../services/ai_query_data_source.dart';
 import '../services/ai_query_tool_service.dart';
 import '../services/permission_request_coordinator.dart';
 import '../services/ai_tool_result_context.dart';
@@ -76,7 +76,6 @@ import '../features/finance/services/ai_usage_cost_service.dart';
 import '../features/habits/models/habit_goal.dart';
 import '../features/habits/repositories/habit_repository.dart';
 import '../features/habits/services/habit_ai_context_service.dart';
-import '../features/habits/services/habit_progress_calculator.dart';
 import '../utils/app_dialogs.dart';
 import '../utils/calendar_date_math.dart';
 
