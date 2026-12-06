@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/home_section_display_options.dart';
+import '../../../models/todo_display_options.dart';
+import '../../../services/home_display_settings_service.dart';
 import '../../../services/home_layout_service.dart';
+import '../../../services/todo_display_settings_service.dart';
+import '../../../utils/page_transitions.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/floating_glass_control.dart';
 import '../../../widgets/optional_liquid_glass_surface.dart';
+import 'home_display_customization_page.dart';
 
 class HomeLayoutSettingsPage extends StatefulWidget {
   final bool isEmbedded;
@@ -77,6 +83,7 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
       targets[1],
     );
     final habitDisplayLimit = await HomeLayoutService.loadHabitDisplayLimit();
+    await HomeDisplaySettingsService.loadAll();
     if (!mounted || _isWide != isWide) return;
     setState(() {
       _orders[targets[0]] = pair.first;
@@ -115,6 +122,7 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
         visibility: visibility,
       ),
       HomeLayoutService.saveHabitDisplayLimit(habitDisplayLimit),
+      HomeDisplaySettingsService.resetAll(),
     ]);
   }
 
@@ -464,6 +472,8 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
                 ),
               ),
               const SizedBox(height: 16),
+              _buildHomeDisplaySimplificationCard(context),
+              const SizedBox(height: 16),
               if (isWide)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,6 +494,89 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
               ],
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  static String _globalMinimalSubtitle(
+    TodoDisplayOptions todoOptions,
+    HomeSectionDisplayOptions sectionOptions,
+  ) {
+    final isAllStandard = todoOptions.isStandard && sectionOptions.isStandard;
+    if (isAllStandard) {
+      return '关闭 · 展示首页全部板块与细节';
+    }
+    final isAllMinimal = todoOptions.isMinimal && sectionOptions.isMinimal;
+    if (isAllMinimal) {
+      return '已开启 · 全部板块均切换为极简模式';
+    }
+    final total =
+        todoOptions.simplifiedItemCount + sectionOptions.simplifiedItemCount;
+    return '已开启 · 已简化 $total 项，可按板块自由微调';
+  }
+
+  Widget _buildHomeDisplaySimplificationCard(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return OptionalLiquidGlassCard(
+      highContrast: true,
+      borderRadius: 12,
+      fallbackDecoration: BoxDecoration(
+        color: colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            TodoDisplaySettingsService.notifier,
+            HomeDisplaySettingsService.notifier,
+          ]),
+          builder: (context, _) {
+            final todoOptions = TodoDisplaySettingsService.notifier.value;
+            final sectionOptions = HomeDisplaySettingsService.notifier.value;
+            final anySimplified =
+                todoOptions.isSimplified || sectionOptions.isSimplified;
+            return Column(
+              children: [
+                SwitchListTile(
+                  key: const ValueKey('home_layout_global_minimal_switch'),
+                  secondary: Icon(
+                    anySimplified
+                        ? Icons.spa_outlined
+                        : Icons.view_agenda_outlined,
+                    color: anySimplified
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  title: const Text('全首页简洁模式'),
+                  subtitle: Text(
+                    _globalMinimalSubtitle(todoOptions, sectionOptions),
+                  ),
+                  value: anySimplified,
+                  onChanged: (enabled) => enabled
+                      ? HomeDisplaySettingsService.applyGlobalMinimal()
+                      : HomeDisplaySettingsService.resetAll(),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  key: const ValueKey('home_layout_open_display_customization'),
+                  leading: Icon(Icons.tune_rounded, color: colorScheme.primary),
+                  title: const Text('自定义各板块展示项与实时预览'),
+                  subtitle: const Text('固定预览实时生效，按板块自由开关每一项'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => Navigator.of(context).push(
+                    PageTransitions.material(
+                      builder: (_) => HomeDisplayCustomizationPage(
+                        isEmbedded: widget.isEmbedded,
+                      ),
+                      settings: const RouteSettings(name: '首页简洁与显示自定义'),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
