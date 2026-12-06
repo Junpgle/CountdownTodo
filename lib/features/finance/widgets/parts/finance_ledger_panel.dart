@@ -620,9 +620,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
     final bgColor = active
         ? colorScheme.primaryContainer
         : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45);
-    final fgColor = active
-        ? colorScheme.primary
-        : colorScheme.onSurfaceVariant;
+    final fgColor = active ? colorScheme.primary : colorScheme.onSurfaceVariant;
     final borderColor = active
         ? colorScheme.primary.withValues(alpha: 0.35)
         : colorScheme.outlineVariant.withValues(alpha: 0.35);
@@ -708,10 +706,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
         filled: true,
         fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 10,
-          vertical: 8,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
@@ -731,7 +726,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
   }
 
   Future<void> _pickCategories() async {
-    final selected = await showDialog<Set<String>>(
+    final selected = await showAppDialog<Set<String>>(
       context: context,
       builder: (context) => _FinanceLedgerCategoryPickerDialog(
         categories: categories,

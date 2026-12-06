@@ -45,21 +45,21 @@ import 'features/habits/services/habit_sync_conflict_service.dart';
 import 'features/finance/services/finance_sync_service.dart';
 import 'utils/text_utils.dart';
 
-part 'storage_service_fixed.dart';
-part 'storage_service_core.dart';
-part 'storage_service_todos.dart';
-part 'storage_service_todos_conflicts.dart';
-part 'storage_service_todos_queries.dart';
-part 'storage_service_todos_recurrence.dart';
-part 'storage_service_screen_time.dart';
-part 'storage_service_sync.dart';
-part 'storage_service_sync_prepare.dart';
-part 'storage_service_sync_network.dart';
-part 'storage_service_sync_merge.dart';
-part 'storage_service_sync_persist.dart';
-part 'storage_service_conflict.dart';
-part 'storage_service_settings.dart';
-part 'storage_service_contract.dart';
+part 'services/storage_parts/storage_service_fixed.dart';
+part 'services/storage_parts/storage_service_core.dart';
+part 'services/storage_parts/storage_service_todos.dart';
+part 'services/storage_parts/storage_service_todos_conflicts.dart';
+part 'services/storage_parts/storage_service_todos_queries.dart';
+part 'services/storage_parts/storage_service_todos_recurrence.dart';
+part 'services/storage_parts/storage_service_screen_time.dart';
+part 'services/storage_parts/storage_service_sync.dart';
+part 'services/storage_parts/storage_service_sync_prepare.dart';
+part 'services/storage_parts/storage_service_sync_network.dart';
+part 'services/storage_parts/storage_service_sync_merge.dart';
+part 'services/storage_parts/storage_service_sync_persist.dart';
+part 'services/storage_parts/storage_service_conflict.dart';
+part 'services/storage_parts/storage_service_settings.dart';
+part 'services/storage_parts/storage_service_contract.dart';
 
 enum DataRefreshDomain {
   todos,

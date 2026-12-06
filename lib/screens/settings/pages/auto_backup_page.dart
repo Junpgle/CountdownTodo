@@ -89,12 +89,19 @@ class _AutoBackupPageState extends State<AutoBackupPage> {
   }
 
   Future<void> _pickDirectory() async {
-    final selected = await FilePicker.getDirectoryPath(
+    final selectedUri = await FilePicker.pickDirectory(
       dialogTitle: '选择自动备份保存文件夹',
       initialDirectory: _resolvedDir.isEmpty ? null : _resolvedDir,
     );
-    if (selected == null || selected.trim().isEmpty) return;
-    await _updateConfig(_config.copyWith(customDirectory: selected.trim()));
+    if (selectedUri == null) return;
+    if (selectedUri.scheme != 'file') {
+      if (!mounted) return;
+      _showSnackBar('当前系统不支持直接写入外部目录，请使用默认应用备份目录', isError: true);
+      return;
+    }
+    final selectedPath = selectedUri.toFilePath().trim();
+    if (selectedPath.isEmpty) return;
+    await _updateConfig(_config.copyWith(customDirectory: selectedPath));
     if (!mounted) return;
     _showSnackBar('已更新自动备份目录');
   }

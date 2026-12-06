@@ -1,4 +1,4 @@
-part of 'update_service_io.dart';
+part of '../../update_service_io.dart';
 
 class AppManifest {
   final int versionCode;

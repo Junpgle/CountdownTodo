@@ -1,4 +1,4 @@
-part of 'update_service_io.dart';
+part of '../../update_service_io.dart';
 
 Future<void> _updDialogCheckUpdateAndPrompt(
   BuildContext context, {

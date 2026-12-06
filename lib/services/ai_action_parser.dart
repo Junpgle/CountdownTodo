@@ -132,6 +132,9 @@ class AiActionParser {
       'UPDATE_TODO|COMPLETE_TODO|DELETE_TODO|RESCHEDULE_TODO|'
       'CREATE_TIME_LOG|UPDATE_TIME_LOG|DELETE_TIME_LOG|'
       'CREATE_COUNTDOWN|UPDATE_COUNTDOWN|DELETE_COUNTDOWN';
+  static final RegExp _legacyActionMarkerBracketsPattern = RegExp(
+    '\\[(?:$_legacyActionMarkers)\\]',
+  );
 
   static List<AiTodoAction> extractTodoActions(
     String content, {
@@ -342,7 +345,7 @@ class AiActionParser {
       cleaned = cleaned.replaceAll(candidate, '');
     }
     cleaned = cleaned
-        .replaceAll(RegExp('\\[(?:$_legacyActionMarkers)\\]'), '')
+        .replaceAll(_legacyActionMarkerBracketsPattern, '')
         .replaceAll(_rxAiActionParser6, '');
     cleaned = cleaned.replaceAll(_rxAiActionParser7, '');
     final malformedToolCall = _rxAiActionParser8.firstMatch(cleaned);

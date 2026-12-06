@@ -1,4 +1,4 @@
-part of 'storage_service.dart';
+part of '../../storage_service.dart';
 
 // ignore_for_file: unused_element, unused_element_parameter, annotate_overrides
 
@@ -305,7 +305,11 @@ mixin _StorageSyncNetwork on _StorageServiceBase {
             .toSet();
         // 合并到 currentTeams 中，使孤立检测和防复活守卫也能受益
         currentTeams = localKnownTeams;
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[SyncNetwork] localKnownTeams fallback failed: $e');
+        }
+      }
     }
 
     void markLoadedTeamItemsDeleted(String teamUuid) {

@@ -270,6 +270,7 @@ class McpSettingsStorage {
 /// Builds copyable MCP client configuration snippets and an AI self-onboarding
 /// prompt from the active [McpSettings].
 abstract final class McpClientConfigBuilder {
+  static final RegExp _trailingSlashPattern = RegExp(r'/$');
   static const String defaultBridgeScriptPlaceholder =
       '/absolute/path/to/CountdownTodo/mcp-server/src/index.js';
   static const String defaultCloudEndpointUrl =
@@ -304,7 +305,10 @@ abstract final class McpClientConfigBuilder {
     required bool allowDelete,
     required Map<String, bool> scopes,
   }) {
-    final normalizedUrl = endpointUrl.trim().replaceAll(RegExp(r'/$'), '');
+    final normalizedUrl = endpointUrl.trim().replaceAll(
+      _trailingSlashPattern,
+      '',
+    );
     final healthUrl = '$normalizedUrl/health';
     final permissionMode = readOnly
         ? '只读模式（仅可查询，不可写入）'

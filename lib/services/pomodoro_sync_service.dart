@@ -268,7 +268,11 @@ class PomodoroSyncService {
     _wsSub = null;
     try {
       _channel?.sink.close(ws_status.normalClosure);
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PomodoroSync] close channel on reset failed: $e');
+      }
+    }
     _channel = null;
     _authToken = null;
     _userId = null;
@@ -288,7 +292,11 @@ class PomodoroSyncService {
     onStaleSyncFocus = null;
     try {
       _channel?.sink.close(ws_status.normalClosure);
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PomodoroSync] close channel on dispose failed: $e');
+      }
+    }
     if (!_stateCtrl.isClosed) _stateCtrl.close();
     if (!_connStateCtrl.isClosed) _connStateCtrl.close();
   }
@@ -345,7 +353,11 @@ class PomodoroSyncService {
     _wsSub = null;
     try {
       await _channel?.sink.close(ws_status.normalClosure);
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PomodoroSync] close channel on suspend failed: $e');
+      }
+    }
     _channel = null;
     _connState = SyncConnectionState.disconnected;
     if (!_connStateCtrl.isClosed) {
@@ -548,7 +560,11 @@ class PomodoroSyncService {
         await _channel?.sink
             .close(ws_status.normalClosure)
             .timeout(const Duration(seconds: 2));
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[PomodoroSync] close previous channel failed: $e');
+        }
+      }
       _channel = null;
 
       if (gen != _connectGeneration ||
@@ -597,7 +613,13 @@ class PomodoroSyncService {
         }
         try {
           await channel.sink.close(ws_status.normalClosure);
-        } catch (_) {}
+        } catch (e) {
+          if (kDebugMode) {
+            debugPrint(
+              '[PomodoroSync] close stale handshake channel failed: $e',
+            );
+          }
+        }
         if (_shouldSuspendTransport) {
           await _suspendTransportIfIdle();
         }
@@ -617,7 +639,11 @@ class PomodoroSyncService {
           int? closeCode;
           try {
             closeCode = channel.closeCode;
-          } catch (_) {}
+          } catch (e) {
+            if (kDebugMode) {
+              debugPrint('[PomodoroSync] read channel closeCode failed: $e');
+            }
+          }
           if (closeCode == 4001 || closeCode == 4003) {
             _authRevoked = true;
           }
@@ -991,7 +1017,11 @@ class PomodoroSyncService {
       await channel?.sink
           .close(ws_status.normalClosure)
           .timeout(const Duration(seconds: 2));
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PomodoroSync] disconnect channel failed: $e');
+      }
+    }
     _connecting = false;
     _setConnState(SyncConnectionState.disconnected);
   }
@@ -1123,7 +1153,11 @@ class PomodoroSyncService {
     _wsSub = null;
     try {
       await _channel?.sink.close(ws_status.normalClosure);
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[PomodoroSync] close channel on logout failed: $e');
+      }
+    }
     _channel = null;
     _userId = null;
     _deviceId = null;

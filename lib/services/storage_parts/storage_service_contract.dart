@@ -1,4 +1,4 @@
-part of 'storage_service.dart';
+part of '../../storage_service.dart';
 
 // ignore_for_file: constant_identifier_names, unused_element, unused_element_parameter, annotate_overrides
 

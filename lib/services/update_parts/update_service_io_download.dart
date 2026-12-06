@@ -1,4 +1,4 @@
-part of 'update_service_io.dart';
+part of '../../update_service_io.dart';
 
 String _updDownloadGetUpdateFileName(String versionName) {
   if (Platform.isWindows) return "CountdownTodo_v$versionName.exe";

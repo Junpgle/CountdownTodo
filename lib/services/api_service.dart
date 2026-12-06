@@ -259,7 +259,11 @@ class ApiService {
             Future.microtask(() => callback('SESSION_REVOKED'));
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[ApiService] parse SESSION_REVOKED response failed: $e');
+        }
+      }
     }
 
     return response;
@@ -513,7 +517,11 @@ class ApiService {
         },
         timeout: const Duration(seconds: 8),
       );
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ApiService] registerCurrentDevice failed: $e');
+      }
+    }
   }
 
   static Future<Map<String, dynamic>> fetchLoginDevices() async {
@@ -592,7 +600,11 @@ class ApiService {
         body: {if (_deviceId != null) 'device_id': _deviceId},
         timeout: const Duration(seconds: 4),
       );
-    } catch (_) {}
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[ApiService] logoutCurrentDevice failed: $e');
+      }
+    }
   }
 
   // ==========================================

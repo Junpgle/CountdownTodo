@@ -384,7 +384,7 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
     final initialTypes = Set<FinanceTransactionType>.of(_selectedTypes);
     final initialCategories = Set<String>.of(_selectedCategoryUuids);
     final result =
-        await showModalBottomSheet<
+        await showAppModalBottomSheet<
           ({Set<FinanceTransactionType> types, Set<String> categories})
         >(
           context: context,
