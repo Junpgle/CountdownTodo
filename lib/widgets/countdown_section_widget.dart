@@ -4,8 +4,10 @@ import 'package:flutter/rendering.dart';
 import 'dart:ui';
 
 import 'package:countdown_todo/models.dart';
+import 'package:countdown_todo/models/home_section_display_options.dart';
 import 'package:countdown_todo/storage_service.dart';
 import 'package:countdown_todo/services/api_service.dart';
+import 'package:countdown_todo/services/home_display_settings_service.dart';
 import 'package:countdown_todo/screens/historical_countdowns_screen.dart';
 import 'package:countdown_todo/screens/app_board_screen.dart';
 
@@ -308,6 +310,7 @@ class CountdownSectionWidget extends StatefulWidget {
   final Key? addKey; // 🚀 新增 addKey 用于高亮引导
   final GlobalKey? historyKey; // 用于历史页共享容器转场
   final DateTime Function()? now;
+  final CountdownDisplayOptions? displayOptionsOverride;
 
   const CountdownSectionWidget({
     super.key,
@@ -319,6 +322,7 @@ class CountdownSectionWidget extends StatefulWidget {
     this.addKey,
     this.historyKey,
     this.now,
+    this.displayOptionsOverride,
   });
 
   @override
@@ -412,12 +416,15 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
 
   void _editCountdown(CountdownItem item) => _showCountdownDialog(item: item);
 
-  _CountdownSectionData _derivedDataFor(DateTime today) {
+  _CountdownSectionData _derivedDataFor(
+    DateTime today,
+    String? effectiveTeamUuid,
+  ) {
     final cachedInputs = _derivedInputs;
     final cachedData = _cachedDerivedData;
     if (identical(_derivedSource, widget.countdowns) &&
         _derivedToday == today &&
-        _derivedTeamUuid == _selectedTeamUuid &&
+        _derivedTeamUuid == effectiveTeamUuid &&
         cachedInputs != null &&
         cachedData != null &&
         cachedInputs.length == widget.countdowns.length) {
@@ -447,7 +454,7 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
         teamUuids.add(teamUuid);
         teamNames.putIfAbsent(teamUuid, () => item.teamName);
       }
-      if ((_selectedTeamUuid == null || teamUuid == _selectedTeamUuid) &&
+      if ((effectiveTeamUuid == null || teamUuid == effectiveTeamUuid) &&
           CalendarDateMath.daysBetween(today, item.targetDate) >= 0) {
         activeCountdowns.add(item);
       }
@@ -472,19 +479,24 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
     _derivedSource = widget.countdowns;
     _derivedInputs = inputs;
     _derivedToday = today;
-    _derivedTeamUuid = _selectedTeamUuid;
+    _derivedTeamUuid = effectiveTeamUuid;
     _derivedDataRevision = widget.dataRevision;
     _cachedDerivedData = data;
     return data;
   }
 
   Future<void> _showCountdownDialog({CountdownItem? item}) {
+    final showTeamFilterTabs =
+        (widget.displayOptionsOverride ??
+                HomeDisplaySettingsService.notifier.value.countdowns)
+            .showTeamFilterTabs;
     return showCountdownEditorDialog(
       context: context,
       username: widget.username,
       countdowns: widget.countdowns,
       onDataChanged: widget.onDataChanged,
-      selectedTeamUuid: item?.teamUuid ?? _selectedTeamUuid,
+      selectedTeamUuid:
+          item?.teamUuid ?? (showTeamFilterTabs ? _selectedTeamUuid : null),
       item: item,
     );
   }
@@ -510,101 +522,110 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
 
   @override
   Widget build(BuildContext context) {
-    // 修复：头部图标也根据深色模式动态调整
     final bool isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final bool useDarkUI = isDarkTheme || widget.isLight;
-
     final today = CalendarDateMath.dateOnly(
       widget.now?.call() ?? DateTime.now(),
     );
-    final derivedData = _derivedDataFor(today);
-    final teams = derivedData.teamUuids;
 
-    return ScrollConfiguration(
-      behavior: ScrollConfiguration.of(context).copyWith(
-        dragDevices: {
-          PointerDeviceKind.touch,
-          PointerDeviceKind.mouse,
-          PointerDeviceKind.trackpad,
-          PointerDeviceKind.stylus,
-        },
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: SectionHeader(
-                  title: "重要日",
-                  icon: Icons.timer,
-                  onAdd: _addCountdown,
-                  addKey: widget.addKey, // 🚀 传递 addKey
-                  isLight: widget.isLight,
-                ),
-              ),
-              if (MediaQuery.sizeOf(context).width >= 600)
-                IconButton(
-                  style: floatingGlassPlainIconButtonStyle(),
-                  icon: Icon(
-                    Icons.dashboard_rounded,
-                    color: useDarkUI ? Colors.white70 : Colors.grey,
-                  ),
-                  tooltip: '看板',
-                  onPressed: () async {
-                    await Navigator.push(
-                      context,
-                      PageTransitions.slideHorizontal(
-                        AppBoardScreen(username: widget.username),
-                      ),
-                    );
-                    widget.onDataChanged();
-                  },
-                ),
-              SizedBox(
-                key: _historySourceKey,
-                child: IconButton(
-                  style: floatingGlassPlainIconButtonStyle(),
-                  icon: Icon(
-                    Icons.history,
-                    color: useDarkUI ? Colors.white70 : Colors.grey,
-                  ),
-                  onPressed: () async {
-                    await PageTransitions.pushFromRect(
-                      context: context,
-                      page: HistoricalCountdownsScreen(
-                        username: widget.username,
-                      ),
-                      sourceKey: _historySourceKey,
-                      placeholderIcon: Icons.history_rounded,
-                    );
-                    widget.onDataChanged();
-                  },
-                ),
-              ),
-            ],
+    return ValueListenableBuilder<HomeSectionDisplayOptions>(
+      valueListenable: HomeDisplaySettingsService.notifier,
+      builder: (context, sectionOptions, _) {
+        final display =
+            widget.displayOptionsOverride ?? sectionOptions.countdowns;
+        final effectiveTeamUuid = display.showTeamFilterTabs
+            ? _selectedTeamUuid
+            : null;
+        final derivedData = _derivedDataFor(today, effectiveTeamUuid);
+        final teams = derivedData.teamUuids;
+
+        return ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              PointerDeviceKind.touch,
+              PointerDeviceKind.mouse,
+              PointerDeviceKind.trackpad,
+              PointerDeviceKind.stylus,
+            },
           ),
-          if (teams.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              controller: _tabsScrollController,
-              scrollDirection: Axis.horizontal,
-              child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  _buildTeamTab("全部", null, useDarkUI),
-                  ...teams.map((uuid) {
-                    final name = derivedData.teamNames[uuid] ?? "团队项目";
-                    return _buildTeamTab(name, uuid, useDarkUI);
-                  }),
+                  Expanded(
+                    child: SectionHeader(
+                      title: "重要日",
+                      icon: Icons.timer,
+                      onAdd: _addCountdown,
+                      addKey: widget.addKey, // 🚀 传递 addKey
+                      isLight: widget.isLight,
+                    ),
+                  ),
+                  if (MediaQuery.sizeOf(context).width >= 600)
+                    IconButton(
+                      style: floatingGlassPlainIconButtonStyle(),
+                      icon: Icon(
+                        Icons.dashboard_rounded,
+                        color: useDarkUI ? Colors.white70 : Colors.grey,
+                      ),
+                      tooltip: '看板',
+                      onPressed: () async {
+                        await Navigator.push(
+                          context,
+                          PageTransitions.slideHorizontal(
+                            AppBoardScreen(username: widget.username),
+                          ),
+                        );
+                        widget.onDataChanged();
+                      },
+                    ),
+                  SizedBox(
+                    key: _historySourceKey,
+                    child: IconButton(
+                      style: floatingGlassPlainIconButtonStyle(),
+                      icon: Icon(
+                        Icons.history,
+                        color: useDarkUI ? Colors.white70 : Colors.grey,
+                      ),
+                      onPressed: () async {
+                        await PageTransitions.pushFromRect(
+                          context: context,
+                          page: HistoricalCountdownsScreen(
+                            username: widget.username,
+                          ),
+                          sourceKey: _historySourceKey,
+                          placeholderIcon: Icons.history_rounded,
+                        );
+                        widget.onDataChanged();
+                      },
+                    ),
+                  ),
                 ],
               ),
-            ),
-          ],
-          const SizedBox(height: 12),
-          _buildList(today, derivedData.activeCountdowns),
-        ],
-      ),
+              if (display.showTeamFilterTabs && teams.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SingleChildScrollView(
+                  controller: _tabsScrollController,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildTeamTab("全部", null, useDarkUI),
+                      ...teams.map((uuid) {
+                        final name = derivedData.teamNames[uuid] ?? "团队项目";
+                        return _buildTeamTab(name, uuid, useDarkUI);
+                      }),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              _buildList(today, derivedData.activeCountdowns, display),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -636,7 +657,11 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
     );
   }
 
-  Widget _buildList(DateTime today, List<CountdownItem> activeCountdowns) {
+  Widget _buildList(
+    DateTime today,
+    List<CountdownItem> activeCountdowns,
+    CountdownDisplayOptions display,
+  ) {
     if (activeCountdowns.isEmpty) {
       return EmptyState(text: "暂无有效倒计时", isLight: widget.isLight);
     }
@@ -671,9 +696,11 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
 
             final bool isUrgent = diff <= 3;
             final bool isHoliday = _isHolidayFor(item);
+            final bool showUrgentGlow =
+                isUrgent && !isHoliday && display.showUrgentPulse;
+            final bool showUrgentColor = isUrgent && !display.useMutedColors;
 
-            if (isUrgent &&
-                !isHoliday &&
+            if (showUrgentGlow &&
                 AndroidEnergyPolicy.shouldRunDecorativeMotion &&
                 !_pulseControllers.containsKey(item.id)) {
               final controller =
@@ -685,7 +712,7 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                     count: AndroidEnergyPolicy.decorativeRepeatCount(),
                   );
               _pulseControllers[item.id] = controller;
-            } else if ((!isUrgent || isHoliday) &&
+            } else if (!showUrgentGlow &&
                 _pulseControllers.containsKey(item.id)) {
               _pulseControllers[item.id]?.dispose();
               _pulseControllers.remove(item.id);
@@ -697,9 +724,9 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
             final bool useDarkUI = isDarkTheme;
 
             final Color bgColor = useDarkUI
-                ? (isUrgent && isHoliday
+                ? (showUrgentColor && isHoliday
                       ? Colors.greenAccent.withAlpha((0.18 * 255).round())
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.redAccent.withAlpha((0.25 * 255).round())
                       : (widget.isLight
                             ? Colors.white.withAlpha((0.1 * 255).round())
@@ -707,21 +734,21 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                                   .colorScheme
                                   .surfaceContainerHighest
                                   .withAlpha((0.5 * 255).round())))
-                : (isUrgent && isHoliday
+                : (showUrgentColor && isHoliday
                       ? Colors.green.shade50
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.red.shade50
                       : Theme.of(context).colorScheme.surface);
 
             final borderColor = useDarkUI
-                ? (isUrgent && isHoliday
+                ? (showUrgentColor && isHoliday
                       ? Colors.greenAccent.withAlpha((0.5 * 255).round())
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.redAccent.withAlpha((0.5 * 255).round())
                       : Colors.white.withAlpha((0.15 * 255).round()))
-                : (isUrgent && isHoliday
+                : (showUrgentColor && isHoliday
                       ? Colors.green.withAlpha((0.3 * 255).round())
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.redAccent.withAlpha((0.3 * 255).round())
                       : Colors.black.withAlpha((0.05 * 255).round()));
 
@@ -734,14 +761,14 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                 : Theme.of(context).colorScheme.onSurfaceVariant;
 
             final accentColor = useDarkUI
-                ? (isUrgent && isHoliday
+                ? (showUrgentColor && isHoliday
                       ? Colors.greenAccent.shade100
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.redAccent.shade100
                       : Colors.white)
-                : (isUrgent && isHoliday
+                : (showUrgentColor && isHoliday
                       ? Colors.green
-                      : isUrgent
+                      : showUrgentColor
                       ? Colors.redAccent
                       : Theme.of(context).colorScheme.primary);
 
@@ -755,18 +782,19 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                   _pulseControllers[item.id] ??
                   const AlwaysStoppedAnimation(0.0),
               builder: (context, child) {
-                if (!isUrgent || isHoliday) return child!;
+                if (!showUrgentGlow) return child!;
                 final pulse = _pulseControllers[item.id]?.value ?? 0.0;
                 final glowOpacity = 0.3 + (pulse * 0.4);
                 final glowSpread = 4.0 + (pulse * 8.0);
+                final glowColor = display.useMutedColors
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.redAccent;
                 return Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.redAccent.withAlpha(
-                          (glowOpacity * 255).round(),
-                        ),
+                        color: glowColor.withAlpha((glowOpacity * 255).round()),
                         blurRadius: glowSpread,
                         spreadRadius: glowSpread * 0.3,
                       ),
@@ -830,28 +858,30 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                Semantics(
-                                  button: true,
-                                  label: '删除 ${item.title}',
-                                  excludeSemantics: true,
-                                  child: InkWell(
-                                    onTap: () => _deleteCountdown(item),
-                                    borderRadius: BorderRadius.circular(12),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(4),
-                                      decoration: BoxDecoration(
-                                        color: closeBgColor,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Icon(
-                                        Icons.close,
-                                        size: 12,
-                                        color: subTextColor,
+                                if (display.showDeleteButton) ...[
+                                  const SizedBox(width: 8),
+                                  Semantics(
+                                    button: true,
+                                    label: '删除 ${item.title}',
+                                    excludeSemantics: true,
+                                    child: InkWell(
+                                      onTap: () => _deleteCountdown(item),
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: closeBgColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Icon(
+                                          Icons.close,
+                                          size: 12,
+                                          color: subTextColor,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                             MergeSemantics(
@@ -859,38 +889,40 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  if (item.teamUuid != null) ...[
-                                    const SizedBox(height: 2), // 🚀 紧凑化
-                                    Row(
-                                      children: [
-                                        ExcludeSemantics(
-                                          child: Icon(
-                                            Icons.groups_rounded,
-                                            size: 10,
-                                            color: accentColor.withValues(
-                                              alpha: 0.6,
-                                            ),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 3),
-                                        Expanded(
-                                          child: Text(
-                                            "${item.teamName ?? '团队'} · ${item.creatorName ?? '成员'}",
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 8,
-                                              color: subTextColor.withValues(
-                                                alpha: 0.8,
+                                  if (display.showTeamAttribution) ...[
+                                    if (item.teamUuid != null) ...[
+                                      const SizedBox(height: 2), // 🚀 紧凑化
+                                      Row(
+                                        children: [
+                                          ExcludeSemantics(
+                                            child: Icon(
+                                              Icons.groups_rounded,
+                                              size: 10,
+                                              color: accentColor.withValues(
+                                                alpha: 0.6,
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ] else ...[
-                                    const SizedBox(height: 12),
-                                    // 填补未绑定团队时的空白，保持与其他卡片高度一致 (2 + 10)
+                                          const SizedBox(width: 3),
+                                          Expanded(
+                                            child: Text(
+                                              "${item.teamName ?? '团队'} · ${item.creatorName ?? '成员'}",
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 8,
+                                                color: subTextColor.withValues(
+                                                  alpha: 0.8,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ] else ...[
+                                      const SizedBox(height: 12),
+                                      // 填补未绑定团队时的空白，保持与其他卡片高度一致 (2 + 10)
+                                    ],
                                   ],
                                   const SizedBox(height: 6),
                                   // 🚀 取代 Spacer()，提供稳定间距
@@ -922,16 +954,18 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 2),
-                                  // 🚀 紧凑化
-                                  Text(
-                                    "目标日: ${AppTimeFormats.dateFormatter('yyyy-MM-dd').format(item.targetDate)}",
-                                    style: TextStyle(
-                                      fontSize: 9,
-                                      color: subTextColor,
-                                      letterSpacing: 0.2,
+                                  if (display.showTargetDate) ...[
+                                    const SizedBox(height: 2),
+                                    // 🚀 紧凑化
+                                    Text(
+                                      "目标日: ${AppTimeFormats.dateFormatter('yyyy-MM-dd').format(item.targetDate)}",
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        color: subTextColor,
+                                        letterSpacing: 0.2,
+                                      ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -943,7 +977,7 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                 ),
               ),
             );
-            final rootItem = (widget.isLight || !isUrgent)
+            final rootItem = (widget.isLight || !showUrgentGlow)
                 ? countdownItem
                 : RepaintBoundary(child: countdownItem);
             return KeyedSubtree(

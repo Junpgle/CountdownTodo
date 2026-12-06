@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/home_section_display_options.dart';
 import '../services/home_agenda_repository.dart';
 import '../services/plan_review_repository.dart';
 import 'floating_glass_control.dart';
@@ -32,6 +33,7 @@ class HomeAgendaCard extends StatefulWidget {
     this.extra,
     this.isLight = false,
     this.isForeground = true,
+    this.displayOptions = AgendaDisplayOptions.standard,
   });
   final HomeAgendaSnapshot? snapshot;
   final bool collapsed,
@@ -42,6 +44,7 @@ class HomeAgendaCard extends StatefulWidget {
       isLight,
       isForeground;
   final Duration duration;
+  final AgendaDisplayOptions displayOptions;
   final VoidCallback onCollapse;
   final void Function([GlobalKey? sourceKey])? onAll,
       onTomorrow,
@@ -110,20 +113,23 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
     final endLabel = item.fixed?.isEndTimeTbd == true
         ? '待定'
         : format.format(item.end);
+    final display = widget.displayOptions;
 
-    final Color accent = attention
-        ? colors.error
-        : current
-        ? colors.primary
-        : (item.course != null
+    final Color accent = display.useMutedColors
+        ? (attention ? colors.onSurfaceVariant : colors.primary)
+        : (attention
+              ? colors.error
+              : current
               ? colors.primary
-              : item.fixed != null
-              ? (colors.brightness == Brightness.dark
-                    ? colors.secondary
-                    : colors.primary)
-              : item.calendar != null
-              ? colors.tertiary
-              : colors.primary);
+              : (item.course != null
+                    ? colors.primary
+                    : item.fixed != null
+                    ? (colors.brightness == Brightness.dark
+                          ? colors.secondary
+                          : colors.primary)
+                    : item.calendar != null
+                    ? colors.tertiary
+                    : colors.primary));
 
     final cardKey = _keyForItem(item.id);
     return RepaintBoundary(
@@ -143,7 +149,7 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
           border: Border.all(
             color: current
                 ? colors.primary.withValues(alpha: 0.45)
-                : (attention
+                : (attention && !display.useMutedColors
                       ? colors.error.withValues(alpha: 0.35)
                       : colors.outlineVariant.withValues(
                           alpha: widget.isLight ? 0.15 : 0.25,
@@ -167,15 +173,16 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Container(
-                          width: 3.5,
-                          height: 36,
-                          margin: const EdgeInsets.only(right: 10),
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: BorderRadius.circular(2),
+                        if (display.showAccentBar)
+                          Container(
+                            width: 3.5,
+                            height: 36,
+                            margin: const EdgeInsets.only(right: 10),
+                            decoration: BoxDecoration(
+                              color: accent,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
-                        ),
                         SizedBox(
                           width: crossDay ? 56 : 48,
                           child: Column(
@@ -232,28 +239,31 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 5,
-                                      vertical: 1.5,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: accent.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      item.sourceLabel,
-                                      style: TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: accent,
+                                  if (display.showSourceBadge) ...[
+                                    const SizedBox(width: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                        vertical: 1.5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        item.sourceLabel,
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: accent,
+                                        ),
                                       ),
                                     ),
-                                  ),
+                                  ],
                                 ],
                               ),
-                              if (item.detail.isNotEmpty) ...[
+                              if (display.showDetail &&
+                                  item.detail.isNotEmpty) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   item.detail,
@@ -265,7 +275,8 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                                   ),
                                 ),
                               ],
-                              if (current || attention || item.completed) ...[
+                              if (display.showStatusLine &&
+                                  (current || attention || item.completed)) ...[
                                 const SizedBox(height: 2),
                                 Text(
                                   attention
@@ -278,7 +289,7 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                                   style: TextStyle(
                                     fontSize: 10.5,
                                     fontWeight: FontWeight.w500,
-                                    color: attention
+                                    color: attention && !display.useMutedColors
                                         ? colors.error
                                         : current
                                         ? colors.primary
@@ -339,68 +350,73 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
     required VoidCallback onTap,
     required String key,
     bool alert = false,
-  }) => OptionalLiquidGlassCard(
-    margin: const EdgeInsets.only(bottom: 6),
-    borderRadius: 12,
-    tint: (alert ? colors.error : colors.primary).withValues(alpha: 0.12),
-    fallbackDecoration: BoxDecoration(
-      color: alert
-          ? colors.errorContainer.withValues(alpha: 0.3)
-          : colors.surface.withValues(alpha: widget.isLight ? 0.78 : 0.48),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(
-        color: alert
-            ? colors.error.withValues(alpha: 0.3)
-            : colors.outlineVariant.withValues(alpha: 0.15),
+  }) {
+    final useAlertStyle = alert && !widget.displayOptions.useMutedColors;
+    return OptionalLiquidGlassCard(
+      margin: const EdgeInsets.only(bottom: 6),
+      borderRadius: 12,
+      tint: (useAlertStyle ? colors.error : colors.primary).withValues(
+        alpha: widget.displayOptions.useMutedColors ? 0.06 : 0.12,
       ),
-    ),
-    child: Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        key: ValueKey(key),
-        onTap: onTap,
+      fallbackDecoration: BoxDecoration(
+        color: useAlertStyle
+            ? colors.errorContainer.withValues(alpha: 0.3)
+            : colors.surface.withValues(alpha: widget.isLight ? 0.78 : 0.48),
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            children: [
-              Icon(
-                alert
-                    ? Icons.warning_amber_rounded
-                    : (expanded
-                          ? Icons.keyboard_arrow_up_rounded
-                          : Icons.keyboard_arrow_down_rounded),
-                size: 17,
-                color: alert ? colors.error : colors.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: alert
-                        ? colors.onErrorContainer
-                        : colors.onSurfaceVariant,
+        border: Border.all(
+          color: useAlertStyle
+              ? colors.error.withValues(alpha: 0.3)
+              : colors.outlineVariant.withValues(alpha: 0.15),
+        ),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: ValueKey(key),
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                Icon(
+                  alert
+                      ? Icons.warning_amber_rounded
+                      : (expanded
+                            ? Icons.keyboard_arrow_up_rounded
+                            : Icons.keyboard_arrow_down_rounded),
+                  size: 17,
+                  color: useAlertStyle ? colors.error : colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: useAlertStyle
+                          ? colors.onErrorContainer
+                          : colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                expanded ? '收起' : '展开',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: alert
-                      ? colors.onErrorContainer
-                      : colors.onSurfaceVariant.withValues(alpha: 0.72),
+                Text(
+                  expanded ? '收起' : '展开',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: useAlertStyle
+                        ? colors.onErrorContainer
+                        : colors.onSurfaceVariant.withValues(alpha: 0.72),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   Widget _expandedBodySurface(Widget child) {
     final light = widget.isLight;
@@ -640,7 +656,8 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (overview != null)
+                        if (overview != null &&
+                            widget.displayOptions.showOverviewBar)
                           OptionalLiquidGlassCard(
                             key: _overviewKey,
                             margin: const EdgeInsets.only(bottom: 6),
@@ -798,7 +815,8 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                             ),
                             if (_allDay) ...data.allDay.take(5).map(_row),
                           ],
-                          if (data.attentionCount > 0) ...[
+                          if (data.attentionCount > 0 &&
+                              widget.displayOptions.showAttentionBanner) ...[
                             _expandButton(
                               label:
                                   '需处理 ${data.attentionCount} · ${data.attention.first.title}',
@@ -823,7 +841,8 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                                 ),
                               ),
                           ],
-                          if (data.endedCount > 0) ...[
+                          if (data.endedCount > 0 &&
+                              widget.displayOptions.showEndedSummary) ...[
                             _expandButton(
                               label: '已结束 / 已完成 ${data.endedCount} 项',
                               expanded: _ended,
@@ -892,7 +911,8 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                             ),
                           if (data.total > 0 &&
                               data.visible.isEmpty &&
-                              data.attentionCount == 0)
+                              (!widget.displayOptions.showAttentionBanner ||
+                                  data.attentionCount == 0))
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 vertical: 10,
@@ -942,47 +962,52 @@ class _HomeAgendaCardState extends State<HomeAgendaCard> {
                               ),
                             ),
                           ),
-                        if (widget.extra != null) widget.extra!,
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              SizedBox(
-                                key: _allButtonKey,
-                                child: TextButton.icon(
-                                  key: const ValueKey('agenda-all'),
-                                  onPressed: widget.enabled
-                                      ? () => widget.onAll?.call(_allButtonKey)
-                                      : null,
-                                  style: bodyActionStyle,
-                                  label: const Text('全部安排'),
-                                  icon: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 16,
-                                  ),
-                                ),
-                              ),
-                              if (data != null && current == 0 && upcoming == 0)
+                        if (widget.displayOptions.showFooterActions) ...[
+                          if (widget.extra != null) widget.extra!,
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
                                 SizedBox(
-                                  key: _tomorrowButtonKey,
+                                  key: _allButtonKey,
                                   child: TextButton.icon(
+                                    key: const ValueKey('agenda-all'),
                                     onPressed: widget.enabled
-                                        ? () => widget.onTomorrow?.call(
-                                            _tomorrowButtonKey,
-                                          )
+                                        ? () =>
+                                              widget.onAll?.call(_allButtonKey)
                                         : null,
                                     style: bodyActionStyle,
+                                    label: const Text('全部安排'),
                                     icon: const Icon(
-                                      Icons.wb_sunny_outlined,
-                                      size: 15,
+                                      Icons.arrow_forward_rounded,
+                                      size: 16,
                                     ),
-                                    label: const Text('明日安排'),
                                   ),
                                 ),
-                            ],
+                                if (data != null &&
+                                    current == 0 &&
+                                    upcoming == 0)
+                                  SizedBox(
+                                    key: _tomorrowButtonKey,
+                                    child: TextButton.icon(
+                                      onPressed: widget.enabled
+                                          ? () => widget.onTomorrow?.call(
+                                              _tomorrowButtonKey,
+                                            )
+                                          : null,
+                                      style: bodyActionStyle,
+                                      icon: const Icon(
+                                        Icons.wb_sunny_outlined,
+                                        size: 15,
+                                      ),
+                                      label: const Text('明日安排'),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),

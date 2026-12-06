@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import '../models/home_section_display_options.dart';
 import '../models/todo_create_save_result.dart';
+import '../services/home_display_settings_service.dart';
 import '../storage_service.dart';
 import '../services/database_helper.dart';
 import '../services/plan_review_repository.dart';
@@ -55,7 +57,9 @@ class PlanBlockTodaySection extends StatefulWidget {
     this.onTodoAdded,
     this.onManualTodoSaved,
     this.onCreateRelatedTodo,
+    this.displayOptionsOverride,
   });
+  final AgendaDisplayOptions? displayOptionsOverride;
   final String username;
   final bool isLight, enabled;
   final int refreshTrigger;
@@ -1086,82 +1090,90 @@ class _PlanBlockTodaySectionState extends State<PlanBlockTodaySection>
       key: _manualHostKey,
       enabled: _active,
       onRefresh: () => unawaited(_load()),
-      child: HomeAgendaCard(
-        isLight: widget.isLight,
-        isForeground: _foreground,
-        snapshot: _agenda,
-        collapsed: _collapsed,
-        loading: _loading,
-        enabled: _canAgendaOpen,
-        retryEnabled: _active && !_loading && !_opening,
-        showPlans: widget.includePlans,
-        duration: _agendaDuration,
-        onCollapse: _toggleCollapsed,
-        onStats: _canOpen
-            ? ([sourceKey]) => _review(null, null, sourceKey)
-            : null,
-        onAll: ([sourceKey]) => _agendaCalendar(sourceKey: sourceKey),
-        onTomorrow: ([sourceKey]) =>
-            _agendaCalendar(tomorrow: true, sourceKey: sourceKey),
-        onAdd: ([sourceKey]) => _agendaAdd(sourceKey),
-        onItem: (item, [cardKey]) => _agendaItem(item, cardKey),
-        onRetry: (source) =>
-            unawaited(_load(onlySources: source == null ? null : {source})),
-        planActions: _agendaPlanActions,
-        expandedPlanId: _expandedBlockId,
-        chartKey: widget.chartKey,
-        error: _error,
-        extra: overview == null
-            ? null
-            : IgnorePointer(
-                ignoring: !_canOpen,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    PlanConflictIndicator(
-                      enabled: _active && !_opening && widget.includePlans,
-                      retainResultOnRefresh: true,
-                      username: widget.username,
-                      date: overview.start,
-                      refreshTrigger: widget.refreshTrigger,
-                      onSaved: () {
-                        _maintenancePending = true;
-                        unawaited(_load());
-                      },
-                    ),
-                    if (overview.issues > 0)
-                      SizedBox(
-                        key: _issuesKey,
-                        child: TextButton(
-                          onPressed: _canOpen
-                              ? () => _review(
-                                  PlanReviewFilter.issues,
-                                  null,
-                                  _issuesKey,
-                                )
-                              : null,
-                          child: const Text('记录待核对'),
+      child: ValueListenableBuilder<HomeSectionDisplayOptions>(
+        valueListenable: HomeDisplaySettingsService.notifier,
+        builder: (context, sectionOptions, _) {
+          final display =
+              widget.displayOptionsOverride ?? sectionOptions.agenda;
+          return HomeAgendaCard(
+            isLight: widget.isLight,
+            isForeground: _foreground,
+            snapshot: _agenda,
+            collapsed: _collapsed,
+            loading: _loading,
+            enabled: _canAgendaOpen,
+            retryEnabled: _active && !_loading && !_opening,
+            showPlans: widget.includePlans,
+            duration: _agendaDuration,
+            displayOptions: display,
+            onCollapse: _toggleCollapsed,
+            onStats: _canOpen
+                ? ([sourceKey]) => _review(null, null, sourceKey)
+                : null,
+            onAll: ([sourceKey]) => _agendaCalendar(sourceKey: sourceKey),
+            onTomorrow: ([sourceKey]) =>
+                _agendaCalendar(tomorrow: true, sourceKey: sourceKey),
+            onAdd: ([sourceKey]) => _agendaAdd(sourceKey),
+            onItem: (item, [cardKey]) => _agendaItem(item, cardKey),
+            onRetry: (source) =>
+                unawaited(_load(onlySources: source == null ? null : {source})),
+            planActions: _agendaPlanActions,
+            expandedPlanId: _expandedBlockId,
+            chartKey: widget.chartKey,
+            error: _error,
+            extra: overview == null
+                ? null
+                : IgnorePointer(
+                    ignoring: !_canOpen,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        PlanConflictIndicator(
+                          enabled: _active && !_opening && widget.includePlans,
+                          retainResultOnRefresh: true,
+                          username: widget.username,
+                          date: overview.start,
+                          refreshTrigger: widget.refreshTrigger,
+                          onSaved: () {
+                            _maintenancePending = true;
+                            unawaited(_load());
+                          },
                         ),
-                      ),
-                    if (overview.actual('unlinkedN') > 0)
-                      SizedBox(
-                        key: _unlinkedKey,
-                        child: TextButton(
-                          onPressed: _canOpen
-                              ? () => _review(
-                                  PlanReviewFilter.unlinked,
-                                  null,
-                                  _unlinkedKey,
-                                )
-                              : null,
-                          child: Text(
-                            '未关联规划的专注 · ${planOverviewDuration(overview.actual('unlinked'))}',
+                        if (overview.issues > 0)
+                          SizedBox(
+                            key: _issuesKey,
+                            child: TextButton(
+                              onPressed: _canOpen
+                                  ? () => _review(
+                                      PlanReviewFilter.issues,
+                                      null,
+                                      _issuesKey,
+                                    )
+                                  : null,
+                              child: const Text('记录待核对'),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                        if (overview.actual('unlinkedN') > 0)
+                          SizedBox(
+                            key: _unlinkedKey,
+                            child: TextButton(
+                              onPressed: _canOpen
+                                  ? () => _review(
+                                      PlanReviewFilter.unlinked,
+                                      null,
+                                      _unlinkedKey,
+                                    )
+                                  : null,
+                              child: Text(
+                                '未关联规划的专注 · ${planOverviewDuration(overview.actual('unlinked'))}',
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          );
+        },
       ),
     );
   }

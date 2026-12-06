@@ -364,54 +364,78 @@ mixin _HomeDashboardViewMixin
                             Widget buildScreenTime() => wrapSectionBoundary(
                               KeyedSubtree(
                                 key: _screenTimeCardKey,
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    SectionHeader(
-                                      title: "屏幕时间 (今日汇总)",
-                                      icon: Icons.timer_outlined,
-                                      isLight: isLight,
-                                    ),
-                                    ScreenTimeCard(
-                                      stats: _screenTimeStats,
-                                      isLight: isLight,
-                                      hasPermission: _hasUsagePermission,
-                                      isLoading: _isLoadingScreenTime,
-                                      lastSyncTime: _lastScreenTimeSync,
-                                      onOpenSettings: () async {
-                                        if (AppPlatform.isAndroid ||
-                                            AppPlatform.isIOS) {
-                                          await _permissionCoordinator.request(
-                                            AppPermissionKind.usageStats,
-                                            onResult: (_) => _initScreenTime(),
-                                          );
-                                        } else {
-                                          _initScreenTime();
-                                        }
-                                      },
-                                      onViewDetail: () {
-                                        PageTransitions.pushFromRect(
-                                          context: context,
-                                          page: ScreenTimeDetailScreen(
-                                            todayStats: _screenTimeStats,
-                                          ),
-                                          sourceKey: _screenTimeCardKey,
-                                          placeholderIcon: Icons.timer_outlined,
+                                child:
+                                    ValueListenableBuilder<
+                                      HomeSectionDisplayOptions
+                                    >(
+                                      valueListenable:
+                                          HomeDisplaySettingsService.notifier,
+                                      builder: (context, sectionOptions, _) {
+                                        return Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            SectionHeader(
+                                              title: "屏幕时间 (今日汇总)",
+                                              icon: Icons.timer_outlined,
+                                              isLight: isLight,
+                                            ),
+                                            ScreenTimeCard(
+                                              stats: _screenTimeStats,
+                                              isLight: isLight,
+                                              hasPermission:
+                                                  _hasUsagePermission,
+                                              isLoading: _isLoadingScreenTime,
+                                              lastSyncTime: _lastScreenTimeSync,
+                                              displayOptions:
+                                                  sectionOptions.screenTime,
+                                              onOpenSettings: () async {
+                                                if (AppPlatform.isAndroid ||
+                                                    AppPlatform.isIOS) {
+                                                  await _permissionCoordinator
+                                                      .request(
+                                                        AppPermissionKind
+                                                            .usageStats,
+                                                        onResult: (_) =>
+                                                            _initScreenTime(),
+                                                      );
+                                                } else {
+                                                  _initScreenTime();
+                                                }
+                                              },
+                                              onViewDetail: () {
+                                                PageTransitions.pushFromRect(
+                                                  context: context,
+                                                  page: ScreenTimeDetailScreen(
+                                                    todayStats:
+                                                        _screenTimeStats,
+                                                  ),
+                                                  sourceKey: _screenTimeCardKey,
+                                                  placeholderIcon:
+                                                      Icons.timer_outlined,
+                                                );
+                                              },
+                                            ),
+                                          ],
                                         );
                                       },
                                     ),
-                                  ],
-                                ),
                               ),
                             );
-                            Widget buildMath() =>
-                                ValueListenableBuilder<Map<String, dynamic>>(
-                                  valueListenable: _mathStatsNotifier,
-                                  builder: (context, stats, _) =>
-                                      wrapSectionBoundary(
-                                        KeyedSubtree(
-                                          key: _mathCardKey,
-                                          child: Column(
+                            Widget
+                            buildMath() => ValueListenableBuilder<Map<String, dynamic>>(
+                              valueListenable: _mathStatsNotifier,
+                              builder: (context, stats, _) => wrapSectionBoundary(
+                                KeyedSubtree(
+                                  key: _mathCardKey,
+                                  child:
+                                      ValueListenableBuilder<
+                                        HomeSectionDisplayOptions
+                                      >(
+                                        valueListenable:
+                                            HomeDisplaySettingsService.notifier,
+                                        builder: (context, sectionOptions, _) {
+                                          return Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
@@ -423,6 +447,8 @@ mixin _HomeDashboardViewMixin
                                               MathStatsCard(
                                                 stats: stats,
                                                 isLight: isLight,
+                                                displayOptions:
+                                                    sectionOptions.math,
                                                 onTap: () async {
                                                   await PageTransitions.pushFromRect(
                                                     context: context,
@@ -443,10 +469,12 @@ mixin _HomeDashboardViewMixin
                                                 },
                                               ),
                                             ],
-                                          ),
-                                        ),
+                                          );
+                                        },
                                       ),
-                                );
+                                ),
+                              ),
+                            );
                             Widget buildTimeline() => wrapSectionBoundary(
                               KeyedSubtree(
                                 key: _timelineCardKey,

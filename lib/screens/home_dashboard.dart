@@ -30,12 +30,14 @@ import '../utils/text_utils.dart';
 
 // 引入服务和模型
 import '../models.dart';
+import '../models/home_section_display_options.dart';
 import '../models/todo_editor_save_result.dart';
 import '../models/todo_create_save_result.dart';
 import '../models/chat_message.dart';
 import '../storage_service.dart';
 import '../update_service.dart';
 import '../services/api_service.dart';
+import '../services/home_display_settings_service.dart';
 import '../services/lan_sync_service.dart';
 import '../services/github_resource_service.dart';
 import '../services/background_notification_service.dart';

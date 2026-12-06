@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../models/home_section_display_options.dart';
 import '../services/daily_ai_suggestion_service.dart';
+import '../services/home_display_settings_service.dart';
 import 'ai_water_border.dart';
 import 'floating_glass_control.dart';
 import 'optional_liquid_glass_surface.dart';
@@ -20,6 +22,7 @@ class DailyAiSuggestionCard extends StatelessWidget {
   final VoidCallback onEnableDaily;
   final VoidCallback onKeepManualSection;
   final VoidCallback onDeclinePrompt;
+  final DailyAiSuggestionDisplayOptions? displayOptionsOverride;
 
   const DailyAiSuggestionCard({
     super.key,
@@ -36,6 +39,7 @@ class DailyAiSuggestionCard extends StatelessWidget {
     required this.onEnableDaily,
     required this.onKeepManualSection,
     required this.onDeclinePrompt,
+    this.displayOptionsOverride,
   });
 
   TodoItem? _findMatchedTodo(String? todoId) {
@@ -49,8 +53,10 @@ class DailyAiSuggestionCard extends StatelessWidget {
   Color _priorityColor(
     DailyAiSuggestionPriority priority,
     ColorScheme scheme,
-    bool isDark,
-  ) {
+    bool isDark, {
+    bool muted = false,
+  }) {
+    if (muted) return scheme.primary;
     return switch (priority) {
       DailyAiSuggestionPriority.high =>
         isDark ? const Color(0xFFFF8A80) : scheme.error,
@@ -81,161 +87,185 @@ class DailyAiSuggestionCard extends StatelessWidget {
     final suggestion = snapshot.suggestion;
     final isExpanded = suggestion?.isExpanded ?? true;
 
-    return Padding(
-      key: const ValueKey<String>('home-daily-ai-suggestion-card'),
-      padding: const EdgeInsets.only(bottom: 24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: useLightHeader
+    return ValueListenableBuilder<HomeSectionDisplayOptions>(
+      valueListenable: HomeDisplaySettingsService.notifier,
+      builder: (context, sectionOptions, _) {
+        final display = displayOptionsOverride ?? sectionOptions.aiSuggestion;
+        final isCompactCard =
+            !display.showSummary &&
+            !display.showFooterActions &&
+            !display.showReason;
+        final card = OptionalLiquidGlassCard(
+          width: double.infinity,
+          padding: isCompactCard
+              ? const EdgeInsets.symmetric(horizontal: 16, vertical: 14)
+              : const EdgeInsets.all(18),
+          borderRadius: 24,
+          tint: scheme.primary.withValues(
+            alpha: display.useMutedColors ? 0.04 : 0.08,
+          ),
+          isDark: isDark,
+          fallbackDecoration: BoxDecoration(
+            color: isLight
+                ? (isDark
+                      ? scheme.surfaceContainerLow.withValues(alpha: 0.78)
+                      : scheme.surface.withValues(alpha: 0.9))
+                : scheme.surfaceContainerHighest.withValues(
+                    alpha: isDark ? 0.35 : 0.45,
+                  ),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: isLight
+                  ? (isDark
                         ? Colors.white.withValues(alpha: 0.15)
-                        : scheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    size: 20,
-                    color: useLightHeader ? Colors.white : scheme.primary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '今日 AI 建议',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.5,
-                    color: headerTextColor,
-                  ),
-                ),
-                if (suggestion != null && suggestion.items.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
+                        : Colors.white.withValues(alpha: 0.6))
+                  : scheme.outlineVariant.withValues(
+                      alpha: isDark ? 0.25 : 0.4,
                     ),
-                    decoration: BoxDecoration(
-                      color: useLightHeader
-                          ? Colors.white.withValues(alpha: 0.2)
-                          : scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '${suggestion.items.length} 项',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
+            ),
+          ),
+          child: _buildBody(
+            context,
+            scheme: scheme,
+            isDark: isDark,
+            suggestion: suggestion,
+            isExpanded: isExpanded,
+            display: display,
+          ),
+        );
+
+        return Padding(
+          key: const ValueKey<String>('home-daily-ai-suggestion-card'),
+          padding: const EdgeInsets.only(bottom: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
                         color: useLightHeader
-                            ? Colors.white
-                            : scheme.onPrimaryContainer,
+                            ? Colors.white.withValues(alpha: 0.15)
+                            : scheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                if (snapshot.isLoading)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: SizedBox(
-                      width: 15,
-                      height: 15,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
+                      child: Icon(
+                        Icons.auto_awesome_rounded,
+                        size: 20,
                         color: useLightHeader ? Colors.white : scheme.primary,
                       ),
                     ),
-                  ),
-                if (suggestion != null)
-                  IconButton(
-                    key: const ValueKey<String>(
-                      'daily-ai-suggestion-expand-btn',
-                    ),
-                    constraints: const BoxConstraints.tightFor(
-                      width: floatingGlassStandardControlSize,
-                      height: floatingGlassStandardControlSize,
-                    ),
-                    visualDensity: VisualDensity.standard,
-                    style: floatingGlassPlainIconButtonStyle(),
-                    tooltip: isExpanded ? '收起今日 AI 建议' : '展开今日 AI 建议',
-                    onPressed: () => onToggleExpanded(!isExpanded),
-                    icon: Icon(
-                      isExpanded
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 20,
-                      color: headerIconColor,
-                    ),
-                  ),
-                IconButton(
-                  key: const ValueKey<String>(
-                    'daily-ai-suggestion-dismiss-btn',
-                  ),
-                  constraints: const BoxConstraints.tightFor(
-                    width: floatingGlassStandardControlSize,
-                    height: floatingGlassStandardControlSize,
-                  ),
-                  visualDensity: VisualDensity.standard,
-                  style: floatingGlassPlainIconButtonStyle(),
-                  tooltip: '前往今日 AI 建议设置',
-                  onPressed: onDismiss,
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 20,
-                    color: headerIconColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
-          AiWaterRippleBorder(
-            isLight: isLight,
-            visibleOnlyWhenInViewport: true,
-            borderRadius: BorderRadius.circular(24),
-            child: OptionalLiquidGlassCard(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              borderRadius: 24,
-              tint: scheme.primary.withValues(alpha: 0.08),
-              isDark: isDark,
-              fallbackDecoration: BoxDecoration(
-                color: isLight
-                    ? (isDark
-                          ? scheme.surfaceContainerLow.withValues(alpha: 0.78)
-                          : scheme.surface.withValues(alpha: 0.9))
-                    : scheme.surfaceContainerHighest.withValues(
-                        alpha: isDark ? 0.35 : 0.45,
+                    const SizedBox(width: 8),
+                    Text(
+                      '今日 AI 建议',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.5,
+                        color: headerTextColor,
                       ),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isLight
-                      ? (isDark
-                            ? Colors.white.withValues(alpha: 0.15)
-                            : Colors.white.withValues(alpha: 0.6))
-                      : scheme.outlineVariant.withValues(
-                          alpha: isDark ? 0.25 : 0.4,
+                    ),
+                    if (display.showCountBadge &&
+                        suggestion != null &&
+                        suggestion.items.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
                         ),
+                        decoration: BoxDecoration(
+                          color: useLightHeader
+                              ? Colors.white.withValues(alpha: 0.2)
+                              : scheme.primaryContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${suggestion.items.length} 项',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: useLightHeader
+                                ? Colors.white
+                                : scheme.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (snapshot.isLoading)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: useLightHeader
+                                ? Colors.white
+                                : scheme.primary,
+                          ),
+                        ),
+                      ),
+                    if (suggestion != null)
+                      IconButton(
+                        key: const ValueKey<String>(
+                          'daily-ai-suggestion-expand-btn',
+                        ),
+                        constraints: const BoxConstraints.tightFor(
+                          width: floatingGlassStandardControlSize,
+                          height: floatingGlassStandardControlSize,
+                        ),
+                        visualDensity: VisualDensity.standard,
+                        style: floatingGlassPlainIconButtonStyle(),
+                        tooltip: isExpanded ? '收起今日 AI 建议' : '展开今日 AI 建议',
+                        onPressed: () => onToggleExpanded(!isExpanded),
+                        icon: Icon(
+                          isExpanded
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 20,
+                          color: headerIconColor,
+                        ),
+                      ),
+                    IconButton(
+                      key: const ValueKey<String>(
+                        'daily-ai-suggestion-dismiss-btn',
+                      ),
+                      constraints: const BoxConstraints.tightFor(
+                        width: floatingGlassStandardControlSize,
+                        height: floatingGlassStandardControlSize,
+                      ),
+                      visualDensity: VisualDensity.standard,
+                      style: floatingGlassPlainIconButtonStyle(),
+                      tooltip: '前往今日 AI 建议设置',
+                      onPressed: onDismiss,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: headerIconColor,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: _buildBody(
-                context,
-                scheme: scheme,
-                isDark: isDark,
-                suggestion: suggestion,
-                isExpanded: isExpanded,
-              ),
-            ),
+              const SizedBox(height: 6),
+              if (display.showRippleBorder)
+                AiWaterRippleBorder(
+                  isLight: isLight,
+                  visibleOnlyWhenInViewport: true,
+                  borderRadius: BorderRadius.circular(24),
+                  child: card,
+                )
+              else
+                card,
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -245,6 +275,7 @@ class DailyAiSuggestionCard extends StatelessWidget {
     required bool isDark,
     required DailyAiSuggestion? suggestion,
     required bool isExpanded,
+    required DailyAiSuggestionDisplayOptions display,
   }) {
     final textColor = scheme.onSurface;
     final subTextColor = scheme.onSurfaceVariant;
@@ -439,7 +470,7 @@ class DailyAiSuggestionCard extends StatelessWidget {
               ],
             ),
           ),
-        if (suggestion.summary.isNotEmpty)
+        if (display.showSummary && suggestion.summary.isNotEmpty)
           Text(
             suggestion.summary,
             style: TextStyle(
@@ -450,12 +481,21 @@ class DailyAiSuggestionCard extends StatelessWidget {
             ),
           ),
         if (suggestion.items.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Divider(height: 1, thickness: 0.8, color: dividerColor),
-          ),
+          if (display.showSummary && suggestion.summary.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Divider(height: 1, thickness: 0.8, color: dividerColor),
+            ),
           for (var i = 0; i < suggestion.items.length; i++) ...[
-            if (i > 0) const SizedBox(height: 10),
+            if (i > 0)
+              SizedBox(
+                height:
+                    (!display.showSummary &&
+                        !display.showFooterActions &&
+                        !display.showReason)
+                    ? 8
+                    : 10,
+              ),
             _buildSuggestionItemRow(
               context,
               index: i,
@@ -464,68 +504,75 @@ class DailyAiSuggestionCard extends StatelessWidget {
               isDark: isDark,
               textColor: textColor,
               subTextColor: subTextColor,
+              display: display,
             ),
           ],
         ],
-        const SizedBox(height: 12),
-        Divider(height: 1, thickness: 0.8, color: dividerColor),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            GestureDetector(
-              key: const ValueKey<String>(
-                'daily-ai-suggestion-footer-refresh-btn',
-              ),
-              behavior: HitTestBehavior.opaque,
-              onTap: snapshot.isLoading ? null : onRefresh,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.refresh_rounded, size: 14, color: subTextColor),
-                    const SizedBox(width: 4),
-                    Text(
-                      snapshot.isLoading ? '生成中...' : '重新生成',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
+        if (display.showFooterActions) ...[
+          const SizedBox(height: 12),
+          Divider(height: 1, thickness: 0.8, color: dividerColor),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              GestureDetector(
+                key: const ValueKey<String>(
+                  'daily-ai-suggestion-footer-refresh-btn',
+                ),
+                behavior: HitTestBehavior.opaque,
+                onTap: snapshot.isLoading ? null : onRefresh,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.refresh_rounded,
+                        size: 14,
                         color: subTextColor,
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const Spacer(),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                final prompt = StringBuffer('基于今天的 AI 建议帮我进一步细化今日安排：\n');
-                if (suggestion.summary.isNotEmpty) {
-                  prompt.writeln(suggestion.summary);
-                }
-                for (final item in suggestion.items) {
-                  prompt.writeln(
-                    '- ${item.title}${item.reason.isNotEmpty ? '（${item.reason}）' : ''}',
-                  );
-                }
-                onOpenAiChat(prompt.toString().trim());
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text(
-                  '和 AI 细聊今日安排 →',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
+                      const SizedBox(width: 4),
+                      Text(
+                        snapshot.isLoading ? '生成中...' : '重新生成',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: subTextColor,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ],
-        ),
+              const Spacer(),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  final prompt = StringBuffer('基于今天的 AI 建议帮我进一步细化今日安排：\n');
+                  if (suggestion.summary.isNotEmpty) {
+                    prompt.writeln(suggestion.summary);
+                  }
+                  for (final item in suggestion.items) {
+                    prompt.writeln(
+                      '- ${item.title}${item.reason.isNotEmpty ? '（${item.reason}）' : ''}',
+                    );
+                  }
+                  onOpenAiChat(prompt.toString().trim());
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text(
+                    '和 AI 细聊今日安排 →',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }
@@ -538,10 +585,16 @@ class DailyAiSuggestionCard extends StatelessWidget {
     required bool isDark,
     required Color textColor,
     required Color subTextColor,
+    required DailyAiSuggestionDisplayOptions display,
   }) {
     final matchedTodo = _findMatchedTodo(item.todoId);
     final isTodoDone = matchedTodo?.isDone ?? false;
-    final badgeColor = _priorityColor(item.priority, scheme, isDark);
+    final badgeColor = _priorityColor(
+      item.priority,
+      scheme,
+      isDark,
+      muted: display.useMutedColors,
+    );
 
     return InkWell(
       borderRadius: BorderRadius.circular(10),
@@ -582,30 +635,32 @@ class DailyAiSuggestionCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 1.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(
-                            alpha: isDark ? 0.2 : 0.12,
+                      if (display.showPriorityBadge) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
                           ),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: Text(
-                          _priorityLabel(item.priority),
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w700,
-                            color: badgeColor,
+                          decoration: BoxDecoration(
+                            color: badgeColor.withValues(
+                              alpha: isDark ? 0.2 : 0.12,
+                            ),
+                            borderRadius: BorderRadius.circular(5),
+                          ),
+                          child: Text(
+                            _priorityLabel(item.priority),
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: badgeColor,
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
-                  if (item.reason.isNotEmpty) ...[
+                  if (display.showReason && item.reason.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       item.reason,
