@@ -103,7 +103,9 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
 
     // ── 循环图标 ──
     Widget? recurrenceIcon;
-    if (todo.recurrence != RecurrenceType.none) {
+    if (todo.recurrence != RecurrenceType.none ||
+        (todo.recurrenceSeriesId != null &&
+            todo.recurrenceSeriesId!.isNotEmpty)) {
       recurrenceIcon = Icon(
         Icons.repeat_rounded,
         size: 11,

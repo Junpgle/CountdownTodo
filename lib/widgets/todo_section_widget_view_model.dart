@@ -35,6 +35,7 @@ mixin _TodoSectionViewModelMixin on _TodoSectionStateBase {
     final seriesRepresentativeIds = _buildRecurrenceSeriesRepresentativeIds(
       seriesOccurrences,
       occurrencesSortedByStart: true,
+      isHidden: (t) => t.isSkipped || _isHistoricalTodoAt(t, today),
     );
 
     // Build groupById map for O(1) lookup - avoid todoGroups.any() per todo

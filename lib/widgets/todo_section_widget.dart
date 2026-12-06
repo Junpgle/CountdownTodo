@@ -169,6 +169,7 @@ class TodoSectionWidget extends StatefulWidget {
 Map<String, String> _buildRecurrenceSeriesRepresentativeIds(
   Map<String, List<TodoItem>> seriesOccurrences, {
   bool occurrencesSortedByStart = false,
+  bool Function(TodoItem)? isHidden,
 }) {
   final representativeIds = <String, String>{};
   for (final entry in seriesOccurrences.entries) {
@@ -195,7 +196,17 @@ Map<String, String> _buildRecurrenceSeriesRepresentativeIds(
         if (latestActiveStart != null && start < latestActiveStart) break;
       }
 
-      final representative = latestActive ?? latest;
+      TodoItem? representative;
+      if (isHidden != null &&
+          (latestActive == null || isHidden(latestActive))) {
+        for (final occurrence in occurrences) {
+          if (!occurrence.isDeleted && !isHidden(occurrence)) {
+            representative = occurrence;
+            break;
+          }
+        }
+      }
+      representative ??= latestActive ?? latest;
       if (representative != null) {
         representativeIds[entry.key] = representative.id;
       }
@@ -204,6 +215,7 @@ Map<String, String> _buildRecurrenceSeriesRepresentativeIds(
 
     TodoItem? latest;
     TodoItem? latestActive;
+    TodoItem? earliestVisible;
     for (final occurrence in entry.value) {
       if (occurrence.isDeleted) continue;
       final start = occurrence.createdDate ?? occurrence.createdAt;
@@ -215,8 +227,18 @@ Map<String, String> _buildRecurrenceSeriesRepresentativeIds(
               start > (latestActive.createdDate ?? latestActive.createdAt))) {
         latestActive = occurrence;
       }
+      if (isHidden != null && !isHidden(occurrence)) {
+        if (earliestVisible == null ||
+            start <
+                (earliestVisible.createdDate ?? earliestVisible.createdAt)) {
+          earliestVisible = occurrence;
+        }
+      }
     }
-    final representative = latestActive ?? latest;
+    final representative =
+        isHidden != null && (latestActive == null || isHidden(latestActive))
+        ? (earliestVisible ?? latestActive ?? latest)
+        : (latestActive ?? latest);
     if (representative != null) {
       representativeIds[entry.key] = representative.id;
     }
@@ -248,8 +270,9 @@ List<TodoItem> _filterHabitOnlyRecurringTodos(
 }
 
 List<TodoItem> _collapseRecurrenceInstancesForDisplayForTest(
-  List<TodoItem> todos,
-) {
+  List<TodoItem> todos, {
+  bool Function(TodoItem)? isHidden,
+}) {
   final seriesOccurrences = <String, List<TodoItem>>{};
   for (final todo in todos) {
     final seriesId = todo.recurrenceSeriesId;
@@ -258,11 +281,13 @@ List<TodoItem> _collapseRecurrenceInstancesForDisplayForTest(
   }
   final representativeIds = _buildRecurrenceSeriesRepresentativeIds(
     seriesOccurrences,
+    isHidden: isHidden,
   );
   return todos
       .where(
         (todo) =>
             !todo.isDeleted &&
+            (isHidden == null || !isHidden(todo)) &&
             _shouldDisplayRecurrenceTodo(todo, representativeIds),
       )
       .toList();
@@ -346,8 +371,10 @@ class TodoSectionWidgetState extends _TodoSectionStateBase
         _TodoSectionViewMixin {
   @visibleForTesting
   static List<TodoItem> collapseRecurrenceInstancesForDisplayForTest(
-    List<TodoItem> todos,
-  ) => _collapseRecurrenceInstancesForDisplayForTest(todos);
+    List<TodoItem> todos, {
+    bool Function(TodoItem)? isHidden,
+  }) =>
+      _collapseRecurrenceInstancesForDisplayForTest(todos, isHidden: isHidden);
 
   @visibleForTesting
   static List<TodoItem> filterHabitOnlyRecurringTodosForTest(
