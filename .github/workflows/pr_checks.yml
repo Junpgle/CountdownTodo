@@ -3,8 +3,9 @@ name: PR Checks
 on:
   pull_request:
     branches:
-      - main
       - master
+      - main
+      - dev
     paths-ignore:
       - '**/*.md'
       - 'docs/**'
@@ -19,9 +20,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  flutter-pr:
-    name: Flutter PR checks
+  changes:
+    name: Detect Changed Modules
     runs-on: ubuntu-latest
+    outputs:
+      flutter: ${{ steps.filter.outputs.flutter }}
+      mcp_server: ${{ steps.filter.outputs.mcp_server }}
+      webpage_web: ${{ steps.filter.outputs.webpage_web }}
+      band: ${{ steps.filter.outputs.band }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "flutter=true" >> "$GITHUB_OUTPUT"
+            echo "mcp_server=true" >> "$GITHUB_OUTPUT"
+            echo "webpage_web=true" >> "$GITHUB_OUTPUT"
+            echo "band=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed=$(git diff --name-only --diff-filter=ACMR "${{ github.event.pull_request.base.sha }}" "${{ github.sha }}" || true)
+          has_match() {
+            printf '%s\n' "$changed" | grep -Eq "$1" && echo "true" || echo "false"
+          }
+
+          echo "flutter=$(has_match '^(lib/|test/|pubspec\.|analysis_options\.yaml|android/|ios/|macos/|windows/|web/|assets/)')" >> "$GITHUB_OUTPUT"
+          echo "mcp_server=$(has_match '^mcp-server/')" >> "$GITHUB_OUTPUT"
+          echo "webpage_web=$(has_match '^webpage/web/')" >> "$GITHUB_OUTPUT"
+          echo "band=$(has_match '^CountDownTodo-band/')" >> "$GITHUB_OUTPUT"
+
+  flutter-pr:
+    name: Flutter PR Checks
+    needs: changes
+    if: ${{ needs.changes.outputs.flutter == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
@@ -133,3 +173,70 @@ jobs:
       - name: Full test
         if: github.event_name == 'workflow_dispatch'
         run: flutter test
+
+  mcp-server:
+    name: Local MCP Server Checks
+    needs: changes
+    if: ${{ needs.changes.outputs.mcp_server == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: mcp-server/package-lock.json
+
+      - name: Install & Test mcp-server
+        working-directory: mcp-server
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+
+  webpage-web:
+    name: React Web Companion Checks
+    needs: changes
+    if: ${{ needs.changes.outputs.webpage_web == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: webpage/web/package-lock.json
+
+      - name: Install, Lint & Build webpage/web
+        working-directory: webpage/web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run build
+
+  band-companion:
+    name: Band Companion Tests
+    needs: changes
+    if: ${{ needs.changes.outputs.band == 'true' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run band companion sync service tests
+        working-directory: CountDownTodo-band
+        run: node test/sync_service_test.js
