@@ -10,9 +10,36 @@ mixin _TodoSectionLifecycleMixin on _TodoSectionStateBase {
     StorageService.scopedDataRefreshNotifier.addListener(
       _onScopedDataRefreshForHabits,
     );
+    TodoDisplaySettingsService.notifier.addListener(
+      _onTodoDisplayOptionsChanged,
+    );
     _loadSettings();
     _loadHabitDisplaySettings();
+    if (widget.displayOptionsOverride == null) {
+      TodoDisplaySettingsService.load(username: widget.username);
+    }
     _fetchTeamRoles(); // 🚀 获取角色
+  }
+
+  void _onTodoDisplayOptionsChanged() {
+    if (!mounted) return;
+    final next = TodoDisplaySettingsService.notifier.value;
+    if (next == _todoDisplayOptions &&
+        (next.showTeamFilterTabs || _selectedSubTeamUuid == null)) {
+      return;
+    }
+    final shouldResetTeamFilter =
+        !next.showTeamFilterTabs && _selectedSubTeamUuid != null;
+    setState(() {
+      _todoDisplayOptions = next;
+      if (shouldResetTeamFilter) {
+        _selectedSubTeamUuid = null;
+        _invalidateTodoViewModel();
+      }
+    });
+    if (shouldResetTeamFilter) {
+      widget.onTeamChanged?.call(null, null);
+    }
   }
 
   void _onScopedDataRefreshForHabits() {
@@ -91,6 +118,9 @@ mixin _TodoSectionLifecycleMixin on _TodoSectionStateBase {
     StorageService.scopedDataRefreshNotifier.removeListener(
       _onScopedDataRefreshForHabits,
     );
+    TodoDisplaySettingsService.notifier.removeListener(
+      _onTodoDisplayOptionsChanged,
+    );
     for (final controller in _completingAnimations.values) {
       controller.dispose();
     }
@@ -130,6 +160,9 @@ mixin _TodoSectionLifecycleMixin on _TodoSectionStateBase {
 
     if (oldWidget.username != widget.username) {
       _loadHabitDisplaySettings();
+      if (widget.displayOptionsOverride == null) {
+        TodoDisplaySettingsService.load(username: widget.username);
+      }
     }
     if (!_hasInitializedExpansion && widget.todos.isNotEmpty) {
       _isTodayExpanded = !widget.todos

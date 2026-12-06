@@ -16,10 +16,12 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart';
+import '../models/todo_display_options.dart';
 import '../models/todo_create_save_result.dart';
 import '../models/todo_editor_save_result.dart';
 import '../models/chat_message.dart';
 import '../services/api_service.dart';
+import '../services/todo_display_settings_service.dart';
 import '../storage_service.dart';
 import '../screens/historical_todos_screen.dart';
 import '../services/todo_parser_service.dart';
@@ -133,6 +135,7 @@ class TodoSectionWidget extends StatefulWidget {
   final GlobalKey? folderKey;
   final GlobalKey? historyKey;
   final DateTime Function() clock;
+  final TodoDisplayOptions? displayOptionsOverride;
 
   const TodoSectionWidget({
     super.key,
@@ -156,6 +159,7 @@ class TodoSectionWidget extends StatefulWidget {
     this.folderKey,
     this.historyKey,
     this.clock = DateTime.now,
+    this.displayOptionsOverride,
   });
 
   final String? initialSelectedTeamUuid;
@@ -357,6 +361,11 @@ abstract class _TodoSectionStateBase extends State<TodoSectionWidget>
   final Map<String, String> _teamRoles = {}; // 🚀 缓存团队 ID -> 角色 (admin/member)
   List<Team> _teams = [];
   Set<String> _habitOnlyRecurringSeriesIds = <String>{};
+  TodoDisplayOptions _todoDisplayOptions =
+      TodoDisplaySettingsService.notifier.value;
+
+  TodoDisplayOptions get _effectiveDisplayOptions =>
+      widget.displayOptionsOverride ?? _todoDisplayOptions;
 
   bool _isAiGeneratedTodo(TodoItem todo) => isAiGeneratedTodo(todo);
 }
