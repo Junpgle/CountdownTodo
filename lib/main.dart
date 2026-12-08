@@ -56,6 +56,7 @@ import 'services/minor_mode_service.dart';
 import 'services/session_revocation_service.dart';
 import 'features/habits/services/habit_celebration_service.dart';
 import 'services/liquid_glass_effect_service.dart';
+import 'services/native_ios_liquid_glass_service.dart';
 import 'services/power_save_mode_service.dart';
 import 'theme/app_liquid_glass_theme.dart';
 import 'utils/app_image_filters.dart';
@@ -223,6 +224,11 @@ Future<void> _initializePlatformBeforeHome(List<String> args) async {
       'LiquidGlassEffectService.initialize',
       LiquidGlassEffectService.initialize(),
       timeout: const Duration(seconds: 2),
+    ),
+    _runStartupTask(
+      'NativeIosLiquidGlassService.initialize',
+      NativeIosLiquidGlassService.initialize(),
+      timeout: const Duration(seconds: 1),
     ),
   ]);
   await _runStartupTask(

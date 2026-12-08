@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../services/liquid_glass_effect_service.dart';
+import '../services/native_ios_liquid_glass_service.dart';
 import '../utils/app_image_filters.dart';
 import '../utils/app_platform.dart';
+import 'native_ios_liquid_glass_surface.dart';
 import 'optional_liquid_glass_backdrop.dart';
 
 export 'optional_liquid_glass_backdrop.dart';
@@ -641,178 +643,232 @@ class OptionalLiquidGlassSurface extends StatelessWidget {
         }
         final enhanced = configuration.mode == LiquidGlassEffectMode.enhanced;
         final clampedOpacity = shellOpacity.clamp(0.0, 1.0).toDouble();
+        final useStaticOverlayMaterial =
+            OptionalLiquidGlassOverlayScope.isActive(context);
 
-        if (useStaticWindowsMaterial) {
-          // Windows uses this no-blur material only while Liquid Glass is
-          // disabled; opting in restores the standard glass implementation
-          // below. Windows keeps fixed floating controls on the cached material
-          // path while content scrolls behind them.
-          final staticShell = OptionalLiquidGlassPanel(
-            height: height,
-            borderRadius: borderRadius,
-            tint: tint.withValues(alpha: tint.a * clampedOpacity),
-            isDark: isDark,
-            mode: OptionalLiquidGlassPanelMode.staticMaterial,
-            staticMaterialOpacity:
-                (useTopBarGlass
-                    ? (backerOpacity ?? (isDark ? 0.34 : 0.42))
-                    : liquidGlassAdaptiveStaticOpacityFor(isDark: isDark)) *
-                clampedOpacity,
-            fallback: fallback,
-            child: allowChildOverflow ? const SizedBox.expand() : child,
-          );
-
-          return _wrapSurfaceHaloShell(
-            height: height,
-            margin: margin,
-            borderRadius: borderRadius,
-            tint: tint,
-            haloColor: haloColor,
-            haloOpacity: (haloOpacity ?? 1.0) * clampedOpacity,
-            shadowColor: Theme.of(context).colorScheme.shadow,
-            isDark: isDark,
-            allowChildOverflow: allowChildOverflow,
-            surfaceShell: staticShell,
-            child: child,
+        if (AppPlatform.isIOS &&
+            !useStaticOverlayMaterial &&
+            clampedOpacity > 0.001) {
+          return ValueListenableBuilder<bool>(
+            valueListenable: NativeIosLiquidGlassService.supportedListenable,
+            builder: (context, _, _) {
+              if (NativeIosLiquidGlassService.isSupported) {
+                return NativeIosLiquidGlassSurface(
+                  height: height,
+                  margin: margin,
+                  borderRadius: borderRadius,
+                  tint: tint,
+                  isDark: isDark,
+                  shellOpacity: clampedOpacity,
+                  useTopBarGlass: useTopBarGlass,
+                  allowChildOverflow: allowChildOverflow,
+                  child: child,
+                );
+              }
+              return _buildFlutterSurface(
+                context,
+                configuration: configuration,
+                backdropScope: backdropScope,
+                viewportWidth: viewportWidth,
+                enhanced: enhanced,
+                clampedOpacity: clampedOpacity,
+                useStaticWindowsMaterial: useStaticWindowsMaterial,
+              );
+            },
           );
         }
 
-        if (liquidGlassPrefersGroupedFrostedChromeFor(
-          isAndroid: AppPlatform.isAndroid,
+        return _buildFlutterSurface(
+          context,
+          configuration: configuration,
+          backdropScope: backdropScope,
           viewportWidth: viewportWidth,
-          hasBackdropScope: backdropScope != null,
-        )) {
-          return _FrostedGlassSurface(
-            height: height,
-            margin: margin,
-            borderRadius: borderRadius,
-            tint: tint,
-            haloColor: haloColor,
-            haloOpacity: haloOpacity,
-            isDark: isDark,
-            backerOpacity: backerOpacity,
-            shellOpacity: clampedOpacity,
-            useTopBarGlass: useTopBarGlass,
-            configuration: configuration,
-            allowChildOverflow: allowChildOverflow,
-            child: child,
-          );
-        }
-
-        if (liquidGlassPrefersStaticChromeFor(
-          isAndroid: AppPlatform.isAndroid,
-          viewportWidth: viewportWidth,
-          mode: configuration.mode,
-          hasBackdropScope: backdropScope != null,
-        )) {
-          return _StaticTranslucentGlassSurface(
-            height: height,
-            margin: margin,
-            borderRadius: borderRadius,
-            tint: tint,
-            haloColor: haloColor,
-            haloOpacity: haloOpacity,
-            isDark: isDark,
-            backerOpacity: backerOpacity,
-            shellOpacity: clampedOpacity,
-            useTopBarGlass: useTopBarGlass,
-            configuration: configuration,
-            backdropScope: backdropScope,
-            allowChildOverflow: allowChildOverflow,
-            child: child,
-          );
-        }
-
-        if (useTopBarGlass) {
-          return _TopBarLiquidGlassSurface(
-            height: height,
-            margin: margin,
-            borderRadius: borderRadius,
-            tint: tint,
-            haloColor: haloColor,
-            haloOpacity: haloOpacity,
-            isDark: isDark,
-            backerOpacity: backerOpacity,
-            shellOpacity: clampedOpacity,
-            configuration: configuration,
-            allowChildOverflow: allowChildOverflow,
-            child: child,
-          );
-        }
-
-        // One consistent frosted-glass treatment: a single live backdrop blur
-        // samples the moving backdrop every frame without the premium
-        // pipeline's texture capture, so scrolling stays smooth and the glass
-        // never flickers away.
-        if (enhanced) {
-          return _FrostedGlassSurface(
-            height: height,
-            margin: margin,
-            borderRadius: borderRadius,
-            tint: tint,
-            haloColor: haloColor,
-            haloOpacity: haloOpacity,
-            isDark: isDark,
-            backerOpacity: backerOpacity,
-            shellOpacity: clampedOpacity,
-            configuration: configuration,
-            allowChildOverflow: allowChildOverflow,
-            child: child,
-          );
-        }
-
-        // Keep saturation at 1.0 so Standard GlassContainer uses a single
-        // ImageFilter.blur pass rather than ImageFilter.compose(ColorMatrix).
-        final effectiveBackerAlpha =
-            liquidGlassBackerOpacity(
-              backerOpacity ??
-                  liquidGlassSurfaceBackerOpacityFor(
-                    configuration.mode,
-                    isDark: isDark,
-                  ),
-              configuration,
-            ) *
-            clampedOpacity;
-        final glassShell = GlassContainer(
-          height: height,
-          shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
-          settings: LiquidGlassSettings(
-            bodyMode: GlassBodyMode.clear,
-            glassColor: tint.withValues(alpha: tint.a * clampedOpacity),
-            thickness: 20,
-            blur: (configuration.blurSigma * 1.8).clamp(1.5, 12.0),
-            chromaticAberration: 0.006,
-            lightIntensity: (isDark ? 0.62 : 0.48) * clampedOpacity,
-            ambientStrength: (isDark ? 0.18 : 0.1) * clampedOpacity,
-            fresnelStrength: 0.85 * clampedOpacity,
-            refractiveIndex: 1.14,
-            saturation: 1.0,
-            standardOpacityMultiplier: clampedOpacity,
-            shadowElevation: 1.0 * clampedOpacity,
-            // Keep the refraction, but place a stronger neutral pad behind it
-            // so busy wallpapers cannot compete with tab labels/icons.
-            backerColor: tint.withValues(alpha: effectiveBackerAlpha),
-          ),
-          useOwnLayer: true,
-          quality: liquidGlassSurfaceQualityFor(configuration.mode),
-          clipBehavior: Clip.antiAlias,
-          child: allowChildOverflow ? const SizedBox.expand() : child,
-        );
-
-        return _wrapSurfaceHaloShell(
-          height: height,
-          margin: margin,
-          borderRadius: borderRadius,
-          tint: tint,
-          haloColor: haloColor,
-          haloOpacity: (haloOpacity ?? 1.0) * clampedOpacity,
-          shadowColor: Theme.of(context).colorScheme.shadow,
-          isDark: isDark,
-          allowChildOverflow: allowChildOverflow,
-          surfaceShell: glassShell,
-          child: child,
+          enhanced: enhanced,
+          clampedOpacity: clampedOpacity,
+          useStaticWindowsMaterial: useStaticWindowsMaterial,
         );
       },
+    );
+  }
+
+  Widget _buildFlutterSurface(
+    BuildContext context, {
+    required LiquidGlassEffectConfiguration configuration,
+    required OptionalLiquidGlassBackdropScope? backdropScope,
+    required double viewportWidth,
+    required bool enhanced,
+    required double clampedOpacity,
+    required bool useStaticWindowsMaterial,
+  }) {
+    if (useStaticWindowsMaterial) {
+      // Windows uses this no-blur material only while Liquid Glass is
+      // disabled; opting in restores the standard glass implementation
+      // below. Windows keeps fixed floating controls on the cached material
+      // path while content scrolls behind them.
+      final staticShell = OptionalLiquidGlassPanel(
+        height: height,
+        borderRadius: borderRadius,
+        tint: tint.withValues(alpha: tint.a * clampedOpacity),
+        isDark: isDark,
+        mode: OptionalLiquidGlassPanelMode.staticMaterial,
+        staticMaterialOpacity:
+            (useTopBarGlass
+                ? (backerOpacity ?? (isDark ? 0.34 : 0.42))
+                : liquidGlassAdaptiveStaticOpacityFor(isDark: isDark)) *
+            clampedOpacity,
+        fallback: fallback,
+        child: allowChildOverflow ? const SizedBox.expand() : child,
+      );
+
+      return _wrapSurfaceHaloShell(
+        height: height,
+        margin: margin,
+        borderRadius: borderRadius,
+        tint: tint,
+        haloColor: haloColor,
+        haloOpacity: (haloOpacity ?? 1.0) * clampedOpacity,
+        shadowColor: Theme.of(context).colorScheme.shadow,
+        isDark: isDark,
+        allowChildOverflow: allowChildOverflow,
+        surfaceShell: staticShell,
+        child: child,
+      );
+    }
+
+    if (liquidGlassPrefersGroupedFrostedChromeFor(
+      isAndroid: AppPlatform.isAndroid,
+      viewportWidth: viewportWidth,
+      hasBackdropScope: backdropScope != null,
+    )) {
+      return _FrostedGlassSurface(
+        height: height,
+        margin: margin,
+        borderRadius: borderRadius,
+        tint: tint,
+        haloColor: haloColor,
+        haloOpacity: haloOpacity,
+        isDark: isDark,
+        backerOpacity: backerOpacity,
+        shellOpacity: clampedOpacity,
+        useTopBarGlass: useTopBarGlass,
+        configuration: configuration,
+        allowChildOverflow: allowChildOverflow,
+        child: child,
+      );
+    }
+
+    if (liquidGlassPrefersStaticChromeFor(
+      isAndroid: AppPlatform.isAndroid,
+      viewportWidth: viewportWidth,
+      mode: configuration.mode,
+      hasBackdropScope: backdropScope != null,
+    )) {
+      return _StaticTranslucentGlassSurface(
+        height: height,
+        margin: margin,
+        borderRadius: borderRadius,
+        tint: tint,
+        haloColor: haloColor,
+        haloOpacity: haloOpacity,
+        isDark: isDark,
+        backerOpacity: backerOpacity,
+        shellOpacity: clampedOpacity,
+        useTopBarGlass: useTopBarGlass,
+        configuration: configuration,
+        backdropScope: backdropScope,
+        allowChildOverflow: allowChildOverflow,
+        child: child,
+      );
+    }
+
+    if (useTopBarGlass) {
+      return _TopBarLiquidGlassSurface(
+        height: height,
+        margin: margin,
+        borderRadius: borderRadius,
+        tint: tint,
+        haloColor: haloColor,
+        haloOpacity: haloOpacity,
+        isDark: isDark,
+        backerOpacity: backerOpacity,
+        shellOpacity: clampedOpacity,
+        configuration: configuration,
+        allowChildOverflow: allowChildOverflow,
+        child: child,
+      );
+    }
+
+    // One consistent frosted-glass treatment: a single live backdrop blur
+    // samples the moving backdrop every frame without the premium
+    // pipeline's texture capture, so scrolling stays smooth and the glass
+    // never flickers away.
+    if (enhanced) {
+      return _FrostedGlassSurface(
+        height: height,
+        margin: margin,
+        borderRadius: borderRadius,
+        tint: tint,
+        haloColor: haloColor,
+        haloOpacity: haloOpacity,
+        isDark: isDark,
+        backerOpacity: backerOpacity,
+        shellOpacity: clampedOpacity,
+        configuration: configuration,
+        allowChildOverflow: allowChildOverflow,
+        child: child,
+      );
+    }
+
+    // Keep saturation at 1.0 so Standard GlassContainer uses a single
+    // ImageFilter.blur pass rather than ImageFilter.compose(ColorMatrix).
+    final effectiveBackerAlpha =
+        liquidGlassBackerOpacity(
+          backerOpacity ??
+              liquidGlassSurfaceBackerOpacityFor(
+                configuration.mode,
+                isDark: isDark,
+              ),
+          configuration,
+        ) *
+        clampedOpacity;
+    final glassShell = GlassContainer(
+      height: height,
+      shape: LiquidRoundedSuperellipse(borderRadius: borderRadius),
+      settings: LiquidGlassSettings(
+        bodyMode: GlassBodyMode.clear,
+        glassColor: tint.withValues(alpha: tint.a * clampedOpacity),
+        thickness: 20,
+        blur: (configuration.blurSigma * 1.8).clamp(1.5, 12.0),
+        chromaticAberration: 0.006,
+        lightIntensity: (isDark ? 0.62 : 0.48) * clampedOpacity,
+        ambientStrength: (isDark ? 0.18 : 0.1) * clampedOpacity,
+        fresnelStrength: 0.85 * clampedOpacity,
+        refractiveIndex: 1.14,
+        saturation: 1.0,
+        standardOpacityMultiplier: clampedOpacity,
+        shadowElevation: 1.0 * clampedOpacity,
+        // Keep the refraction, but place a stronger neutral pad behind it
+        // so busy wallpapers cannot compete with tab labels/icons.
+        backerColor: tint.withValues(alpha: effectiveBackerAlpha),
+      ),
+      useOwnLayer: true,
+      quality: liquidGlassSurfaceQualityFor(configuration.mode),
+      clipBehavior: Clip.antiAlias,
+      child: allowChildOverflow ? const SizedBox.expand() : child,
+    );
+
+    return _wrapSurfaceHaloShell(
+      height: height,
+      margin: margin,
+      borderRadius: borderRadius,
+      tint: tint,
+      haloColor: haloColor,
+      haloOpacity: (haloOpacity ?? 1.0) * clampedOpacity,
+      shadowColor: Theme.of(context).colorScheme.shadow,
+      isDark: isDark,
+      allowChildOverflow: allowChildOverflow,
+      surfaceShell: glassShell,
+      child: child,
     );
   }
 }
