@@ -6,6 +6,7 @@ import 'package:countdown_todo/screens/animation_settings_page.dart';
 import 'package:countdown_todo/services/search_service.dart';
 import 'package:countdown_todo/utils/page_transitions.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -93,6 +94,7 @@ void main() {
       'enable_lazy_load': false,
       'animation_duration': 300,
     });
+    FlutterSecureStorage.setMockInitialValues({});
     await PageTransitions.init();
 
     final sourceKey = GlobalKey();

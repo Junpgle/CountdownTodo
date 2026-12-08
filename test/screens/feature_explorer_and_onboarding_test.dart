@@ -5,6 +5,7 @@ import 'package:countdown_todo/screens/settings/notification_settings_page.dart'
 import 'package:countdown_todo/screens/settings/pages/account_devices_page.dart';
 import 'package:countdown_todo/screens/settings/pages/ai_assistant_settings_page.dart';
 import 'package:countdown_todo/screens/settings/pages/auto_backup_page.dart';
+import 'package:countdown_todo/screens/settings/pages/home_display_customization_page.dart';
 import 'package:countdown_todo/screens/settings/pages/platform_specific_settings_page.dart';
 import 'package:countdown_todo/services/feature_tip_service.dart';
 import 'package:countdown_todo/services/onboarding_checklist_service.dart';
@@ -481,6 +482,43 @@ void main() {
       expect(
         await FeatureTipService.getSeenFeatureBadges(),
         isNot(contains('account_online_devices')),
+      );
+    },
+  );
+
+  testWidgets(
+    'FeatureExplorerScreen surfaces home minimal display customization and marks it explored',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(home: FeatureExplorerScreen(username: 'tester')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('feature-explorer-search-field')),
+        '简洁模式',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('神技 11：首页简洁模式与全板块显示自定义'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('feature-explorer-search-field')),
+        '实时预览',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('神技 11：首页简洁模式与全板块显示自定义'), findsOneWidget);
+
+      await FeatureTipService.recordWidgetOpened(
+        const HomeDisplayCustomizationPage(),
+      );
+      expect(
+        await FeatureTipService.getSeenFeatureBadges(),
+        contains('tip_home_minimal_display_customization'),
       );
     },
   );

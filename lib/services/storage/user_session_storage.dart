@@ -141,8 +141,10 @@ class UserSessionStorage {
     final prefs = await _prefs;
     await prefs.setString(_currentUser, username);
     if (token != null && token.isNotEmpty) {
-      await SecureStorageService.write(_authToken, token);
-      await prefs.remove(_authToken);
+      final persisted = await SecureStorageService.write(_authToken, token);
+      if (persisted) {
+        await prefs.remove(_authToken);
+      }
       ApiService.setToken(token);
       final deviceId = await getDeviceIdForUser(username);
       ApiService.setDeviceId(deviceId);

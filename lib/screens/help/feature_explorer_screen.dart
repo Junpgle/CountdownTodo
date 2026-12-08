@@ -51,6 +51,7 @@ import '../settings/pages/account_devices_page.dart';
 import '../settings/pages/ai_assistant_settings_page.dart';
 import '../settings/pages/auto_backup_page.dart';
 import '../settings/pages/data_import_page.dart';
+import '../settings/pages/home_display_customization_page.dart';
 import '../settings/pages/mcp_introduction_page.dart';
 import '../settings/pages/platform_specific_settings_page.dart';
 import '../settings/pages/preference_settings_page.dart';

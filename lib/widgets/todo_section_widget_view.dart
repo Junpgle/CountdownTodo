@@ -650,8 +650,6 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
 
     final bool isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final bool useDarkUI = isDarkTheme || widget.isLight;
-    final colorScheme = Theme.of(context).colorScheme;
-    final display = _effectiveDisplayOptions;
 
     return Container(
       height: 40,
@@ -744,8 +742,6 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
   Widget build(BuildContext context) {
     final bool isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final bool useDarkUI = isDarkTheme || widget.isLight;
-    final colorScheme = Theme.of(context).colorScheme;
-    final display = _effectiveDisplayOptions;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

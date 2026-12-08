@@ -25,6 +25,7 @@ class FixedScheduleDetailScreen extends StatefulWidget {
     this.getCurrentUsername,
     this.loadTodoFocusRecords,
     this.onCreateRelatedTodo,
+    this.clock,
   });
 
   final String username;
@@ -39,6 +40,7 @@ class FixedScheduleDetailScreen extends StatefulWidget {
   final Future<List<PomodoroRecord>> Function(String todoId)?
   loadTodoFocusRecords;
   final FixedScheduleTodoLinkSaver? onCreateRelatedTodo;
+  final DateTime Function()? clock;
 
   @override
   State<FixedScheduleDetailScreen> createState() =>
@@ -59,6 +61,7 @@ class _FixedScheduleDetailScreenState extends State<FixedScheduleDetailScreen> {
 
   FixedScheduleItem get item => _activeItem;
   String get username => widget.username;
+  DateTime get _now => (widget.clock ?? DateTime.now)();
 
   @override
   void initState() {
@@ -130,11 +133,11 @@ class _FixedScheduleDetailScreenState extends State<FixedScheduleDetailScreen> {
 
   bool get _canCreateRelatedTodo =>
       widget.onCreateRelatedTodo != null &&
-      item.phaseAt(DateTime.now()) != FixedSchedulePhase.cancelled;
+      item.phaseAt(_now) != FixedSchedulePhase.cancelled;
 
   bool get _canRecommendPreparation =>
       item.startTime != null &&
-      item.phaseAt(DateTime.now()) == FixedSchedulePhase.upcoming;
+      item.phaseAt(_now) == FixedSchedulePhase.upcoming;
 
   String _todoStatusLabel(TodoItem todo) {
     if (todo.isDeleted) return '已删除';
@@ -454,7 +457,7 @@ class _FixedScheduleDetailScreenState extends State<FixedScheduleDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final phase = _phaseLabel(DateTime.now());
+    final phase = _phaseLabel(_now);
     final date = DateTime.tryParse(item.date)?.toLocal();
     final dateLabel = date == null
         ? item.date
