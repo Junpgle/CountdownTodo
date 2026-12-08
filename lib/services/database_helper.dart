@@ -191,6 +191,24 @@ class DatabaseHelper extends _DatabaseHelperBase
     return db;
   }
 
+  /// 释放 SQLite 页缓存内存；在后台空闲时顺带执行 WAL passive checkpoint 与优化。
+  Future<void> trimMemory({bool checkpointWal = false}) async {
+    if (kIsWeb) return;
+    final db = _database;
+    if (db == null || !db.isOpen) return;
+    try {
+      await db.rawQuery('PRAGMA shrink_memory');
+    } catch (_) {}
+    if (checkpointWal) {
+      try {
+        await db.rawQuery('PRAGMA wal_checkpoint(PASSIVE)');
+      } catch (_) {}
+      try {
+        await db.rawQuery('PRAGMA optimize');
+      } catch (_) {}
+    }
+  }
+
   /// 🚀 Uni-Sync: 强制关闭并重置数据库连接（用于登出或切换用户）
   @override
   Future<void> closeDatabase() async {

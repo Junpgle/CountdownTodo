@@ -92,7 +92,9 @@ void main() {
 
     final now = DateTime.now();
     final oldMs = now.subtract(const Duration(days: 10)).millisecondsSinceEpoch;
-    final recentMs = now.subtract(const Duration(days: 1)).millisecondsSinceEpoch;
+    final recentMs = now
+        .subtract(const Duration(days: 1))
+        .millisecondsSinceEpoch;
 
     await db.insert('op_logs', {
       'op_type': 'UPDATE',
@@ -125,10 +127,10 @@ void main() {
     expect(deleted, 1);
 
     final remaining = await db.query('op_logs', orderBy: 'target_uuid ASC');
-    expect(
-      remaining.map((row) => row['target_uuid']),
-      ['old-pending', 'recent-synced'],
-    );
+    expect(remaining.map((row) => row['target_uuid']), [
+      'old-pending',
+      'recent-synced',
+    ]);
   });
 
   test('AppErrorBoundary.recordError caps buffer at maxRecordedErrors', () {
@@ -139,6 +141,25 @@ void main() {
     final records = AppErrorBoundary.recentErrors;
     expect(records, hasLength(AppErrorBoundary.maxRecordedErrors));
     expect(records.first.error, 'err-25');
-    expect(records.last.error, 'err-${AppErrorBoundary.maxRecordedErrors + 24}');
+    expect(
+      records.last.error,
+      'err-${AppErrorBoundary.maxRecordedErrors + 24}',
+    );
   });
+
+  test(
+    'DatabaseHelper.trimMemory safely no-ops when closed and runs when open',
+    () async {
+      await DatabaseHelper.instance.closeDatabase();
+      await DatabaseHelper.instance.trimMemory(checkpointWal: false);
+      await DatabaseHelper.instance.trimMemory(checkpointWal: true);
+
+      const username = 'stage1-trim-mem';
+      SharedPreferences.setMockInitialValues({'current_login_user': username});
+      await DatabaseHelper.instance.databaseForUser(username);
+
+      await DatabaseHelper.instance.trimMemory(checkpointWal: false);
+      await DatabaseHelper.instance.trimMemory(checkpointWal: true);
+    },
+  );
 }

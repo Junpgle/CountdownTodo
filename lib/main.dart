@@ -15,6 +15,7 @@ import 'update_service.dart';
 import 'utils/page_transitions.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_scroll_behavior.dart';
+import 'services/database_helper.dart';
 import 'services/app_error_boundary.dart';
 import 'services/app_memory_monitor.dart';
 import 'services/memory_pressure_registry.dart';
@@ -262,6 +263,14 @@ Future<void> main(List<String> args) async {
   MemoryPressureRegistry.register(
     'liquid_glass_filters',
     (_) => LiquidGlassEffectConfiguration.clearFilterCache(),
+  );
+  MemoryPressureRegistry.register(
+    'database_sqlite_cache',
+    (level) => unawaited(
+      DatabaseHelper.instance.trimMemory(
+        checkpointWal: level != MemoryTrimLevel.pressure,
+      ),
+    ),
   );
   unawaited(AppMemoryMonitor.init());
 

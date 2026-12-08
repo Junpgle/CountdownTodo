@@ -420,7 +420,12 @@ extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
       }
 
       final image = await boundary.toImage(pixelRatio: 2);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ByteData? bytes;
+      try {
+        bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      } finally {
+        image.dispose();
+      }
       if (bytes == null) {
         throw StateError('PNG 编码失败');
       }

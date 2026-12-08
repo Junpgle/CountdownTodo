@@ -84,6 +84,7 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
       'PRAGMA synchronous = NORMAL',
       'PRAGMA temp_store = MEMORY',
       'PRAGMA cache_size = -8000',
+      'PRAGMA journal_size_limit = 16777216',
     ];
     for (final sql in pragmaQueries) {
       try {
