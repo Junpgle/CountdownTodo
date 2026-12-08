@@ -1,10 +1,10 @@
 {
-  "version_code": 702600,
-  "version_name": "7.26.0",
+  "version_code": 702607,
+  "version_name": "7.26.7",
   "force_update": false,
   "update_info": {
-    "title": "版本更新 7.26.0",
-    "description": "大幅重构代码，巨幅提升流畅度。推荐所有用户更新！【新增】记账新增「年度总览」视图与年度预算汇总，支持按年窗口加载与月度收支柱状图对比。\n【新增】全应用接入可配置的 AppSkeleton 骨架屏加载占位（支持宽屏双栏/分栏/网格骨架），并在动效设置新增「骨架屏加载」全局开关与容器转场动态模糊。\n【新增】升级后默认启用「标准液态玻璃」模式，并在功能引导页新增液态玻璃体验开关；更新「功能百宝箱」v7.26 新特性入口。\n【优化】大幅提升液态玻璃渲染流畅度：引入壁纸预模糊快照与顶部渐隐、作用域按背景自动分流、AppBar 统一玻璃胶囊、shellOpacity 无离屏合成调制，并移除首页卡片冗余模糊包装。\n【优化】番茄钟全站专注统计升级为近 7 日日均专注时长；优化团队分享独立页并行预取与按需历史加载；打磨习惯卡片、印章徽章与蓄力打卡庆祝反馈。\n【优化】深度优化全端性能：首页宽屏改用懒加载 SliverCrossAxisGroup 与局部刷新隔离，日记/屏幕时间改为 Sliver 列表，局域网扫描与大载荷同步编解码移至后台 Isolate，并统一日期格式化、弹窗与正则缓存。\n【修复】修复倒数日到达提醒关闭状态未持久化及后台完成状态对齐问题，修复多处局部滚动/转场字形图集与状态栏同步异常。",
+    "title": "版本更新 7.26.7",
+    "description": "【新增】新增「首页简洁与显示自定义」独立设置页（支持固定实时预览与桌面端面包屑嵌入），支持一键开启全首页简洁模式，或针对待办、AI 建议、倒数日、今日安排、习惯、时间轴、专注、记账、屏幕时间与统计等 10 大板块逐项自定义显隐与素雅配色，配置按账号持久化，并在「功能百宝箱」补充引导入口。\n【新增】桌面端内置本地 HTTP MCP 桥接服务（保留离线 SQLite 兼容）并新增云端 MCP 客户端支持；全面升级 MCP 设置页，支持本地/云端切换、服务开关、业务域授权、云端 Token 管理、配额展示、审计日志查看及一键复制 AI 接入配置与提示词。\n【优化】强化认证令牌安全存储与密码加盐机制，完善 macOS Keychain 凭据存储兼容；抽离无头 AI 查询与操作执行服务以供 MCP 复用，持续拆分大文件并优化同步日志与弹窗控制器生命周期。\n【修复】修复循环待办当前锚点成为历史已完成后首页整组消失的问题（自动回退展示最近未完成实例）；优化今日 AI 建议课程时段计算与解析，并调整相关界面与动效细节。",
     "full_package_url": "https://gitee.com/Junpgle/CountdownTodo/releases/download/%E6%9C%80%E6%96%B0release/app-arm64-v8a-release.apk",
     "PC_package_url": "https://gitee.com/Junpgle/CountdownTodo/releases/download/%E6%9C%80%E6%96%B0release/CountDownTodoPro_Setup.exe",
     "mac_package_url": "https://gitee.com/Junpgle/CountdownTodo/releases/download/%E6%9C%80%E6%96%B0release/CountDownTodo-macOS-arm64.zip",
@@ -58,6 +58,20 @@
           "full_apk_size": 60201195,
           "copied_bytes": 26139691,
           "embedded_bytes": 34061504,
+          "algorithm": "apk-zip-local-spans",
+          "recommended": false
+        },
+        {
+          "from_version": "7.26.0",
+          "from_sha256": "e0d8040b4210e7ad04a3da9f74cf802628e9de68a606ba3bed6e6f024fbbab2f",
+          "to_version": "7.26.7",
+          "to_sha256": "0a0ca40bd0ace8d87d84b169905965f98872ec51ac6472c3f0e457a10b6e5673",
+          "patch_size": 33684441,
+          "patch_url": "https://gitee.com/Junpgle/CountdownTodo/releases/download/%E6%9C%80%E6%96%B0release/app-arm64-v8a-7.26.0_to_7.26.7.patch",
+          "operation_count": 10,
+          "full_apk_size": 60333791,
+          "copied_bytes": 26649516,
+          "embedded_bytes": 33684275,
           "algorithm": "apk-zip-local-spans",
           "recommended": true
         }
@@ -115,6 +129,16 @@
     "image_url": "https://gitee.com/Junpgle/CountdownTodo/raw/master/wallpapergitee/15.jpg"
   },
   "changelog_history": [
+    {
+      "version_name": "7.26.7",
+      "date": "2026-12-08",
+      "items": [
+        "【新增】新增「首页简洁与显示自定义」独立设置页（支持固定实时预览与桌面端面包屑嵌入），支持一键开启全首页简洁模式，或针对待办、AI 建议、倒数日、今日安排、习惯、时间轴、专注、记账、屏幕时间与统计等 10 大板块逐项自定义显隐与素雅配色，配置按账号持久化，并在「功能百宝箱」补充引导入口。",
+        "【新增】桌面端内置本地 HTTP MCP 桥接服务（保留离线 SQLite 兼容）并新增云端 MCP 客户端支持；全面升级 MCP 设置页，支持本地/云端切换、服务开关、业务域授权、云端 Token 管理、配额展示、审计日志查看及一键复制 AI 接入配置与提示词。",
+        "【优化】强化认证令牌安全存储与密码加盐机制，完善 macOS Keychain 凭据存储兼容；抽离无头 AI 查询与操作执行服务以供 MCP 复用，持续拆分大文件并优化同步日志与弹窗控制器生命周期。",
+        "【修复】修复循环待办当前锚点成为历史已完成后首页整组消失的问题（自动回退展示最近未完成实例）；优化今日 AI 建议课程时段计算与解析，并调整相关界面与动效细节。"
+      ]
+    },
     {
       "version_name": "7.26.0",
       "date": "2026-11-27",
