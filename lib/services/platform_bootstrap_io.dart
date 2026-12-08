@@ -26,7 +26,7 @@ class PlatformBootstrap {
   static Future<void> initWindowService() => WindowService.init();
 
   static Future<void> initMobileDownloader() async {
-    if (AppPlatform.isAndroid || AppPlatform.isIOS) {
+    if (AppPlatform.isAndroid) {
       await FlutterDownloader.initialize(debug: kDebugMode);
     }
   }

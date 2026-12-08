@@ -367,7 +367,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _handleWindowsWindowActivityChanged,
     );
     _handleWindowsWindowActivityChanged();
-    if (AppPlatform.isAndroid || AppPlatform.isMacOS) {
+    if (AppPlatform.isAndroid || AppPlatform.isMacOS || AppPlatform.isIOS) {
       PowerSaveModeService.enabledListenable.addListener(
         _handlePowerSaveModeChanged,
       );
@@ -1008,7 +1008,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _handleWindowsWindowActivityChanged,
     );
     WidgetsBinding.instance.removeObserver(this);
-    if (AppPlatform.isAndroid || AppPlatform.isMacOS) {
+    if (AppPlatform.isAndroid || AppPlatform.isMacOS || AppPlatform.isIOS) {
       PowerSaveModeService.enabledListenable.removeListener(
         _handlePowerSaveModeChanged,
       );

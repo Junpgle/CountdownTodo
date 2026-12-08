@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import '../utils/app_platform.dart';
 
 /// App-wide view of the system Battery Saver / Low Power Mode state
-/// (Android Battery Saver and macOS Low Power Mode).
+/// (Android Battery Saver, iOS Low Power Mode, and macOS Low Power Mode).
 ///
 /// The native platform pushes changes through an EventChannel. A method call is
 /// retained as a cold-start/resume fallback for systems that delay broadcasts.
@@ -23,7 +23,7 @@ abstract final class PowerSaveModeService {
   static Future<void>? _initializeFuture;
 
   static bool get _isSupportedPlatform =>
-      AppPlatform.isAndroid || AppPlatform.isMacOS;
+      AppPlatform.isAndroid || AppPlatform.isMacOS || AppPlatform.isIOS;
 
   static ValueListenable<bool> get enabledListenable => _enabledNotifier;
 

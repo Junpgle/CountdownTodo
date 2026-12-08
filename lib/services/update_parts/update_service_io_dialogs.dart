@@ -462,7 +462,18 @@ Future<void> _updDialogShowUpdateDialog(
                             const SizedBox(height: 10),
                             Text(manifest.updateInfo.description),
                             const SizedBox(height: 20),
-                            if (manifest.updateInfo.fullPackageUrl.isNotEmpty)
+                            if (Platform.isIOS)
+                              const Text(
+                                "iOS 端暂不支持应用内下载安装包，请通过 TestFlight 或 GitHub 发布页获取最新版本。",
+                                style: TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
+                              )
+                            else if (manifest
+                                .updateInfo
+                                .fullPackageUrl
+                                .isNotEmpty)
                               if (UpdateService._isDownloaded)
                                 Column(
                                   crossAxisAlignment:

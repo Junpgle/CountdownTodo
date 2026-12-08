@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
@@ -109,13 +110,19 @@ class NotificationService {
   // Dedupe keys for Windows all-day todo notifications: "todoId@yyyy-MM-dd"
   static final Set<String> _windowsTodoNotificationKeys = <String>{};
 
-  static const NotificationDetails _desktopNotificationDetails =
+  static const NotificationDetails _localPluginNotificationDetails =
       NotificationDetails(
         windows: WindowsNotificationDetails(),
         macOS: DarwinNotificationDetails(),
+        iOS: DarwinNotificationDetails(),
       );
 
+  static const int _iosMaxPendingNotifications = 60;
+
   static bool get _isDesktopSupported => Platform.isWindows || Platform.isMacOS;
+
+  static bool get _usesLocalPluginNotifications =>
+      _isDesktopSupported || Platform.isIOS;
 
   static Future<void> init() async {
     await ensureInitialized();
@@ -231,12 +238,12 @@ class NotificationService {
     if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
     await ensureInitialized();
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: 12347,
         title: '📚 上课提醒: $courseName',
         body: '$timeStr | 教室: $room | $teacher',
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -312,7 +319,12 @@ class NotificationService {
       priority: Priority.high,
       showWhen: true,
     );
-    const notificationDetails = NotificationDetails(android: androidDetails);
+    const notificationDetails = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(),
+      macOS: DarwinNotificationDetails(),
+      windows: WindowsNotificationDetails(),
+    );
     // 🚀 修复编译错误：恢复为具名参数形式，并确保 ID 唯一性
     final int notifId = DateTime.now().millisecondsSinceEpoch.hashCode;
     await _plugin.show(
@@ -342,12 +354,12 @@ class NotificationService {
       range: financeBudgetAlertNotificationRange,
     );
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: id,
         title: title,
         body: body,
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return true;
     }
@@ -570,7 +582,7 @@ class NotificationService {
     //     debugPrint(
     //         "🔔 showUpcomingTodoNotification: title=${todo.title}, todoId=${todo.id}, hashCode=${todo.id.hashCode}, todoType=$todoType, isSpecialTodo=$isSpecialTodo, notifId=$notifId");
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       if (isAllDayTodo) {
         final todaySuffix =
             '@${AppTimeFormats.dateFormatter('yyyy-MM-dd').format(DateTime.now())}';
@@ -595,7 +607,7 @@ class NotificationService {
         id: todo.id.hashCode,
         title: '🔔 待办提醒: $displayTitle',
         body: '$timeStr\n$displayRemark',
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return true;
     }
@@ -668,7 +680,7 @@ class NotificationService {
     }
     final notifId = countdownLiveNotifId(countdown.id);
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       final todayKey = '${countdown.id}@$dateStr';
       final isFirstToday = _windowsCountdownNotificationKeys.add(todayKey);
       if (isFirstToday) {
@@ -676,7 +688,7 @@ class NotificationService {
           id: notifId,
           title: '$emoji $label · ${countdown.title}',
           body: '就在今天 · $dateStr',
-          notificationDetails: _desktopNotificationDetails,
+          notificationDetails: _localPluginNotificationDetails,
         );
       }
       if (Platform.isMacOS) {
@@ -783,7 +795,7 @@ class NotificationService {
     }
     await ensureInitialized();
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       final title = isBreak ? '☕ 休息结束' : '🍅 专注完成';
       final body = todoTitle?.isNotEmpty == true
           ? '任务 "$todoTitle" 阶段已结束'
@@ -793,7 +805,7 @@ class NotificationService {
         id: alertKey.hashCode,
         title: title,
         body: body,
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -811,8 +823,8 @@ class NotificationService {
   }
 
   static Future<void> cancelNotification() async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
-    if (_isDesktopSupported) {
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       for (final id in const [12345, 12346, 12347, 12352, 12354, 12355]) {
         await _plugin.cancel(id: id);
@@ -832,8 +844,8 @@ class NotificationService {
     if (notifId == 12345) {
       _lastTodoSummaryNotificationKey = 'cancelled';
     }
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
-    if (_isDesktopSupported) {
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       await _plugin.cancel(id: notifId);
       return;
@@ -927,13 +939,20 @@ class NotificationService {
     );
     await ensureCurrent?.call();
 
-    if (_isDesktopSupported) {
-      final finalIds = merged
-          .where(
-            (reminder) =>
-                !FocusDoNotDisturbService.isActive ||
-                _isPomodoroReminder(reminder),
-          )
+    if (_usesLocalPluginNotifications) {
+      final now = DateTime.now();
+      final scheduledList = selectRemindersForLocalSchedule(
+        merged
+            .where(
+              (reminder) =>
+                  !FocusDoNotDisturbService.isActive ||
+                  _isPomodoroReminder(reminder),
+            )
+            .toList(growable: false),
+        now: now,
+        maxCount: Platform.isIOS ? _iosMaxPendingNotifications : null,
+      );
+      final finalIds = scheduledList
           .map(ScheduledReminderRegistry.notifIdOf)
           .whereType<int>()
           .toSet();
@@ -947,19 +966,11 @@ class NotificationService {
           await _plugin.cancel(id: id);
         } catch (_) {
           if (strictErrors) rethrow;
-          // Desktop notification cancellation is best-effort.
+          // Local plugin notification cancellation is best-effort.
         }
       }
 
-      final now = DateTime.now();
-      final desktopReminders = merged
-          .where(
-            (reminder) =>
-                !FocusDoNotDisturbService.isActive ||
-                _isPomodoroReminder(reminder),
-          )
-          .toList(growable: false);
-      for (final reminder in desktopReminders) {
+      for (final reminder in scheduledList) {
         await ensureCurrent?.call();
         await _scheduleDesktopReminder(reminder, now: now);
       }
@@ -968,7 +979,7 @@ class NotificationService {
       await StorageService.saveWindowsScheduledReminders(merged);
       if (Platform.isMacOS) {
         await MacPomodoroStatusBarService.scheduleIslandReminders(
-          desktopReminders,
+          scheduledList,
           clearFirst: true,
         );
       }
@@ -1042,20 +1053,25 @@ class NotificationService {
   static bool _isPomodoroReminder(Map<String, dynamic> reminder) =>
       NotificationServiceShared.isPomodoroReminder(reminder);
 
-  /// Desktop notifications are scheduled directly with the OS, so cancel
-  /// non-Pomodoro alarms while DND is active and restore them afterwards.
-  /// Android's alarm receiver applies the same check at fire time; iOS has no
-  /// equivalent system-level scheduling hook.
+  /// Local-plugin notifications (Windows, macOS, and iOS) are scheduled
+  /// directly with the OS, so cancel non-Pomodoro alarms while DND is active
+  /// and restore them afterwards. Android's alarm receiver applies the same
+  /// check at fire time.
   static Future<void> reconcileScheduledRemindersForDoNotDisturb() async {
-    if (!_isDesktopSupported) return;
+    if (!_usesLocalPluginNotifications) return;
     await ensureInitialized();
 
+    final now = DateTime.now();
     final stored = ScheduledReminderRegistry.retainActive(
       await StorageService.getWindowsScheduledReminders(),
     );
-    final visible = FocusDoNotDisturbService.isActive
-        ? stored.where(_isPomodoroReminder).toList(growable: false)
-        : stored;
+    final visible = selectRemindersForLocalSchedule(
+      FocusDoNotDisturbService.isActive
+          ? stored.where(_isPomodoroReminder).toList(growable: false)
+          : stored,
+      now: now,
+      maxCount: Platform.isIOS ? _iosMaxPendingNotifications : null,
+    );
     final visibleIds = visible
         .map(ScheduledReminderRegistry.notifIdOf)
         .whereType<int>()
@@ -1070,7 +1086,6 @@ class NotificationService {
         await _plugin.cancel(id: id);
       } catch (_) {}
     }
-    final now = DateTime.now();
     for (final reminder in visible) {
       await _scheduleDesktopReminder(reminder, now: now);
     }
@@ -1080,6 +1095,32 @@ class NotificationService {
         clearFirst: true,
       );
     }
+  }
+
+  /// Selects future reminders sorted ascending by `triggerAtMs` and optionally
+  /// caps the total count (used on iOS to stay below the 64-pending limit).
+  @visibleForTesting
+  static List<Map<String, dynamic>> selectRemindersForLocalSchedule(
+    List<Map<String, dynamic>> reminders, {
+    required DateTime now,
+    int? maxCount,
+  }) {
+    final nowMs = now.millisecondsSinceEpoch;
+    final future = reminders
+        .where((reminder) {
+          final triggerAtMs = _readInt(reminder['triggerAtMs']);
+          return triggerAtMs != null && triggerAtMs > nowMs;
+        })
+        .toList(growable: false);
+    future.sort((a, b) {
+      final aMs = _readInt(a['triggerAtMs']) ?? 0;
+      final bMs = _readInt(b['triggerAtMs']) ?? 0;
+      return aMs.compareTo(bMs);
+    });
+    if (maxCount == null) return future;
+    if (maxCount <= 0) return const <Map<String, dynamic>>[];
+    if (future.length <= maxCount) return future;
+    return future.sublist(0, maxCount);
   }
 
   static Future<void> _scheduleDesktopReminder(
@@ -1097,13 +1138,13 @@ class NotificationService {
             ScheduledReminderRegistry.notifIdOf(reminder) ??
             triggerAtMs.hashCode,
         scheduledDate: tz.TZDateTime.from(triggerAt, tz.local),
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         title: reminder['title']?.toString() ?? '',
         body: reminder['text']?.toString() ?? '',
       );
     } catch (_) {
-      // Desktop notification scheduling is best-effort.
+      // Local plugin notification scheduling is best-effort.
     }
   }
 
@@ -1112,11 +1153,11 @@ class NotificationService {
   static Future<List<Map<String, dynamic>>> getScheduledReminders({
     bool strict = false,
   }) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) {
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) {
       return [];
     }
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       return await StorageService.getWindowsScheduledReminders();
     }
 
@@ -1136,9 +1177,9 @@ class NotificationService {
   }
 
   static Future<void> cancelReminder(int notifId) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       await _plugin.cancel(id: notifId);
       final current = await StorageService.getWindowsScheduledReminders();
@@ -1155,7 +1196,7 @@ class NotificationService {
   }
 
   static Future<List<String>> getPendingCompletedCountdowns() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return const <String>[];
+    if (!Platform.isAndroid) return const <String>[];
     try {
       final raw = await _channel.invokeMethod<List<dynamic>>(
         'getPendingCompletedCountdowns',
@@ -1171,7 +1212,7 @@ class NotificationService {
   }
 
   static Future<void> acknowledgeCompletedCountdowns(List<String> ids) async {
-    if (ids.isEmpty || (!Platform.isAndroid && !Platform.isIOS)) return;
+    if (ids.isEmpty || !Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('acknowledgeCompletedCountdowns', {
         'ids': ids,
@@ -1187,9 +1228,9 @@ class NotificationService {
     int? notifId,
   }) async {
     await CountdownReminderPrefs.markDismissed(countdownId, dateStr);
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     final resolvedNotifId = notifId ?? countdownLiveNotifId(countdownId);
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       await _plugin.cancel(id: resolvedNotifId);
       return;
@@ -1212,10 +1253,10 @@ class NotificationService {
     await CountdownReminderPrefs.clearForCountdown(countdownId);
     final prefix = '${countdownId.trim()}@';
     _windowsCountdownNotificationKeys.removeWhere((k) => k.startsWith(prefix));
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     final resolvedNotifId = notifId ?? countdownLiveNotifId(countdownId);
     await cancelSpecialTodoNotification(resolvedNotifId);
-    if (_isDesktopSupported) return;
+    if (_usesLocalPluginNotifications) return;
     try {
       await _channel.invokeMethod('clearCountdownReminderState', {
         'countdownId': countdownId,
@@ -1227,7 +1268,7 @@ class NotificationService {
   }
 
   static Future<bool> checkExactAlarmPermission() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return true;
+    if (!Platform.isAndroid) return true;
     try {
       return await _channel.invokeMethod<bool>('checkExactAlarmPermission') ??
           true;
@@ -1237,7 +1278,7 @@ class NotificationService {
   }
 
   static Future<void> openExactAlarmSettings() async {
-    if (!Platform.isAndroid && !Platform.isIOS) return;
+    if (!Platform.isAndroid) return;
     try {
       await _channel.invokeMethod('openExactAlarmSettings');
     } catch (_) {
@@ -1264,18 +1305,18 @@ class NotificationService {
     if (FocusDoNotDisturbService.isActive) return;
     if (!await AppSettingsStorage.isLiveActivityNotificationEnabled()) return;
     if (!await AppSettingsStorage.isTodoRecognizeNotificationEnabled()) return;
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     await ensureInitialized();
 
     final title = '🔍 图片识别事项中...';
     final body = '第$currentAttempt/$maxAttempts次尝试 | $status';
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: NOTIF_ID_TODO_RECOGNIZE,
         title: title,
         body: body,
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -1300,7 +1341,7 @@ class NotificationService {
   /// 显示图片识别成功通知（实时通知，点击进入确认页面）
   /// [todoCount] 识别到的事项数量（参数名为旧接口兼容保留）
   static Future<void> showTodoRecognizeSuccess({required int todoCount}) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     // 先撤掉 ongoing 进度通知，再发送可点击的普通结果通知；否则系统/小岛
     // 会继续把上一条“识别中”当作活动任务保留在顶部。
     await cancelTodoRecognizeNotification();
@@ -1312,12 +1353,12 @@ class NotificationService {
     final title = '✅ 图片识别完成';
     final body = '发现$todoCount个事项，点击确认类型和详情';
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: NOTIF_ID_TODO_RECOGNIZE,
         title: title,
         body: body,
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -1338,7 +1379,7 @@ class NotificationService {
   static Future<void> showTodoRecognizeFailed({
     required String errorMsg,
   }) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     await cancelTodoRecognizeNotification();
     if (FocusDoNotDisturbService.isActive) return;
     if (!await AppSettingsStorage.isLiveActivityNotificationEnabled()) return;
@@ -1348,12 +1389,12 @@ class NotificationService {
     final title = '❌ 图片识别失败';
     final body = AppTextUtils.truncate(errorMsg, 50, ellipsis: '...');
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: NOTIF_ID_TODO_RECOGNIZE,
         title: title,
         body: body,
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -1371,9 +1412,9 @@ class NotificationService {
 
   /// 取消图片识别相关通知
   static Future<void> cancelTodoRecognizeNotification() async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       await _plugin.cancel(id: NOTIF_ID_TODO_RECOGNIZE);
       return;
@@ -1392,7 +1433,7 @@ class NotificationService {
     required String updateTitle,
     required String updateContent,
   }) async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
     if (FocusDoNotDisturbService.isActive) return;
     // GitHub、服务器和 WebSocket 可能用不同标题/文案报告同一版本；
     // 以版本号去重，避免同一个更新连续弹出多条通知。
@@ -1400,12 +1441,12 @@ class NotificationService {
     if (!_shownUpdateNotificationKeys.add(notificationKey)) return;
     await ensureInitialized();
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await _plugin.show(
         id: 12354,
         title: '🚀 $updateTitle',
         body: '$versionName: $updateContent',
-        notificationDetails: _desktopNotificationDetails,
+        notificationDetails: _localPluginNotificationDetails,
       );
       return;
     }
@@ -1424,9 +1465,9 @@ class NotificationService {
 
   /// 取消版本更新通知
   static Future<void> cancelUpdateNotification() async {
-    if (!Platform.isAndroid && !Platform.isIOS && !_isDesktopSupported) return;
+    if (!Platform.isAndroid && !_usesLocalPluginNotifications) return;
 
-    if (_isDesktopSupported) {
+    if (_usesLocalPluginNotifications) {
       await ensureInitialized();
       await _plugin.cancel(id: 12354);
       return;

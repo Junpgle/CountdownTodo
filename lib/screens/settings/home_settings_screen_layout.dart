@@ -246,7 +246,9 @@ extension _SettingsPageStateLayout on _SettingsPageState {
                 const SizedBox(height: 12),
                 const Divider(height: 1),
                 const SizedBox(height: 12),
-                if (!AppPlatform.isWeb)
+                if (AppPlatform.isWindows ||
+                    AppPlatform.isAndroid ||
+                    AppPlatform.isMacOS)
                   _buildMacSidebarItem(
                     id: 'platform',
                     icon: Icons.stars_rounded,
@@ -265,7 +267,9 @@ extension _SettingsPageStateLayout on _SettingsPageState {
                   widgetBuilder: () =>
                       const NotificationSettingsPage(isEmbedded: true),
                 ),
-                if (!AppPlatform.isWeb)
+                if (AppPlatform.isWindows ||
+                    AppPlatform.isAndroid ||
+                    AppPlatform.isMacOS)
                   _buildMacSidebarItem(
                     id: 'permissions',
                     icon: Icons.security,
@@ -586,7 +590,9 @@ extension _SettingsPageStateLayout on _SettingsPageState {
             ),
             child: Column(
               children: [
-                if (!AppPlatform.isWeb) ...[
+                if (AppPlatform.isWindows ||
+                    AppPlatform.isAndroid ||
+                    AppPlatform.isMacOS) ...[
                   ListTile(
                     key: settingsNavigationKey('platform'),
                     leading: const Icon(
@@ -626,7 +632,9 @@ extension _SettingsPageStateLayout on _SettingsPageState {
                   ),
                 ),
                 const Divider(height: 1, indent: 56),
-                if (!AppPlatform.isWeb) ...[
+                if (AppPlatform.isWindows ||
+                    AppPlatform.isAndroid ||
+                    AppPlatform.isMacOS) ...[
                   ListTile(
                     key: settingsNavigationKey('permissions'),
                     leading: const Icon(

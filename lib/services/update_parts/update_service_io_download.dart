@@ -1,6 +1,7 @@
 part of '../../update_service_io.dart';
 
 String _updDownloadGetUpdateFileName(String versionName) {
+  if (Platform.isIOS) return "CountdownTodo_v$versionName.ipa";
   if (Platform.isWindows) return "CountdownTodo_v$versionName.exe";
   if (Platform.isMacOS) return "CountdownTodo_v$versionName.zip";
   return "CountdownTodo_v$versionName.apk";
@@ -34,6 +35,7 @@ String _updDownloadSelectAndroidArchitecture(Iterable<String> supportedAbis) {
 }
 
 Future<String> _updDownloadGetDeviceArchitecture() async {
+  if (Platform.isIOS) return 'ios';
   if (Platform.isWindows) return 'windows';
   if (Platform.isMacOS) {
     try {
@@ -56,6 +58,7 @@ Future<String> _updDownloadGetDeviceArchitecture() async {
 }
 
 Future<String> _updDownloadGetDownloadUrlForArch(AppManifest manifest) async {
+  if (Platform.isIOS) return '';
   debugPrint(
     '[UpdateService] getDownloadUrlForArch: macPackageUrl=${manifest.updateInfo.macPackageUrl}, macArchPackages=${manifest.updateInfo.macArchPackages}, pcPackageUrl=${manifest.updateInfo.pcPackageUrl}',
   );
@@ -106,6 +109,7 @@ String? _updDownloadResolveExpectedSha256SyncFallback(AppManifest manifest) {
 Future<String?> _updDownloadGetExpectedSha256ForArch(
   AppManifest manifest,
 ) async {
+  if (Platform.isIOS) return null;
   if (Platform.isMacOS) {
     if (manifest.updateInfo.macArchSha256.isNotEmpty) {
       final arch = await UpdateService.getDeviceArchitecture();
@@ -656,6 +660,12 @@ Future<void> _updDownloadStartForegroundDownload(
   void Function(String)? onComplete,
   void Function(String)? onError,
 }) async {
+  if (Platform.isIOS) {
+    const message = 'iOS 端暂不支持应用内下载安装包';
+    UpdateService._uiErrorCallback?.call(message);
+    onError?.call(message);
+    return;
+  }
   if (UpdateService._isDownloading) return;
   UpdateService._isDownloading = true;
   UpdateService._isDownloaded = false;
