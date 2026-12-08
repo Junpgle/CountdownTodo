@@ -45,6 +45,7 @@ class _JournalHomeScreenState extends State<JournalHomeScreen> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_maybeLoadMore);
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();

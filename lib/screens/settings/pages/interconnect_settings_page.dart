@@ -382,59 +382,71 @@ class _InterconnectSettingsPageState extends State<InterconnectSettingsPage>
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            widget.isEmbedded
-                ? 16
-                : floatingGlassSettingsContentTopInset(context),
-            16,
-            16,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16.0, left: 4.0),
-                child: Text(
-                  isWeb ? '浏览器数据工具' : '设备互联向导',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
+        child: CustomScrollView(
+          slivers: [
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                widget.isEmbedded
+                    ? 16
+                    : floatingGlassSettingsContentTopInset(context),
+                16,
+                0,
+              ),
+              sliver: SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16.0, left: 4.0),
+                      child: Text(
+                        isWeb ? '浏览器数据工具' : '设备互联向导',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (isWeb) ...[
+                      Card(
+                        elevation: 0,
+                        margin: const EdgeInsets.only(bottom: 16),
+                        color: Theme.of(context).colorScheme.secondaryContainer,
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.info_outline_rounded,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSecondaryContainer,
+                          ),
+                          title: const Text('浏览器沙盒限制'),
+                          subtitle: const Text(
+                            '局域网直连、系统日历写入和手环快应用同步需要原生系统权限；网页版可通过导出 ICS 文件导入系统日历。',
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (AppPlatform.isAndroid) _buildBandServiceToggle(),
+                  ],
                 ),
               ),
-              if (isWeb) ...[
-                Card(
-                  elevation: 0,
-                  margin: const EdgeInsets.only(bottom: 16),
-                  color: Theme.of(context).colorScheme.secondaryContainer,
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.info_outline_rounded,
-                      color: Theme.of(context).colorScheme.onSecondaryContainer,
-                    ),
-                    title: const Text('浏览器沙盒限制'),
-                    subtitle: const Text(
-                      '局域网直连、系统日历写入和手环快应用同步需要原生系统权限；网页版可通过导出 ICS 文件导入系统日历。',
-                    ),
-                  ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: MediaQuery.sizeOf(context).width > 600
+                      ? 3
+                      : 2,
+                  mainAxisSpacing: 16,
+                  crossAxisSpacing: 16,
+                  childAspectRatio: 0.95,
                 ),
-              ],
-              if (AppPlatform.isAndroid) _buildBandServiceToggle(),
-              GridView.count(
-                padding: EdgeInsets.zero,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: MediaQuery.sizeOf(context).width > 600 ? 3 : 2,
-                mainAxisSpacing: 16,
-                crossAxisSpacing: 16,
-                childAspectRatio: 0.95,
-                children: featureCards,
+                delegate: SliverChildListDelegate(featureCards),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

@@ -323,7 +323,7 @@ class _BrandLogo extends StatelessWidget {
         ],
       ),
       child: Image.asset(
-        'assets/icon/app_icon.png',
+        'assets/icon/app_icon.webp',
         width: size,
         height: size,
         cacheWidth: (size * 3).toInt(),

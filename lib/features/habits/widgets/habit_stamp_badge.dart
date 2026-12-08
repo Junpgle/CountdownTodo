@@ -90,23 +90,26 @@ class _HabitStampBadgeState extends State<HabitStampBadge>
       ),
     );
 
-    _controller.addListener(() {
-      if (_controller.value >= 0.40 && !_hapticFired) {
-        _hapticFired = true;
-        HabitCelebrationService.playGoalMetImpact();
-      }
-    });
-
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        widget.onAnimationComplete?.call();
-      }
-    });
+    _controller.addListener(_handleAnimationTick);
+    _controller.addStatusListener(_handleAnimationStatus);
 
     if (widget.animate) {
       _controller.forward(from: 0.0);
     } else {
       _controller.value = 1.0;
+    }
+  }
+
+  void _handleAnimationTick() {
+    if (_controller.value >= 0.40 && !_hapticFired) {
+      _hapticFired = true;
+      HabitCelebrationService.playGoalMetImpact();
+    }
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      widget.onAnimationComplete?.call();
     }
   }
 
@@ -121,6 +124,8 @@ class _HabitStampBadgeState extends State<HabitStampBadge>
 
   @override
   void dispose() {
+    _controller.removeListener(_handleAnimationTick);
+    _controller.removeStatusListener(_handleAnimationStatus);
     _controller.dispose();
     super.dispose();
   }

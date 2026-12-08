@@ -575,70 +575,70 @@ extension _TodoEditScreenSections on TodoEditScreenState {
                       ),
                       const Divider(height: 1),
                       // ── 规划块列表 ──
-                      ListView.separated(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        findItemIndexCallback: (Key key) {
-                          if (key is ValueKey<String>) {
-                            final id = key.value;
-                            final idx = _relatedPlanBlocks.indexWhere(
-                              (p) => p.id == id,
-                            );
-                            return idx != -1 ? idx : null;
-                          }
-                          return null;
-                        },
-                        itemCount: _relatedPlanBlocks.length,
-                        separatorBuilder: (context, index) =>
-                            const Divider(height: 1),
-                        itemBuilder: (context, index) {
-                          final plan = _relatedPlanBlocks[index];
-                          final start = DateTime.fromMillisecondsSinceEpoch(
-                            plan.startTime,
-                          );
-                          final end = DateTime.fromMillisecondsSinceEpoch(
-                            plan.endTime,
-                          );
-                          return RepaintBoundary(
-                            key: ValueKey<String>(plan.id),
-                            child: ListTile(
-                              onTap: () async {
-                                await Navigator.push(
-                                  context,
-                                  PageTransitions.material(
-                                    builder: (_) => TodoPlanScreen(
-                                      username: widget.username,
-                                      initialDate: CalendarDateMath.dateOnly(
-                                        start,
+                      Column(
+                        children: [
+                          for (
+                            var index = 0;
+                            index < _relatedPlanBlocks.length;
+                            index++
+                          ) ...[
+                            if (index > 0) const Divider(height: 1),
+                            Builder(
+                              builder: (context) {
+                                final plan = _relatedPlanBlocks[index];
+                                final start =
+                                    DateTime.fromMillisecondsSinceEpoch(
+                                      plan.startTime,
+                                    );
+                                final end = DateTime.fromMillisecondsSinceEpoch(
+                                  plan.endTime,
+                                );
+                                return RepaintBoundary(
+                                  key: ValueKey<String>(plan.id),
+                                  child: ListTile(
+                                    onTap: () async {
+                                      await Navigator.push(
+                                        context,
+                                        PageTransitions.material(
+                                          builder: (_) => TodoPlanScreen(
+                                            username: widget.username,
+                                            initialDate:
+                                                CalendarDateMath.dateOnly(
+                                                  start,
+                                                ),
+                                            initialTodoId: widget.todo.id,
+                                          ),
+                                        ),
+                                      );
+                                      _loadRelatedPlans();
+                                    },
+                                    leading: Icon(
+                                      Icons.access_time_filled,
+                                      color: colorScheme.primary.withValues(
+                                        alpha: 0.7,
                                       ),
-                                      initialTodoId: widget.todo.id,
+                                    ),
+                                    title: Text(
+                                      "${AppTimeFormats.dateFormatter('MM-dd').format(start)} ${AppTimeFormats.dateFormatter('HH:mm').format(start)} - ${AppTimeFormats.dateFormatter('HH:mm').format(end)}",
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      "预计专注 ${plan.plannedMinutes} 分钟",
+                                    ),
+                                    trailing: const Icon(
+                                      Icons.chevron_right,
+                                      size: 20,
+                                      color: Colors.grey,
                                     ),
                                   ),
                                 );
-                                _loadRelatedPlans();
                               },
-                              leading: Icon(
-                                Icons.access_time_filled,
-                                color: colorScheme.primary.withValues(
-                                  alpha: 0.7,
-                                ),
-                              ),
-                              title: Text(
-                                "${AppTimeFormats.dateFormatter('MM-dd').format(start)} ${AppTimeFormats.dateFormatter('HH:mm').format(start)} - ${AppTimeFormats.dateFormatter('HH:mm').format(end)}",
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              subtitle: Text("预计专注 ${plan.plannedMinutes} 分钟"),
-                              trailing: const Icon(
-                                Icons.chevron_right,
-                                size: 20,
-                                color: Colors.grey,
-                              ),
                             ),
-                          );
-                        },
+                          ],
+                        ],
                       ),
                     ],
                   ),

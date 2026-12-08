@@ -193,6 +193,7 @@ class _PersonalTimelineScreenState extends State<PersonalTimelineScreen> {
   @override
   void dispose() {
     FinanceStorage.revision.removeListener(_onFinanceChanged);
+    _timelineScrollController.removeListener(_handleTimelineScroll);
     _financeOccurrenceRefreshTimer?.cancel();
     _timelineScrollController.dispose();
     _timelineTitleProgress.dispose();

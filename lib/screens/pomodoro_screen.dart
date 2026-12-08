@@ -76,22 +76,7 @@ class _PomodoroScreenState extends State<PomodoroScreen>
       vsync: this,
       initialIndex: widget.initialTab,
     );
-    _tabController.addListener(() {
-      if (_disposed || !mounted) return;
-      // 🚀 性能优化：只有在确实需要刷新 UI 时才 setState
-      if (!_tabController.indexIsChanging) {
-        if (_tabController.index == 1) {
-          try {
-            _statsKey.currentState?.reload();
-          } catch (_) {}
-        } else {
-          try {
-            _workbenchState?.reload();
-          } catch (_) {}
-        }
-        if (mounted && !_disposed) setState(() {});
-      }
-    });
+    _tabController.addListener(_handleTabChanged);
 
     // If initial tab is workbench, trigger a reload after first frame
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -272,9 +257,27 @@ class _PomodoroScreenState extends State<PomodoroScreen>
     unawaited(_openInitialSettings());
   }
 
+  void _handleTabChanged() {
+    if (_disposed || !mounted) return;
+    // 🚀 性能优化：只有在确实需要刷新 UI 时才 setState
+    if (!_tabController.indexIsChanging) {
+      if (_tabController.index == 1) {
+        try {
+          _statsKey.currentState?.reload();
+        } catch (_) {}
+      } else {
+        try {
+          _workbenchState?.reload();
+        } catch (_) {}
+      }
+      if (mounted && !_disposed) setState(() {});
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _tabController.removeListener(_handleTabChanged);
     for (final sub in _notifSubs) {
       sub.cancel();
     }

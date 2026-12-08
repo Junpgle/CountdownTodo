@@ -44,7 +44,7 @@ class AboutScreen extends StatefulWidget {
 
 class _AboutScreenState extends State<AboutScreen>
     with SettingsNavigationMixin<AboutScreen> {
-  static const _appIconAsset = 'assets/icon/app_icon.png';
+  static const _appIconAsset = 'assets/icon/app_icon.webp';
   static final GitHubResourceService _resourceService = GitHubResourceService();
   static final RegExp _privacyDatePattern = RegExp(r'\*\*版本日期：(.+?)\*\*');
   String _version = '加载中...';
