@@ -11,6 +11,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../services/browser_file_service.dart';
+import '../../../services/memory_pressure_registry.dart';
 import '../../../services/pomodoro_service.dart';
 import '../../../storage_service.dart';
 import '../../../utils/app_platform.dart';

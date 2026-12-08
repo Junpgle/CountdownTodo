@@ -363,19 +363,56 @@ class _ChallengeTaskCard extends StatefulWidget {
   State<_ChallengeTaskCard> createState() => _ChallengeTaskCardState();
 }
 
-final Map<String, Uint8List> _challengeImageMemoryCache = {};
-const int _maxChallengeImageCacheEntries = 64;
+final Map<String, Uint8List> _challengeImageMemoryCache = <String, Uint8List>{};
+const int _maxChallengeImageCacheEntries = 12;
+const int _maxChallengeImageCacheBytes = 8 * 1024 * 1024;
+int _challengeImageCacheBytes = 0;
+bool _challengeImageCacheRegistered = false;
+
+String _challengeImageCacheKey(String encoded) {
+  if (encoded.length <= 64) return encoded;
+  return '${encoded.length}:${encoded.substring(0, 24)}:${encoded.substring(encoded.length - 24)}:${encoded.codeUnitAt(encoded.length ~/ 2)}';
+}
+
+void _clearChallengeImageMemoryCache() {
+  _challengeImageMemoryCache.clear();
+  _challengeImageCacheBytes = 0;
+}
+
+void _ensureChallengeImageCacheRegistered() {
+  if (_challengeImageCacheRegistered) return;
+  _challengeImageCacheRegistered = true;
+  MemoryPressureRegistry.register('thirty_day_challenge_image_cache', (_) {
+    _clearChallengeImageMemoryCache();
+  });
+}
 
 Uint8List? _decodeChallengeImage(String? encoded) {
   if (encoded == null || encoded.isEmpty) return null;
-  final cached = _challengeImageMemoryCache[encoded];
-  if (cached != null) return cached;
+  _ensureChallengeImageCacheRegistered();
+  final key = _challengeImageCacheKey(encoded);
+  final cached = _challengeImageMemoryCache.remove(key);
+  if (cached != null) {
+    _challengeImageMemoryCache[key] = cached;
+    return cached;
+  }
   try {
     final decoded = base64Decode(encoded);
-    if (_challengeImageMemoryCache.length >= _maxChallengeImageCacheEntries) {
-      _challengeImageMemoryCache.remove(_challengeImageMemoryCache.keys.first);
+    if (decoded.length <= _maxChallengeImageCacheBytes ~/ 2) {
+      while (_challengeImageMemoryCache.isNotEmpty &&
+          (_challengeImageMemoryCache.length >=
+                  _maxChallengeImageCacheEntries ||
+              _challengeImageCacheBytes + decoded.length >
+                  _maxChallengeImageCacheBytes)) {
+        final oldestKey = _challengeImageMemoryCache.keys.first;
+        final evicted = _challengeImageMemoryCache.remove(oldestKey);
+        if (evicted != null) {
+          _challengeImageCacheBytes -= evicted.length;
+        }
+      }
+      _challengeImageMemoryCache[key] = decoded;
+      _challengeImageCacheBytes += decoded.length;
     }
-    _challengeImageMemoryCache[encoded] = decoded;
     return decoded;
   } catch (_) {
     return null;
@@ -405,9 +442,7 @@ ImageProvider<Object>? _challengeImageProvider(
     final bytes = _decodeChallengeImage(encoded);
     if (bytes == null) return null;
     final provider = MemoryImage(bytes);
-    return limitWindowsDecode
-        ? ResizeImage.resizeIfNeeded(800, 800, provider)
-        : provider;
+    return ResizeImage.resizeIfNeeded(800, 800, provider);
   } catch (_) {
     return null;
   }

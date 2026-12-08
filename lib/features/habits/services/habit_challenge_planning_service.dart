@@ -141,7 +141,7 @@ abstract final class HabitChallengePlanningService {
       } catch (_) {}
     }
 
-    final challengeState = await _readActiveChallengeReadOnly(username);
+    final challengeState = await _readActiveChallengeReadOnly(db, username);
 
     return HabitChallengePlanningSnapshot(
       goals: goals,
@@ -153,6 +153,7 @@ abstract final class HabitChallengePlanningService {
   }
 
   static Future<ThirtyDayChallengeState?> _readActiveChallengeReadOnly(
+    DatabaseExecutor db,
     String username,
   ) async {
     try {
@@ -164,7 +165,23 @@ abstract final class HabitChallengePlanningService {
           false;
       final paused = prefs.getBool('${scopedBase}_paused') ?? false;
       if (!started || paused) return null;
-      final raw = prefs.getString(scopedBase);
+      String? raw;
+      try {
+        final scope = username.trim().isEmpty ? 'guest' : username.trim();
+        final rows = await db.query(
+          'thirty_day_challenges',
+          columns: ['state_json'],
+          where: 'user_scope = ?',
+          whereArgs: [scope],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) {
+          raw = rows.first['state_json'] as String?;
+        }
+      } catch (_) {
+        // 精简测试库缺少 thirty_day_challenges 表时回退到 SharedPreferences。
+      }
+      raw ??= prefs.getString(scopedBase);
       if (raw == null || raw.isEmpty) return null;
       final decoded = jsonDecode(raw);
       if (decoded is! Map) return null;
