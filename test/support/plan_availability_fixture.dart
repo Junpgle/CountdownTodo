@@ -5,6 +5,7 @@ import 'package:countdown_todo/services/database_helper.dart';
 import 'package:countdown_todo/services/device_calendar_read_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -21,6 +22,7 @@ class PlanAvailabilityFixture {
   Future<void> initialize({bool resetPreferences = true}) async {
     if (resetPreferences) {
       SharedPreferences.setMockInitialValues({'current_login_user': username});
+      FlutterSecureStorage.setMockInitialValues({});
     }
     previousPlatform = debugDefaultTargetPlatformOverride;
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

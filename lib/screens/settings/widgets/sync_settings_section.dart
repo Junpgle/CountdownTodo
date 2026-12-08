@@ -183,214 +183,216 @@ class _SyncSettingsSectionState extends State<SyncSettingsSection>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    if (_isLoading) {
-      return const Padding(
+    return AppSkeletonSwitcher(
+      isLoading: _isLoading,
+      expand: false,
+      slideOffset: 6.0,
+      skeletonBuilder: (_) => const Padding(
         padding: EdgeInsets.only(top: 16),
         child: AppSkeletonSettingsSection(rows: 3),
-      );
-    }
-
-    return AppSettingsSection(
-      title: '同步与数据策略',
-      headerPadding: const EdgeInsets.only(left: 8, bottom: 8, top: 24),
-      children: [
-        KeyedSubtree(
-          key: _itemKeys['sync_health'],
-          child: ListTile(
-            leading: Icon(
-              Icons.cloud_sync_outlined,
-              color: colorScheme.primary,
-            ),
-            title: const Text('同步状态'),
-            subtitle: const Text('查看各模块待上传数据、失败原因并安全重试'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              SettingsNavigation.push(
-                context: context,
-                page: SyncHealthPage(
-                  username: widget.username,
+      ),
+      childBuilder: (_) => AppSettingsSection(
+        title: '同步与数据策略',
+        headerPadding: const EdgeInsets.only(left: 8, bottom: 8, top: 24),
+        children: [
+          KeyedSubtree(
+            key: _itemKeys['sync_health'],
+            child: ListTile(
+              leading: Icon(
+                Icons.cloud_sync_outlined,
+                color: colorScheme.primary,
+              ),
+              title: const Text('同步状态'),
+              subtitle: const Text('查看各模块待上传数据、失败原因并安全重试'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                SettingsNavigation.push(
+                  context: context,
+                  page: SyncHealthPage(
+                    username: widget.username,
+                    isEmbedded: widget.isEmbedded,
+                  ),
+                  sourceKey: _itemKeys['sync_health']!,
                   isEmbedded: widget.isEmbedded,
-                ),
-                sourceKey: _itemKeys['sync_health']!,
-                isEmbedded: widget.isEmbedded,
-                settings: const RouteSettings(name: '同步状态'),
-              );
-            },
-          ),
-        ),
-        const AppSettingsDivider(),
-        KeyedSubtree(
-          key: _itemKeys['sync_interval'],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 16.0,
+                  settings: const RouteSettings(name: '同步状态'),
+                );
+              },
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.sync, color: colorScheme.primary, size: 22),
-                    const SizedBox(width: 12),
-                    const Text(
-                      '自动同步频率',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.bold,
+          ),
+          const AppSettingsDivider(),
+          KeyedSubtree(
+            key: _itemKeys['sync_interval'],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 16.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.sync, color: colorScheme.primary, size: 22),
+                      const SizedBox(width: 12),
+                      const Text(
+                        '自动同步频率',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _buildFrequencyCard(5, '5 分钟', Icons.timer_outlined),
-                    const SizedBox(width: 8),
-                    _buildFrequencyCard(10, '10 分钟', Icons.timer),
-                    const SizedBox(width: 8),
-                    _buildFrequencyCard(60, '1 小时', Icons.hourglass_bottom),
-                    const SizedBox(width: 8),
-                    _buildFrequencyCard(0, '仅启动时', Icons.power_settings_new),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _buildFrequencyCard(5, '5 分钟', Icons.timer_outlined),
+                      const SizedBox(width: 8),
+                      _buildFrequencyCard(10, '10 分钟', Icons.timer),
+                      const SizedBox(width: 8),
+                      _buildFrequencyCard(60, '1 小时', Icons.hourglass_bottom),
+                      const SizedBox(width: 8),
+                      _buildFrequencyCard(0, '仅启动时', Icons.power_settings_new),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-        const AppSettingsDivider(),
-        KeyedSubtree(
-          key: _itemKeys['offline_mode'],
-          child: _buildToggleCard(
-            title: '离线模式（不走服务器同步）',
-            subtitle: '保留登录、更新检查与公告；其余同步仅走本地与局域网，并遵循上方自动同步频率',
-            icon: Icons.cloud_off_outlined,
-            value: _offlineModeEnabled,
-            onChanged: (val) {
-              _setOfflineModeEnabled(val ?? false);
-            },
+          const AppSettingsDivider(),
+          KeyedSubtree(
+            key: _itemKeys['offline_mode'],
+            child: _buildToggleCard(
+              title: '离线模式（不走服务器同步）',
+              subtitle: '保留登录、更新检查与公告；其余同步仅走本地与局域网，并遵循上方自动同步频率',
+              icon: Icons.cloud_off_outlined,
+              value: _offlineModeEnabled,
+              onChanged: (val) {
+                _setOfflineModeEnabled(val ?? false);
+              },
+            ),
           ),
-        ),
-        const AppSettingsDivider(),
-        KeyedSubtree(
-          key: _itemKeys['conflict_detection'],
-          child: _buildToggleCard(
-            title: '冲突检测',
-            subtitle: '检测待办时间重叠；关闭后首页不弹冲突提醒',
-            icon: Icons.warning_amber_outlined,
-            value: _conflictDetectionEnabled,
-            onChanged: (val) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                _setConflictDetectionEnabled(val ?? false);
-              });
-            },
+          const AppSettingsDivider(),
+          KeyedSubtree(
+            key: _itemKeys['conflict_detection'],
+            child: _buildToggleCard(
+              title: '冲突检测',
+              subtitle: '检测待办时间重叠；关闭后首页不弹冲突提醒',
+              icon: Icons.warning_amber_outlined,
+              value: _conflictDetectionEnabled,
+              onChanged: (val) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _setConflictDetectionEnabled(val ?? false);
+                });
+              },
+            ),
           ),
-        ),
-        const AppSettingsDivider(),
-        KeyedSubtree(
-          key: _itemKeys['server_choice'],
-          child: AppPlatform.isWeb
-              ? ListTile(
-                  leading: Icon(
-                    Icons.cloud_queue,
-                    color: colorScheme.secondary,
+          const AppSettingsDivider(),
+          KeyedSubtree(
+            key: _itemKeys['server_choice'],
+            child: AppPlatform.isWeb
+                ? ListTile(
+                    leading: Icon(
+                      Icons.cloud_queue,
+                      color: colorScheme.secondary,
+                    ),
+                    title: const Text('云端数据接口线路'),
+                    subtitle: const Text(
+                      '网页版固定通过 Cloudflare HTTPS 中转访问 API',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  )
+                : ListTile(
+                    leading: Icon(
+                      Icons.cloud_queue,
+                      color: colorScheme.secondary,
+                    ),
+                    title: const Text('云端数据接口线路'),
+                    subtitle: Text(
+                      _serverChoice == ApiService.serverChoiceCloudflare
+                          ? '当前：Cloudflare 中转（HTTPS）'
+                          : '当前：阿里云直连（HTTP）',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () {
+                      SettingsNavigation.push(
+                        context: context,
+                        page: ServerChoicePage(
+                          initialServerChoice: _serverChoice,
+                          isEmbedded: false,
+                        ),
+                        sourceKey: _itemKeys['server_choice']!,
+                        isEmbedded: widget.isEmbedded,
+                        settings: const RouteSettings(name: '云端数据接口线路'),
+                      ).then((_) {
+                        if (mounted) _loadSettings();
+                      });
+                    },
                   ),
-                  title: const Text('云端数据接口线路'),
-                  subtitle: const Text(
-                    '网页版固定通过 Cloudflare HTTPS 中转访问 API',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                )
-              : ListTile(
-                  leading: Icon(
-                    Icons.cloud_queue,
-                    color: colorScheme.secondary,
-                  ),
-                  title: const Text('云端数据接口线路'),
-                  subtitle: Text(
-                    _serverChoice == ApiService.serverChoiceCloudflare
-                        ? '当前：Cloudflare 中转（HTTPS）'
-                        : '当前：阿里云直连（HTTP）',
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    SettingsNavigation.push(
-                      context: context,
-                      page: ServerChoicePage(
-                        initialServerChoice: _serverChoice,
-                        isEmbedded: false,
+          ),
+          const AppSettingsDivider(),
+          KeyedSubtree(
+            key: _itemKeys['llm_retry'],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 16.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.refresh_outlined,
+                        color: colorScheme.primary,
+                        size: 22,
                       ),
-                      sourceKey: _itemKeys['server_choice']!,
-                      isEmbedded: widget.isEmbedded,
-                      settings: const RouteSettings(name: '云端数据接口线路'),
-                    ).then((_) {
-                      if (mounted) _loadSettings();
-                    });
-                  },
-                ),
-        ),
-        const AppSettingsDivider(),
-        KeyedSubtree(
-          key: _itemKeys['llm_retry'],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 16.0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.refresh_outlined,
-                      color: colorScheme.primary,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            '图片识别重试次数',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              '图片识别重试次数',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
-                          ),
-                          Text(
-                            '识别超时后自动重试的次数（后台异步执行）',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: colorScheme.onSurfaceVariant,
+                            Text(
+                              '识别超时后自动重试的次数（后台异步执行）',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _buildRetryCard(0, '不重试'),
-                    const SizedBox(width: 8),
-                    _buildRetryCard(1, '1 次'),
-                    const SizedBox(width: 8),
-                    _buildRetryCard(2, '2 次'),
-                    const SizedBox(width: 8),
-                    _buildRetryCard(3, '3 次'),
-                    const SizedBox(width: 8),
-                    _buildRetryCard(5, '5 次'),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _buildRetryCard(0, '不重试'),
+                      const SizedBox(width: 8),
+                      _buildRetryCard(1, '1 次'),
+                      const SizedBox(width: 8),
+                      _buildRetryCard(2, '2 次'),
+                      const SizedBox(width: 8),
+                      _buildRetryCard(3, '3 次'),
+                      const SizedBox(width: 8),
+                      _buildRetryCard(5, '5 次'),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

@@ -792,6 +792,7 @@ mixin _HomeDashboardLifecycleMixin on _HomeDashboardStateBase {
     final mobileVisibility = await mobileVisibilityFuture;
     final wideVisibility = await wideVisibilityFuture;
     final habitDisplayLimit = await HomeLayoutService.loadHabitDisplayLimit();
+    await HomeDisplaySettingsService.loadAll(username: widget.username);
     final selectedVisibility = isWide ? wideVisibility : mobileVisibility;
     final normalizedVisibility = HomeLayoutService.normalizeVisibility(
       firstTarget: isWide

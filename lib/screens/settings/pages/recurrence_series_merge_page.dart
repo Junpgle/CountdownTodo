@@ -203,97 +203,97 @@ class _RecurrenceSeriesMergePageState extends State<RecurrenceSeriesMergePage> {
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: widget.isEmbedded
-                    ? 16
-                    : floatingGlassSettingsContentTopInset(context),
-                itemCount: 4,
-                itemHeight: 96,
-              )
-            : Column(
-                children: [
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      widget.isEmbedded
-                          ? 16
-                          : floatingGlassSettingsContentTopInset(context),
-                      16,
-                      8,
-                    ),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: colorScheme.secondaryContainer,
-                            borderRadius: BorderRadius.circular(14),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: widget.isEmbedded
+                ? 16
+                : floatingGlassSettingsContentTopInset(context),
+            itemCount: 4,
+            itemHeight: 96,
+          ),
+          childBuilder: (_) => Column(
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  widget.isEmbedded
+                      ? 16
+                      : floatingGlassSettingsContentTopInset(context),
+                  16,
+                  8,
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: colorScheme.secondaryContainer,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline_rounded,
+                            color: colorScheme.onSecondaryContainer,
                           ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '选择两个或多个被拆分的循环系列，再指定一个主系列。不会按标题自动合并。',
+                              style: TextStyle(
                                 color: colorScheme.onSecondaryContainer,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  '选择两个或多个被拆分的循环系列，再指定一个主系列。不会按标题自动合并。',
-                                  style: TextStyle(
-                                    color: colorScheme.onSecondaryContainer,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _searchController,
-                          onChanged: (value) =>
-                              setState(() => _query = value.trim()),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.search_rounded),
-                            hintText: '搜索待办标题或系列 ID',
-                            border: OutlineInputBorder(),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: filtered.isEmpty
-                        ? Center(
-                            child: Text(
-                              _series.isEmpty ? '暂无可合并的重复待办' : '没有匹配的重复系列',
-                              style: TextStyle(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
                             ),
-                          )
-                        : ListView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
-                            findChildIndexCallback: (Key key) {
-                              if (key is ValueKey<String>) {
-                                final id = key.value;
-                                final index = filtered.indexWhere(
-                                  (s) => s.id == id,
-                                );
-                                return index != -1 ? index : null;
-                              }
-                              return null;
-                            },
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              return _buildSeriesCard(filtered[index]);
-                            },
                           ),
-                  ),
-                ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: (value) =>
+                          setState(() => _query = value.trim()),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search_rounded),
+                        hintText: '搜索待办标题或系列 ID',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ),
               ),
+              Expanded(
+                child: filtered.isEmpty
+                    ? Center(
+                        child: Text(
+                          _series.isEmpty ? '暂无可合并的重复待办' : '没有匹配的重复系列',
+                          style: TextStyle(color: colorScheme.onSurfaceVariant),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 112),
+                        findChildIndexCallback: (Key key) {
+                          if (key is ValueKey<String>) {
+                            final id = key.value;
+                            final index = filtered.indexWhere(
+                              (s) => s.id == id,
+                            );
+                            return index != -1 ? index : null;
+                          }
+                          return null;
+                        },
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          return _buildSeriesCard(filtered[index]);
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
       ),
       bottomNavigationBar: _buildMergeBar(),
     );

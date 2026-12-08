@@ -203,29 +203,31 @@ class _FinanceFutureCommitmentsScreenState
           ),
         ],
       ),
-      body: _isLoading
-          ? const AppSkeletonListPage(
-              topPadding: 12,
-              showHeroCard: true,
-              itemCount: 4,
-              itemHeight: 84,
-            )
-          : _loadError != null
-          ? FinancePageList(
-              children: [
-                FinanceEmptyState(
-                  icon: Icons.cloud_off_outlined,
-                  title: '未来收支加载失败',
-                  description: '本地规则或还款计划暂时无法读取。\n$_loadError',
-                  actionLabel: '重新加载',
-                  onAction: () => _load(),
-                ),
-              ],
-            )
-          : RefreshIndicator(
-              onRefresh: () => _load(showLoading: false),
-              child: _buildContent(_forecast!),
-            ),
+      body: AppSkeletonSwitcher(
+        isLoading: _isLoading,
+        skeletonBuilder: (_) => const AppSkeletonListPage(
+          topPadding: 12,
+          showHeroCard: true,
+          itemCount: 4,
+          itemHeight: 84,
+        ),
+        childBuilder: (_) => _loadError != null
+            ? FinancePageList(
+                children: [
+                  FinanceEmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: '未来收支加载失败',
+                    description: '本地规则或还款计划暂时无法读取。\n$_loadError',
+                    actionLabel: '重新加载',
+                    onAction: () => _load(),
+                  ),
+                ],
+              )
+            : RefreshIndicator(
+                onRefresh: () => _load(showLoading: false),
+                child: _buildContent(_forecast!),
+              ),
+      ),
     );
   }
 

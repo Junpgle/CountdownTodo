@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../models/home_section_display_options.dart';
 import '../screens/personal_timeline_screen.dart';
 import '../services/home_dashboard_section_data_cache.dart';
+import '../services/home_display_settings_service.dart';
 import '../services/timeline_service.dart';
 import '../utils/page_transitions.dart';
 import '../utils/theme_color_tokens.dart';
@@ -18,6 +20,7 @@ class PersonalTimelineSection extends StatefulWidget {
   final bool isLight;
   final int refreshTrigger;
   final VoidCallback? onTap;
+  final TimelineDisplayOptions? displayOptionsOverride;
 
   const PersonalTimelineSection({
     super.key,
@@ -25,6 +28,7 @@ class PersonalTimelineSection extends StatefulWidget {
     this.isLight = false,
     this.refreshTrigger = 0,
     this.onTap,
+    this.displayOptionsOverride,
   });
 
   @override
@@ -261,108 +265,119 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
         ? Colors.white.withValues(alpha: 0.7)
         : colorScheme.onSurfaceVariant;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // ── 标题栏（与其他板块统一交互与无边框风格） ──
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: useLightHeader
-                        ? Colors.white.withValues(alpha: 0.15)
-                        : colorScheme.primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
+    return ValueListenableBuilder<HomeSectionDisplayOptions>(
+      valueListenable: HomeDisplaySettingsService.notifier,
+      builder: (context, sectionOptions, _) {
+        final display =
+            widget.displayOptionsOverride ?? sectionOptions.timeline;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── 标题栏（与其他板块统一交互与无边框风格） ──
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: useLightHeader
+                            ? Colors.white.withValues(alpha: 0.15)
+                            : colorScheme.primary.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(
+                        Icons.timeline_rounded,
+                        size: 20,
+                        color: useLightHeader
+                            ? Colors.white
+                            : colorScheme.primary,
+                      ),
+                    ),
                   ),
-                  child: Icon(
-                    Icons.timeline_rounded,
-                    size: 20,
-                    color: useLightHeader ? Colors.white : colorScheme.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '个人时间轴',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                  color: headerTextColor,
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (_events.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: useLightHeader
-                        ? Colors.white.withValues(alpha: 0.2)
-                        : colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    '${_events.length} 项足迹',
+                  const SizedBox(width: 8),
+                  Text(
+                    '个人时间轴',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: useLightHeader
-                          ? Colors.white
-                          : colorScheme.onPrimaryContainer,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.5,
+                      color: headerTextColor,
                     ),
                   ),
-                ),
-              const Spacer(),
-              // 跳转完整时间轴报告
-              GestureDetector(
-                key: const ValueKey<String>('timeline-open-screen-btn'),
-                onTap: _openTodayReport,
-                behavior: HitTestBehavior.opaque,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.chevron_right,
-                    size: 20,
-                    color: headerSubColor,
+                  const SizedBox(width: 8),
+                  if (_events.isNotEmpty && display.showHeaderSpan)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: useLightHeader
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${_events.length} 项足迹',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: useLightHeader
+                              ? Colors.white
+                              : colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                  const Spacer(),
+                  // 跳转完整时间轴报告
+                  GestureDetector(
+                    key: const ValueKey<String>('timeline-open-screen-btn'),
+                    onTap: _openTodayReport,
+                    behavior: HitTestBehavior.opaque,
+                    child: Padding(
+                      padding: const EdgeInsets.all(4),
+                      child: Icon(
+                        Icons.chevron_right,
+                        size: 20,
+                        color: headerSubColor,
+                      ),
+                    ),
                   ),
-                ),
+                  // 折叠 / 展开切换
+                  if (_events.isNotEmpty && display.showHeaderSpan)
+                    GestureDetector(
+                      key: const ValueKey<String>(
+                        'timeline-toggle-collapse-btn',
+                      ),
+                      onTap: () => setState(() => _collapsed = !_collapsed),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          _collapsed
+                              ? Icons.keyboard_arrow_down
+                              : Icons.keyboard_arrow_up,
+                          size: 20,
+                          color: headerSubColor,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              // 折叠 / 展开切换
-              if (_events.isNotEmpty)
-                GestureDetector(
-                  key: const ValueKey<String>('timeline-toggle-collapse-btn'),
-                  onTap: () => setState(() => _collapsed = !_collapsed),
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      _collapsed
-                          ? Icons.keyboard_arrow_down
-                          : Icons.keyboard_arrow_up,
-                      size: 20,
-                      color: headerSubColor,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
+            ),
+            const SizedBox(height: 6),
 
-        // ── 一体化时光流液态毛玻璃卡片 ──
-        SizedBox(
-          key: _cardKey,
-          width: double.infinity,
-          child: _buildUnifiedCard(colorScheme, isDark),
-        ),
-      ],
+            // ── 一体化时光流液态毛玻璃卡片 ──
+            SizedBox(
+              key: _cardKey,
+              width: double.infinity,
+              child: _buildUnifiedCard(colorScheme, isDark, display),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -384,7 +399,11 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
     );
   }
 
-  Widget _buildUnifiedCard(ColorScheme colorScheme, bool isDark) {
+  Widget _buildUnifiedCard(
+    ColorScheme colorScheme,
+    bool isDark,
+    TimelineDisplayOptions display,
+  ) {
     final fallbackDecoration = BoxDecoration(
       color: widget.isLight
           ? (isDark
@@ -412,98 +431,112 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
       ),
     );
 
+    final isCollapsed = _collapsed && display.showHeaderSpan;
     return _buildGlassCard(
       borderRadius: 24,
       fallbackDecoration: fallbackDecoration,
       padding: const EdgeInsets.all(18),
       width: double.infinity,
-      child: (_isLoading && !_hasLoaded)
-          ? AppSkeletonScope(
-              isLightSurface: widget.isLight && isDark,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 4),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      child: AppSkeletonSwitcher(
+        isLoading: _isLoading && !_hasLoaded,
+        expand: false,
+        slideOffset: 6.0,
+        skeletonBuilder: (_) => AppSkeletonScope(
+          isLightSurface: widget.isLight && isDark,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 16),
-                        SizedBox(width: 8),
-                        AppSkeletonLine(width: 86, height: 12),
-                        SizedBox(width: 10),
-                        Expanded(child: AppSkeletonLine(height: 11)),
-                      ],
-                    ),
-                    SizedBox(height: 14),
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 10),
-                        SizedBox(width: 10),
-                        AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
-                        SizedBox(width: 10),
-                        Expanded(child: AppSkeletonLine(height: 13)),
-                      ],
-                    ),
-                    SizedBox(height: 10),
-                    Row(
-                      children: [
-                        AppSkeletonCircle(size: 10),
-                        SizedBox(width: 10),
-                        AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
-                        SizedBox(width: 10),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: 0.72,
-                              child: AppSkeletonLine(height: 13),
-                            ),
-                          ),
+                    AppSkeletonCircle(size: 16),
+                    SizedBox(width: 8),
+                    AppSkeletonLine(width: 86, height: 12),
+                    SizedBox(width: 10),
+                    Expanded(child: AppSkeletonLine(height: 11)),
+                  ],
+                ),
+                SizedBox(height: 14),
+                Row(
+                  children: [
+                    AppSkeletonCircle(size: 10),
+                    SizedBox(width: 10),
+                    AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
+                    SizedBox(width: 10),
+                    Expanded(child: AppSkeletonLine(height: 13)),
+                  ],
+                ),
+                SizedBox(height: 10),
+                Row(
+                  children: [
+                    AppSkeletonCircle(size: 10),
+                    SizedBox(width: 10),
+                    AppSkeletonBox(width: 44, height: 18, borderRadius: 9),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: 0.72,
+                          child: AppSkeletonLine(height: 13),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-            )
-          : _events.isEmpty
-          ? _buildEmptyState(colorScheme, isDark)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. 顶部全天轨迹跨度概览
-                _buildHeaderStrip(colorScheme, isDark),
-
-                // 2. 真实时间流节点（折叠时平滑收起）
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOut,
-                  child: _collapsed
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 垂直微型时光流
-                            _buildTimelineStream(colorScheme, isDark),
-                            // 底部进入完整报告按钮
-                            _buildBottomAction(colorScheme, isDark),
-                          ],
-                        ),
-                ),
               ],
             ),
+          ),
+        ),
+        childBuilder: (_) => _events.isEmpty
+            ? _buildEmptyState(colorScheme, isDark)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. 顶部全天轨迹跨度概览
+                  if (display.showHeaderSpan)
+                    _buildHeaderStrip(colorScheme, isDark),
+
+                  // 2. 真实时间流节点（折叠时平滑收起）
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 250),
+                    curve: Curves.easeInOut,
+                    child: isCollapsed
+                        ? const SizedBox.shrink()
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (display.showHeaderSpan)
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  child: Divider(
+                                    height: 1,
+                                    thickness: 0.8,
+                                    color: isDark
+                                        ? Colors.white.withValues(alpha: 0.08)
+                                        : colorScheme.outlineVariant.withValues(
+                                            alpha: 0.35,
+                                          ),
+                                  ),
+                                ),
+                              // 垂直微型时光流
+                              _buildTimelineStream(
+                                colorScheme,
+                                isDark,
+                                display,
+                              ),
+                              // 底部进入完整报告按钮
+                              if (display.showBottomAction)
+                                _buildBottomAction(colorScheme, isDark),
+                            ],
+                          ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
@@ -573,7 +606,11 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
   // ==========================================
   // 垂直微型时光流（展示最近发生的 3~4 条事件）
   // ==========================================
-  Widget _buildTimelineStream(ColorScheme colorScheme, bool isDark) {
+  Widget _buildTimelineStream(
+    ColorScheme colorScheme,
+    bool isDark,
+    TimelineDisplayOptions display,
+  ) {
     // 倒序取最近的 4 条事件（最新在上）
     final displayEvents = _events.reversed.take(4).toList();
 
@@ -586,6 +623,7 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
             isLast: i == displayEvents.length - 1,
             colorScheme: colorScheme,
             isDark: isDark,
+            display: display,
           ),
       ],
     );
@@ -597,11 +635,15 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
     required bool isLast,
     required ColorScheme colorScheme,
     required bool isDark,
+    required TimelineDisplayOptions display,
   }) {
     final details = _resolveEvent(event, colorScheme, isDark);
-    final nodeColor = details.color;
+    final nodeColor = display.useMutedColors
+        ? colorScheme.primary
+        : details.color;
     final timeStr = AppTimeFormats.clock(event.timestamp);
     final isSingle = isFirst && isLast;
+    final showMetaRow = display.showTimestamp || display.showCategoryBadge;
 
     return IntrinsicHeight(
       child: Row(
@@ -636,13 +678,15 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
                       decoration: BoxDecoration(
                         color: nodeColor,
                         shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: nodeColor.withValues(alpha: 0.35),
-                            blurRadius: 4,
-                            spreadRadius: 0.5,
-                          ),
-                        ],
+                        boxShadow: display.useMutedColors
+                            ? const []
+                            : [
+                                BoxShadow(
+                                  color: nodeColor.withValues(alpha: 0.35),
+                                  blurRadius: 4,
+                                  spreadRadius: 0.5,
+                                ),
+                              ],
                       ),
                     ),
                   ),
@@ -667,45 +711,51 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Text(
-                              timeStr,
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                fontFamily: 'monospace',
-                                color: isDark
-                                    ? Colors.white70
-                                    : colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 1.5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: nodeColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: nodeColor.withValues(alpha: 0.25),
-                                  width: 0.8,
+                        if (showMetaRow) ...[
+                          Row(
+                            children: [
+                              if (display.showTimestamp)
+                                Text(
+                                  timeStr,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    fontFamily: 'monospace',
+                                    color: isDark
+                                        ? Colors.white70
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
-                              child: Text(
-                                details.badge,
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: nodeColor,
+                              if (display.showTimestamp &&
+                                  display.showCategoryBadge)
+                                const SizedBox(width: 8),
+                              if (display.showCategoryBadge)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 1.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: nodeColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: nodeColor.withValues(alpha: 0.25),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    details.badge,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: nodeColor,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
+                            ],
+                          ),
+                          const SizedBox(height: 3),
+                        ],
                         Text(
                           details.content,
                           maxLines: 1,

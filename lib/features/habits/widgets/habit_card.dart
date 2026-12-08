@@ -17,6 +17,7 @@ import '../services/habit_sleep_coaching_service.dart';
 import '../../../utils/theme_color_tokens.dart';
 import '../../../utils/app_platform.dart';
 import '../../../utils/time_utils.dart';
+import '../../../models/home_section_display_options.dart';
 import '../../../services/liquid_glass_effect_service.dart';
 import '../../../widgets/optional_liquid_glass_surface.dart';
 import 'habit_drink_picker_sheet.dart';
@@ -60,6 +61,7 @@ class HabitCard extends StatefulWidget {
 
   /// 睡眠作息渐进训练当前阶段的目标；为空时使用规则最终目标。
   final HabitSleepCoachingMetric? sleepCoachingMetric;
+  final HabitDisplayOptions displayOptions;
 
   const HabitCard({
     super.key,
@@ -75,6 +77,7 @@ class HabitCard extends StatefulWidget {
     this.isLight = false,
     this.username = '',
     this.sleepCoachingMetric,
+    this.displayOptions = HabitDisplayOptions.standard,
   });
 
   @override
@@ -361,7 +364,20 @@ class _HabitCardState extends State<HabitCard> {
     final progress = widget.dayProgress.progress;
     final status = widget.dayProgress.status;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final display = widget.displayOptions;
     final statusColor = _statusColor(status);
+    final isMinimalCard = !display.showProgressBar && !display.showQuickActions;
+    final cardBorderRadius = widget.compact
+        ? (isMinimalCard ? 14.0 : 18.0)
+        : 24.0;
+    final contentPadding = isMinimalCard
+        ? EdgeInsets.symmetric(
+            horizontal: widget.compact ? 12 : 16,
+            vertical: widget.compact ? 10 : 12,
+          )
+        : (widget.compact
+              ? const EdgeInsets.fromLTRB(12, 12, 12, 10)
+              : const EdgeInsets.fromLTRB(16, 18, 16, 16));
 
     return GestureDetector(
       onTapDown: (_) {
@@ -383,12 +399,14 @@ class _HabitCardState extends State<HabitCard> {
         child: OptionalLiquidGlassCard(
           key: widget.animationKey,
           margin: EdgeInsets.symmetric(vertical: widget.compact ? 2 : 6),
-          borderRadius: widget.compact ? 18 : 24,
-          tint: statusColor.withValues(alpha: 0.16),
+          borderRadius: cardBorderRadius,
+          tint: display.useMutedColors
+              ? _colors.primary.withValues(alpha: 0.04)
+              : statusColor.withValues(alpha: 0.16),
           isDark: isDark,
           fallbackDecoration: BoxDecoration(
             color: _colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(widget.compact ? 18 : 24),
+            borderRadius: BorderRadius.circular(cardBorderRadius),
             border: Border.all(
               color: _colors.onSurface.withValues(alpha: isDark ? 0.1 : 0.05),
               width: 1,
@@ -408,11 +426,12 @@ class _HabitCardState extends State<HabitCard> {
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(widget.compact ? 18 : 24),
+            borderRadius: BorderRadius.circular(cardBorderRadius),
             child: Stack(
               children: [
                 // 1. 底层水印印章：右下角出血位，超出边界被 ClipRRect 裁切，形成半透明防伪印质感
-                if (_justStamped || status == HabitDayStatus.met)
+                if (display.showStampWatermark &&
+                    (_justStamped || status == HabitDayStatus.met))
                   Positioned(
                     right: widget.compact ? -18 : -22,
                     bottom: widget.compact ? -16 : -20,
@@ -422,7 +441,9 @@ class _HabitCardState extends State<HabitCard> {
                         text: '已达成',
                         size: widget.compact ? 116 : 136,
                         opacity: 0.22,
-                        color: _colors.cdtSuccess,
+                        color: display.useMutedColors
+                            ? _colors.primary
+                            : _colors.cdtSuccess,
                         onAnimationComplete: () {
                           if (mounted && _justStamped) {
                             setState(() => _justStamped = false);
@@ -434,31 +455,32 @@ class _HabitCardState extends State<HabitCard> {
 
                 // 2. 前景主体：文字、进度、操作按钮（在水印上层渲染，信息绝不被遮挡）
                 Padding(
-                  padding: widget.compact
-                      ? const EdgeInsets.fromLTRB(12, 12, 12, 10)
-                      : const EdgeInsets.fromLTRB(16, 18, 16, 16),
+                  padding: contentPadding,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildHeader(progress, status),
-                      if (widget.goal.sourceType !=
+                      if (display.showProgressBar &&
+                          widget.goal.sourceType !=
                               HabitSourceType.timeCheckIn &&
                           widget.goal.sourceType !=
                               HabitSourceType.recurringTodo) ...[
                         SizedBox(height: widget.compact ? 8 : 14),
                         _buildProgressBar(progress, status),
                       ],
-                      SizedBox(height: widget.compact ? 8 : 12),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          // 吸收操作按钮区域的点击手势，阻止向上冒泡触发卡片全局详情跳转
-                        },
-                        onTapDown: (_) {},
-                        onTapUp: (_) {},
-                        onTapCancel: () {},
-                        child: _buildActions(progress, status),
-                      ),
+                      if (display.showQuickActions) ...[
+                        SizedBox(height: widget.compact ? 8 : 12),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            // 吸收操作按钮区域的点击手势，阻止向上冒泡触发卡片全局详情跳转
+                          },
+                          onTapDown: (_) {},
+                          onTapUp: (_) {},
+                          onTapCancel: () {},
+                          child: _buildActions(progress, status),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -483,22 +505,26 @@ class _HabitCardState extends State<HabitCard> {
     return MergeSemantics(
       child: Row(
         children: [
-          ExcludeSemantics(
-            child: Container(
-              width: widget.compact ? 32 : 40,
-              height: widget.compact ? 32 : 40,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: statusColor.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                widget.goal.icon.isNotEmpty ? widget.goal.icon : '🎯',
-                style: TextStyle(fontSize: widget.compact ? 18 : 22),
+          if (widget.displayOptions.showIconBadge) ...[
+            ExcludeSemantics(
+              child: Container(
+                width: widget.compact ? 32 : 40,
+                height: widget.compact ? 32 : 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: widget.displayOptions.useMutedColors
+                      ? _colors.surfaceContainerHighest
+                      : statusColor.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  widget.goal.icon.isNotEmpty ? widget.goal.icon : '🎯',
+                  style: TextStyle(fontSize: widget.compact ? 18 : 22),
+                ),
               ),
             ),
-          ),
-          SizedBox(width: widget.compact ? 8 : 12),
+            SizedBox(width: widget.compact ? 8 : 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,21 +539,25 @@ class _HabitCardState extends State<HabitCard> {
                     color: textColor,
                   ),
                 ),
-                const SizedBox(height: 1),
-                Text(
-                  _subtitle(status, progress),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: widget.compact ? 11 : 12,
-                    color: subColor,
+                if (widget.displayOptions.showSubtitle) ...[
+                  const SizedBox(height: 1),
+                  Text(
+                    _subtitle(status, progress),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: widget.compact ? 11 : 12,
+                      color: subColor,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),
-          SizedBox(width: widget.compact ? 6 : 8),
-          _buildStatusBadge(status),
+          if (widget.displayOptions.showStatusBadge) ...[
+            SizedBox(width: widget.compact ? 6 : 8),
+            _buildStatusBadge(status),
+          ],
         ],
       ),
     );
@@ -603,6 +633,14 @@ class _HabitCardState extends State<HabitCard> {
   }
 
   Color _statusColor(HabitDayStatus status) {
+    if (widget.displayOptions.useMutedColors) {
+      return switch (status) {
+        HabitDayStatus.met || HabitDayStatus.inProgress => _colors.primary,
+        HabitDayStatus.missed ||
+        HabitDayStatus.frozen => _colors.onSurfaceVariant,
+        _ => _colors.outlineVariant,
+      };
+    }
     switch (status) {
       case HabitDayStatus.met:
         return _colors.cdtSuccess;

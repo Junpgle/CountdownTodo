@@ -106,77 +106,86 @@ class _LeaderboardListState extends State<_LeaderboardList> {
       child: FutureBuilder<List<Map<String, dynamic>>>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const AppSkeletonListPage(itemCount: 6, itemHeight: 68);
-          }
-
-          if (snapshot.hasError) {
-            return Center(child: Text("加载失败: ${snapshot.error}"));
-          }
-
-          var list = snapshot.data ?? [];
-          if (list.isEmpty) {
-            return const Center(
-              child: Text("暂无排名数据", style: TextStyle(color: Colors.grey)),
-            );
-          }
-
-          return ListView.separated(
-            padding: EdgeInsets.fromLTRB(10, widget.topPadding + 10, 10, 10),
-            findItemIndexCallback: (Key key) {
-              if (key is ValueKey<int>) {
-                final idx = key.value;
-                return (idx >= 0 && idx < list.length) ? idx : null;
-              }
-              return null;
-            },
-            itemCount: list.length,
-            separatorBuilder: (ctx, i) => const Divider(),
-            itemBuilder: (ctx, i) {
-              var item = list[i];
-              Color? rankColor;
-              if (i == 0) {
-                rankColor = Colors.amber; // 金
-              } else if (i == 1) {
-                rankColor = Colors.grey; // 银
-              } else if (i == 2) {
-                rankColor = Colors.orange; // 铜
+          final isLoading = snapshot.connectionState == ConnectionState.waiting;
+          return AppSkeletonSwitcher(
+            isLoading: isLoading,
+            skeletonBuilder: (_) =>
+                const AppSkeletonListPage(itemCount: 6, itemHeight: 68),
+            childBuilder: (_) {
+              if (snapshot.hasError) {
+                return Center(child: Text("加载失败: ${snapshot.error}"));
               }
 
-              // 兼容云端字段 (duration) 和 本地字段 (time)
-              // API: {username, score, duration}
-              // Local: {username, score, time}
-              String timeStr = (item['duration'] ?? item['time'] ?? 0)
-                  .toString();
+              var list = snapshot.data ?? [];
+              if (list.isEmpty) {
+                return const Center(
+                  child: Text("暂无排名数据", style: TextStyle(color: Colors.grey)),
+                );
+              }
 
-              return RepaintBoundary(
-                key: ValueKey<int>(i),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor:
-                        rankColor ?? Theme.of(context).colorScheme.primary,
-                    foregroundColor: rankColor != null
-                        ? Colors.white
-                        : Colors.black87,
-                    child: Text(
-                      "${i + 1}",
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                  title: Text(
-                    item['username'] ?? 'Unknown',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text("用时: $timeStr秒"),
-                  trailing: Text(
-                    "${item['score']}分",
-                    style: const TextStyle(
-                      fontSize: 20,
-                      color: Colors.indigo,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+              return ListView.separated(
+                padding: EdgeInsets.fromLTRB(
+                  10,
+                  widget.topPadding + 10,
+                  10,
+                  10,
                 ),
+                findItemIndexCallback: (Key key) {
+                  if (key is ValueKey<int>) {
+                    final idx = key.value;
+                    return (idx >= 0 && idx < list.length) ? idx : null;
+                  }
+                  return null;
+                },
+                itemCount: list.length,
+                separatorBuilder: (ctx, i) => const Divider(),
+                itemBuilder: (ctx, i) {
+                  var item = list[i];
+                  Color? rankColor;
+                  if (i == 0) {
+                    rankColor = Colors.amber; // 金
+                  } else if (i == 1) {
+                    rankColor = Colors.grey; // 银
+                  } else if (i == 2) {
+                    rankColor = Colors.orange; // 铜
+                  }
+
+                  // 兼容云端字段 (duration) 和 本地字段 (time)
+                  // API: {username, score, duration}
+                  // Local: {username, score, time}
+                  String timeStr = (item['duration'] ?? item['time'] ?? 0)
+                      .toString();
+
+                  return RepaintBoundary(
+                    key: ValueKey<int>(i),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor:
+                            rankColor ?? Theme.of(context).colorScheme.primary,
+                        foregroundColor: rankColor != null
+                            ? Colors.white
+                            : Colors.black87,
+                        child: Text(
+                          "${i + 1}",
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      title: Text(
+                        item['username'] ?? 'Unknown',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      subtitle: Text("用时: $timeStr秒"),
+                      trailing: Text(
+                        "${item['score']}分",
+                        style: const TextStyle(
+                          fontSize: 20,
+                          color: Colors.indigo,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               );
             },
           );
@@ -226,30 +235,33 @@ class _HistoryScreenState extends State<HistoryScreen> {
         child: FutureBuilder<List<String>>(
           future: _historyFuture,
           builder: (context, snapshot) {
-            if (!snapshot.hasData) {
-              return AppSkeletonListPage(
+            return AppSkeletonSwitcher(
+              isLoading: !snapshot.hasData,
+              skeletonBuilder: (_) => AppSkeletonListPage(
                 topPadding: topBarHeight + 10,
                 itemCount: 6,
                 itemHeight: 68,
-              );
-            }
-            var list = snapshot.data!;
-            if (list.isEmpty) return const Center(child: Text("暂无历史记录"));
+              ),
+              childBuilder: (_) {
+                var list = snapshot.data!;
+                if (list.isEmpty) return const Center(child: Text("暂无历史记录"));
 
-            return ListView.builder(
-              padding: EdgeInsets.fromLTRB(10, topBarHeight + 10, 10, 10),
-              itemCount: list.length,
-              itemBuilder: (ctx, i) {
-                return Card(
-                  elevation: 2,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Text(
-                      list[i],
-                      style: const TextStyle(fontSize: 14, height: 1.5),
-                    ),
-                  ),
+                return ListView.builder(
+                  padding: EdgeInsets.fromLTRB(10, topBarHeight + 10, 10, 10),
+                  itemCount: list.length,
+                  itemBuilder: (ctx, i) {
+                    return Card(
+                      elevation: 2,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: Text(
+                          list[i],
+                          style: const TextStyle(fontSize: 14, height: 1.5),
+                        ),
+                      ),
+                    );
+                  },
                 );
               },
             );

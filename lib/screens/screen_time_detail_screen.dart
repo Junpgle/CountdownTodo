@@ -474,32 +474,34 @@ class _ScreenTimeDetailScreenState extends State<ScreenTimeDetailScreen> {
           // The app bar is transparent and paints above the body. Reserve its
           // full height so the first filter and summary cards stay visible.
           padding: EdgeInsets.only(top: topBarHeight),
-          child: _isLoading
-              ? const AppSkeletonDashboardPage(
-                  maxWidth: 1400,
-                  showFilterChips: true,
-                  showMetricGrid: true,
-                  showChart: true,
-                  listCount: 6,
-                  wideLayout: AppSkeletonDashboardWideLayout.splitColumns,
-                  wideBreakpoint: 900,
-                  leftFlex: 4,
-                  rightFlex: 5,
-                  wideListColumns: 3,
-                  wideHorizontalPadding: 20,
-                )
-              : Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 1400),
-                    child: MediaQuery.removePadding(
-                      context: context,
-                      removeTop: true,
-                      removeBottom: true,
-                      child: _buildMainContent(),
-                    ),
-                  ),
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoading,
+            skeletonBuilder: (_) => const AppSkeletonDashboardPage(
+              maxWidth: 1400,
+              showFilterChips: true,
+              showMetricGrid: true,
+              showChart: true,
+              listCount: 6,
+              wideLayout: AppSkeletonDashboardWideLayout.splitColumns,
+              wideBreakpoint: 900,
+              leftFlex: 4,
+              rightFlex: 5,
+              wideListColumns: 3,
+              wideHorizontalPadding: 20,
+            ),
+            childBuilder: (_) => Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1400),
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeTop: true,
+                  removeBottom: true,
+                  child: _buildMainContent(),
                 ),
+              ),
+            ),
+          ),
         ),
       ),
     );

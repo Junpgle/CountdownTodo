@@ -38,6 +38,8 @@ class AnimationConfigService {
 
   static bool get skeletonScreenEnabled =>
       PageTransitions.skeletonScreenEnabledNotifier.value;
+
+  static bool get animationsEnabled => PageTransitions.animationsEnabled;
   static const String _keyEnablePredictiveBack = 'enable_predictive_back';
   static const String _keyAnimationDuration = 'animation_duration';
   static const String _keyPageLayerDepth = 'page_layer_depth';

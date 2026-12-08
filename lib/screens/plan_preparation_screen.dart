@@ -728,76 +728,81 @@ class _PlanPreparationScreenState extends State<PlanPreparationScreen> {
   }
 
   Widget _resultSection(ColorScheme colors, ThemeData theme) {
-    if (_searching) {
-      return const AppSkeletonSheetList(
+    return AppSkeletonSwitcher(
+      isLoading: _searching,
+      expand: false,
+      slideOffset: 6.0,
+      skeletonBuilder: (_) => const AppSkeletonSheetList(
         itemCount: 3,
         itemHeight: 56,
         shrinkWrap: true,
         padding: EdgeInsets.symmetric(vertical: 8),
-      );
-    }
-    final result = _result;
-    if (result == null) return const SizedBox.shrink();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _weekNavigation(theme),
-        if (_appOnly)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text(
-              '仅检查应用内日程 · 未计入手机日历',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.tertiary,
+      ),
+      childBuilder: (_) {
+        final result = _result;
+        if (result == null) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _weekNavigation(theme),
+            if (_appOnly)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '仅检查应用内日程 · 未计入手机日历',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.tertiary,
+                  ),
+                ),
               ),
-            ),
-          ),
-        if (result.selections.isEmpty)
-          Card(
-            color: colors.surfaceContainerLow,
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.event_busy_rounded,
-                    color: colors.onSurfaceVariant,
+            if (result.selections.isEmpty)
+              Card(
+                color: colors.surfaceContainerLow,
+                child: Padding(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.event_busy_rounded,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        '这段时间没有连续 $_minutes 分钟的可用时段',
+                        style: theme.textTheme.titleSmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '可以调整预计用时、查看下一周，或到时间轴手动拖动安排。',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '这段时间没有连续 $_minutes 分钟的可用时段',
-                    style: theme.textTheme.titleSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '可以调整预计用时、查看下一周，或到时间轴手动拖动安排。',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                ),
+              )
+            else ...[
+              Text(
+                '推荐时段 · ${result.selections.length} 个',
+                style: theme.textTheme.titleSmall,
               ),
-            ),
-          )
-        else ...[
-          Text(
-            '推荐时段 · ${result.selections.length} 个',
-            style: theme.textTheme.titleSmall,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            result.coverage,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (var i = 0; i < result.selections.length; i++)
-            _candidateCard(result.selections[i], i, colors, theme),
-        ],
-      ],
+              const SizedBox(height: 4),
+              Text(
+                result.coverage,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (var i = 0; i < result.selections.length; i++)
+                _candidateCard(result.selections[i], i, colors, theme),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -808,87 +813,84 @@ class _PlanPreparationScreenState extends State<PlanPreparationScreen> {
     return Scaffold(
       key: const ValueKey('fixed-schedule-preparation-screen'),
       appBar: AppBar(title: const Text('安排准备时间')),
-      body: _loading
-          ? const AppSkeletonFormPage(fieldCount: 4)
-          : SafeArea(
-              child: _error != null
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.sync_problem_rounded,
-                              color: colors.error,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(_error!, textAlign: TextAlign.center),
-                            const SizedBox(height: 12),
-                            FilledButton.tonalIcon(
-                              onPressed: _load,
-                              icon: const Icon(Icons.refresh_rounded),
-                              label: const Text('重新读取'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )
-                  : ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      body: AppSkeletonSwitcher(
+        isLoading: _loading,
+        skeletonBuilder: (_) => const AppSkeletonFormPage(fieldCount: 4),
+        childBuilder: (_) => SafeArea(
+          child: _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        _eventCard(colors, theme),
-                        _durationCard(colors, theme),
-                        _existingPlansCard(colors, theme),
-                        if (_calendarFailure != null)
-                          Card(
-                            color: colors.errorContainer,
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '手机日历暂不可用',
-                                    style: theme.textTheme.titleSmall?.copyWith(
-                                      color: colors.onErrorContainer,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    _calendarFailure!,
-                                    style: TextStyle(
-                                      color: colors.onErrorContainer,
-                                    ),
-                                  ),
-                                  Align(
-                                    alignment: Alignment.centerRight,
-                                    child: TextButton(
-                                      onPressed: _useAppOnly,
-                                      child: const Text('仅检查应用内日程'),
-                                    ),
-                                  ),
-                                ],
+                        Icon(Icons.sync_problem_rounded, color: colors.error),
+                        const SizedBox(height: 12),
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 12),
+                        FilledButton.tonalIcon(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('重新读取'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  children: [
+                    _eventCard(colors, theme),
+                    _durationCard(colors, theme),
+                    _existingPlansCard(colors, theme),
+                    if (_calendarFailure != null)
+                      Card(
+                        color: colors.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '手机日历暂不可用',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.onErrorContainer,
+                                ),
                               ),
-                            ),
-                          ),
-                        if (_error != null)
-                          Card(
-                            color: colors.errorContainer,
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Text(
-                                _error!,
+                              const SizedBox(height: 4),
+                              Text(
+                                _calendarFailure!,
                                 style: TextStyle(
                                   color: colors.onErrorContainer,
                                 ),
                               ),
-                            ),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _useAppOnly,
+                                  child: const Text('仅检查应用内日程'),
+                                ),
+                              ),
+                            ],
                           ),
-                        _resultSection(colors, theme),
-                      ],
-                    ),
-            ),
+                        ),
+                      ),
+                    if (_error != null)
+                      Card(
+                        color: colors.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            _error!,
+                            style: TextStyle(color: colors.onErrorContainer),
+                          ),
+                        ),
+                      ),
+                    _resultSection(colors, theme),
+                  ],
+                ),
+        ),
+      ),
       bottomNavigationBar: _loading || _error != null
           ? null
           : SafeArea(

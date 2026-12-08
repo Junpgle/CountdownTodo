@@ -168,39 +168,44 @@ class _ThirtyDayChallengeScreenState extends State<ThirtyDayChallengeScreen>
                 ),
               ],
             ),
-      body: state == null
-          ? AppSkeletonCalendarPage(
-              topPadding: floatingGlassTopBarHeight(context) + 12,
-              maxWidth: 920,
-              gridColumns: 6,
-              gridRows: 5,
-            )
-          : AnimatedBuilder(
-              animation: _entranceController,
-              child: _showWelcome
-                  ? _buildWelcomeBody()
-                  : FloatingGlassTopBarContentFade(
-                      topBarHeight: kToolbarHeight,
-                      child: Padding(
-                        padding: EdgeInsets.only(
-                          top: floatingGlassTopBarHeight(context),
-                        ),
-                        child: _buildBody(state),
+      body: AppSkeletonSwitcher(
+        isLoading: state == null,
+        skeletonBuilder: (_) => AppSkeletonCalendarPage(
+          topPadding: floatingGlassTopBarHeight(context) + 12,
+          maxWidth: 920,
+          gridColumns: 6,
+          gridRows: 5,
+        ),
+        childBuilder: (_) {
+          final currentState = state!;
+          return AnimatedBuilder(
+            animation: _entranceController,
+            child: _showWelcome
+                ? _buildWelcomeBody()
+                : FloatingGlassTopBarContentFade(
+                    topBarHeight: kToolbarHeight,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: floatingGlassTopBarHeight(context),
                       ),
+                      child: _buildBody(currentState),
                     ),
-              builder: (context, child) {
-                if (_entranceController.value >= 0.999) {
-                  return child!;
-                }
-                return FadeTransition(
-                  opacity: _entranceAnimation,
-                  child: SlideTransition(
-                    position: _entranceSlideAnimation,
-                    child: child,
                   ),
-                );
-              },
-            ),
+            builder: (context, child) {
+              if (_entranceController.value >= 0.999) {
+                return child!;
+              }
+              return FadeTransition(
+                opacity: _entranceAnimation,
+                child: SlideTransition(
+                  position: _entranceSlideAnimation,
+                  child: child,
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 }

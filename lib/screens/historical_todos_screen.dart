@@ -1671,8 +1671,9 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
                 style: floatingGlassPlainIconButtonStyle(),
                 icon: const Icon(Icons.refresh_rounded),
                 tooltip: '重新扫描',
-                onPressed:
-                    _isLoading || _busyId != null ? null : () => _loadData(),
+                onPressed: _isLoading || _busyId != null
+                    ? null
+                    : () => _loadData(),
               ),
             ],
           ),
@@ -1692,33 +1693,35 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                showFilterChips: true,
-                itemCount: 6,
-                itemHeight: 84,
-              )
-            : _loadFailed
-            ? ManagementPage(
-                topPadding: topBarHeight,
-                children: [
-                  ManagementLoadError(
-                    title: '暂时无法加载待办',
-                    description: '请重试，已保存的待办不会受影响。',
-                    onRetry: () => _loadData(),
-                  ),
-                ],
-              )
-            : TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildList(_history, 0, topBarHeight),
-                  _buildList(_deletedTodos, 1, topBarHeight),
-                  _buildList(_orphanTodos, 2, topBarHeight),
-                  _buildList(_skippedTodos, 3, topBarHeight),
-                ],
-              ),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            showFilterChips: true,
+            itemCount: 6,
+            itemHeight: 84,
+          ),
+          childBuilder: (_) => _loadFailed
+              ? ManagementPage(
+                  topPadding: topBarHeight,
+                  children: [
+                    ManagementLoadError(
+                      title: '暂时无法加载待办',
+                      description: '请重试，已保存的待办不会受影响。',
+                      onRetry: () => _loadData(),
+                    ),
+                  ],
+                )
+              : TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildList(_history, 0, topBarHeight),
+                    _buildList(_deletedTodos, 1, topBarHeight),
+                    _buildList(_orphanTodos, 2, topBarHeight),
+                    _buildList(_skippedTodos, 3, topBarHeight),
+                  ],
+                ),
+        ),
       ),
       bottomNavigationBar: _tabController.index == 1 && _isTrashSelectionMode
           ? _buildTrashSelectionBar()

@@ -5,6 +5,7 @@ import '../storage_service.dart';
 import '../models.dart';
 import 'api_service.dart';
 import 'course_service.dart';
+import 'secure_storage_service.dart';
 
 class MigrationService {
   /// 一键迁移：从旧 Cloudflare D1 拉取数据，推送到新阿里云 ECS。
@@ -176,7 +177,9 @@ class MigrationService {
       // 覆盖本地存的凭证。必须使用统一的会话 Key，确保重启后能恢复登录状态。
       await prefs.remove(StorageService.keyAuthToken);
       if (newToken.isNotEmpty) {
-        await prefs.setString(StorageService.keyAuthToken, newToken);
+        await SecureStorageService.write(StorageService.keyAuthToken, newToken);
+      } else {
+        await SecureStorageService.delete(StorageService.keyAuthToken);
       }
       await prefs.setInt('current_user_id', newUserId);
       ApiService.setSession(token: newToken, userId: newUserId);

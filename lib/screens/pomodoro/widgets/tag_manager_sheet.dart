@@ -47,78 +47,19 @@ class _TagManagerSheetState extends State<TagManagerSheet>
   }
 
   void _addTag() {
-    final ctrl = TextEditingController();
-    String pickedColor = _presetColors[0];
     showAppDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, sd) => AlertDialog(
-          title: const Text('新增标签'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: ctrl,
-                decoration: InputDecoration(
-                  labelText: '标签名称',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: _presetColors.map((c) {
-                  final col = AppColorUtils.parseHex(c);
-                  return GestureDetector(
-                    onTap: () => sd(() => pickedColor = c),
-                    child: CircleAvatar(
-                      radius: 18,
-                      backgroundColor: col,
-                      child: pickedColor == c
-                          ? const Icon(
-                              Icons.check,
-                              color: Colors.white,
-                              size: 20,
-                            )
-                          : null,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (ctrl.text.trim().isNotEmpty) {
-                  final tag = PomodoroTag(
-                    name: ctrl.text.trim(),
-                    color: pickedColor,
-                  );
-                  final index = _tags.length;
-                  setState(() => _tags.add(tag));
-                  _listKey.currentState?.insertItem(
-                    index,
-                    duration: const Duration(milliseconds: 300),
-                  );
-                  widget.onChanged(_tags, _selected);
-                  Navigator.pop(ctx);
-                }
-              },
-              child: const Text('添加'),
-            ),
-          ],
-        ),
+      builder: (_) => _AddTagDialog(
+        presetColors: _presetColors,
+        onSubmit: (tag) {
+          final index = _tags.length;
+          setState(() => _tags.add(tag));
+          _listKey.currentState?.insertItem(
+            index,
+            duration: const Duration(milliseconds: 300),
+          );
+          widget.onChanged(_tags, _selected);
+        },
       ),
     );
   }
@@ -295,6 +236,88 @@ class _TagManagerSheetState extends State<TagManagerSheet>
           const SizedBox(height: 24),
         ],
       ),
+    );
+  }
+}
+
+class _AddTagDialog extends StatefulWidget {
+  final List<String> presetColors;
+  final ValueChanged<PomodoroTag> onSubmit;
+
+  const _AddTagDialog({required this.presetColors, required this.onSubmit});
+
+  @override
+  State<_AddTagDialog> createState() => _AddTagDialogState();
+}
+
+class _AddTagDialogState extends State<_AddTagDialog> {
+  final TextEditingController _ctrl = TextEditingController();
+  late String _pickedColor;
+
+  @override
+  void initState() {
+    super.initState();
+    _pickedColor = widget.presetColors.first;
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('新增标签'),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _ctrl,
+            decoration: InputDecoration(
+              labelText: '标签名称',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: widget.presetColors.map((c) {
+              final col = AppColorUtils.parseHex(c);
+              return GestureDetector(
+                onTap: () => setState(() => _pickedColor = c),
+                child: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: col,
+                  child: _pickedColor == c
+                      ? const Icon(Icons.check, color: Colors.white, size: 20)
+                      : null,
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _ctrl.text.trim();
+            if (name.isEmpty) return;
+            widget.onSubmit(PomodoroTag(name: name, color: _pickedColor));
+            Navigator.pop(context);
+          },
+          child: const Text('添加'),
+        ),
+      ],
     );
   }
 }

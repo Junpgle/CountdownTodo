@@ -313,6 +313,14 @@ mixin _HomeDashboardAiMixin on _HomeDashboardStateBase {
               ?.whereType<CourseItem>()
               .toList() ??
           const [],
+      loadNearTermCourses: () {
+        final today = CalendarDateMath.dateOnly(DateTime.now());
+        return CourseService.getCoursesForDateRange(
+          widget.username,
+          from: today,
+          to: CalendarDateMath.addDays(today, 2),
+        );
+      },
       loadTodayPomodoroRecords: PomodoroService.getTodayRecords,
       loadYesterdayPomodoroRecords: PomodoroService.getYesterdayRecords,
       loadTodayTimeLogs: () async {

@@ -363,7 +363,14 @@ class _FixedScheduleRelatedTodoPickerScreenState
                 ],
               ),
             ),
-            Expanded(child: _buildList(context, rows)),
+            Expanded(
+              child: AppSkeletonSwitcher(
+                isLoading: _loading,
+                skeletonBuilder: (_) =>
+                    const AppSkeletonListPage(itemCount: 6, itemHeight: 72),
+                childBuilder: (_) => _buildList(context, rows),
+              ),
+            ),
           ],
         ),
       ),
@@ -399,9 +406,6 @@ class _FixedScheduleRelatedTodoPickerScreenState
 
   Widget _buildList(BuildContext context, List<_RelatedTodoRow> rows) {
     final scheme = Theme.of(context).colorScheme;
-    if (_loading) {
-      return const AppSkeletonListPage(itemCount: 6, itemHeight: 72);
-    }
     if (_loadError != null) {
       return Center(
         child: Padding(

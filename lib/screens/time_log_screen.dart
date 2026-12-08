@@ -19,6 +19,7 @@ import '../utils/todo_recurrence_picker.dart';
 import '../utils/theme_color_tokens.dart';
 import '../utils/time_log_range_math.dart';
 import '../widgets/app_detail_widgets.dart';
+import '../widgets/app_skeleton.dart';
 
 import 'dart:ui' as ui;
 
@@ -156,8 +157,14 @@ enum _EntryMode { log, plan }
 class TimeLogScreen extends StatefulWidget {
   final String username;
   final String? initialTagUuid; // 🚀 从搜索跳转时，自动打开对应标签的统计面板
+  final bool openAddEntryOnInit;
 
-  const TimeLogScreen({super.key, required this.username, this.initialTagUuid});
+  const TimeLogScreen({
+    super.key,
+    required this.username,
+    this.initialTagUuid,
+    this.openAddEntryOnInit = false,
+  });
 
   @override
   State<TimeLogScreen> createState() => _TimeLogScreenState();
@@ -184,9 +191,10 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
   bool _showCoachMarks = false;
   int _loadGeneration = 0;
   bool _didOpenInitialTag = false;
+  bool _didOpenInitialAddEntry = false;
 
   void _checkCoachMarks() async {
-    if (!mounted || _showCoachMarks) return;
+    if (!mounted || _showCoachMarks || widget.openAddEntryOnInit) return;
 
     final hasShown = await FeatureTipService.hasTipBeenShown('time_log_guide');
     if (hasShown || !mounted) return;
@@ -252,6 +260,33 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
         timeLogs: _allLogs,
         pomodoros: _allPomodoros,
         existingLog: log,
+        onSave: _saveTimeLog,
+      ),
+    );
+  }
+
+  void _openQuickAddTimeLog() {
+    final now = DateTime.now();
+    final end = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      now.hour,
+      (now.minute ~/ 5) * 5,
+    );
+    final start = end.subtract(const Duration(minutes: 30));
+    showAppModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (_) => TimeLogEntrySheet(
+        initialStart: start,
+        initialEnd: end,
+        tags: _tags,
+        timeLogs: _allLogs,
+        pomodoros: _allPomodoros,
         onSave: _saveTimeLog,
       ),
     );
@@ -444,6 +479,13 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
             .where((t) => t.uuid == widget.initialTagUuid)
             .firstOrNull;
         if (tag != null && mounted) _showTagDetail(tag);
+      });
+    }
+
+    if (widget.openAddEntryOnInit && !_didOpenInitialAddEntry) {
+      _didOpenInitialAddEntry = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openQuickAddTimeLog();
       });
     }
   }
@@ -771,68 +813,71 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
         ),
         body: Padding(
           padding: EdgeInsets.only(top: contentTopInset),
-          child: _isLoading
-              ? _buildSkeleton()
-              : _view == _ViewMode.week
-              ? _WeekView(
-                  weekStart: _weekStart,
-                  logs: _allLogs,
-                  pomodoros: _allPomodoros,
-                  schedules: _allMappedSchedules,
-                  tags: _tags,
-                  onDayTap: (d) => _goDay(d),
-                  onTagTap: _showTagDetail,
-                  onManageTags: _showTagManager,
-                  onAddLog: () => _goDay(DateTime.now(), mode: _DayMode.edit),
-                  onPomodoroTap: _showPomodoroDetail,
-                  onTimeLogTap: _showTimeLogDetail,
-                  onScheduleTap: _showScheduleDetail,
-                  onAggregatedSchedulesTap: _showAggregatedScheduleSheet,
-                  username: widget.username,
-                )
-              : _dayMode == _DayMode.view
-              ? _DayGridView(
-                  date: _focusedDate,
-                  logs: _allLogs,
-                  pomodoros: _allPomodoros,
-                  schedules: _allMappedSchedules,
-                  tags: _tags,
-                  onPomodoroTap: _showPomodoroDetail,
-                  onTimeLogTap: _showTimeLogDetail,
-                  onScheduleTap: _showScheduleDetail,
-                  onSwitchEdit: () => setState(() => _dayMode = _DayMode.edit),
-                )
-              : _DayView(
-                  date: _focusedDate,
-                  crossDay: _crossDay,
-                  logs: _allLogs,
-                  planBlocks: _allPlanBlocks,
-                  schedules: _allMappedSchedules,
-                  pomodoros: _allPomodoros,
-                  tags: _tags,
-                  todos: _allTodos,
-                  todoGroups: _allTodoGroups,
-                  username: widget.username,
-                  entryMode: _entryMode,
-                  onEntryModeChanged: (mode) =>
-                      setState(() => _entryMode = mode),
-                  onBack: _goWeek,
-                  onCrossDayChanged: (v) => setState(() => _crossDay = v),
-                  onSaveLog: (log) async {
-                    final result = await _saveTimeLog(log);
-                    if (result.isSaved && mounted) {
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoading,
+            skeletonBuilder: (_) => _buildSkeleton(),
+            childBuilder: (_) => _view == _ViewMode.week
+                ? _WeekView(
+                    weekStart: _weekStart,
+                    logs: _allLogs,
+                    pomodoros: _allPomodoros,
+                    schedules: _allMappedSchedules,
+                    tags: _tags,
+                    onDayTap: (d) => _goDay(d),
+                    onTagTap: _showTagDetail,
+                    onManageTags: _showTagManager,
+                    onAddLog: () => _goDay(DateTime.now(), mode: _DayMode.edit),
+                    onPomodoroTap: _showPomodoroDetail,
+                    onTimeLogTap: _showTimeLogDetail,
+                    onScheduleTap: _showScheduleDetail,
+                    onAggregatedSchedulesTap: _showAggregatedScheduleSheet,
+                    username: widget.username,
+                  )
+                : _dayMode == _DayMode.view
+                ? _DayGridView(
+                    date: _focusedDate,
+                    logs: _allLogs,
+                    pomodoros: _allPomodoros,
+                    schedules: _allMappedSchedules,
+                    tags: _tags,
+                    onPomodoroTap: _showPomodoroDetail,
+                    onTimeLogTap: _showTimeLogDetail,
+                    onScheduleTap: _showScheduleDetail,
+                    onSwitchEdit: () =>
+                        setState(() => _dayMode = _DayMode.edit),
+                  )
+                : _DayView(
+                    date: _focusedDate,
+                    crossDay: _crossDay,
+                    logs: _allLogs,
+                    planBlocks: _allPlanBlocks,
+                    schedules: _allMappedSchedules,
+                    pomodoros: _allPomodoros,
+                    tags: _tags,
+                    todos: _allTodos,
+                    todoGroups: _allTodoGroups,
+                    username: widget.username,
+                    entryMode: _entryMode,
+                    onEntryModeChanged: (mode) =>
+                        setState(() => _entryMode = mode),
+                    onBack: _goWeek,
+                    onCrossDayChanged: (v) => setState(() => _crossDay = v),
+                    onSaveLog: (log) async {
+                      final result = await _saveTimeLog(log);
+                      if (result.isSaved && mounted) {
+                        setState(() => _dayMode = _DayMode.view);
+                      }
+                      return result;
+                    },
+                    onSavePlanBlock: (block) {
+                      _addPlanBlock(block);
                       setState(() => _dayMode = _DayMode.view);
-                    }
-                    return result;
-                  },
-                  onSavePlanBlock: (block) {
-                    _addPlanBlock(block);
-                    setState(() => _dayMode = _DayMode.view);
-                  },
-                  onPomodoroTap: _showPomodoroDetail,
-                  onDeleteLog: _deleteLog,
-                  onDeletePlanBlock: _deletePlanBlock,
-                ),
+                    },
+                    onPomodoroTap: _showPomodoroDetail,
+                    onDeleteLog: _deleteLog,
+                    onDeletePlanBlock: _deletePlanBlock,
+                  ),
+          ),
         ),
       ),
     );

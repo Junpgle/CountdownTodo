@@ -101,10 +101,13 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
   final Map<String, String> _categoryDisplayNameCache = {};
   final Map<String, String> _paymentMethodDisplayNameCache = {};
   late final TextEditingController _keywordController;
+  late final FocusNode _searchFocusNode;
   late String _localKeyword;
   FinanceTransactionType? _localFilterType;
   Set<String> _localCategoryUuids = <String>{};
   DateTimeRange? _localDateRange;
+  bool _searchExpanded = false;
+  bool _filtersExpanded = false;
   final Set<String> _selectedTransactionUuids = <String>{};
   bool _selectionMode = false;
   bool _hasCommittedSelection = false;
@@ -142,6 +145,10 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
     return _cardKeys.putIfAbsent(transaction.uuid, GlobalKey.new);
   }
 
+  bool get _showSearchBar => _searchExpanded || keyword.isNotEmpty;
+  bool get _hasActiveFilters => filterType != null || categoryUuids.isNotEmpty;
+  bool get _showFilterBar => _filtersExpanded || _hasActiveFilters;
+
   @override
   void initState() {
     super.initState();
@@ -154,6 +161,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
             : <String>{widget.categoryUuid!});
     _localDateRange = widget.dateRange;
     _keywordController = TextEditingController(text: widget.keyword);
+    _searchFocusNode = FocusNode();
   }
 
   @override
@@ -190,7 +198,25 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
   @override
   void dispose() {
     _keywordController.dispose();
+    _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  void _toggleSearch() {
+    if (_showSearchBar) {
+      _searchFocusNode.unfocus();
+      if (keyword.isNotEmpty) _updateKeyword('');
+      setState(() => _searchExpanded = false);
+      return;
+    }
+    setState(() => _searchExpanded = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _searchFocusNode.requestFocus();
+    });
+  }
+
+  void _toggleFilters() {
+    setState(() => _filtersExpanded = !_filtersExpanded);
   }
 
   String _categoryDisplayName(String? categoryUuid) {
@@ -465,36 +491,45 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
     final month = widget.month ?? now;
     final canShiftPrevious = _canShiftLedgerPeriod(-1);
     final canShiftNext = _canShiftLedgerPeriod(1);
-    final isCustomRange = dateRange != null;
+    final selectedRange = dateRange;
+    final isCustomRange = selectedRange != null;
 
-    final String title = '${month.year}年${month.month}月';
-    final String subtitle = isCustomRange ? '自定义区间' : '月账单';
+    final String title;
+    if (!isCustomRange) {
+      title = '${month.year}年${month.month}月';
+    } else if (selectedRange.start.year == selectedRange.end.year &&
+        selectedRange.start.year == month.year) {
+      title =
+          '${selectedRange.start.month}/${selectedRange.start.day}–${selectedRange.end.month}/${selectedRange.end.day}';
+    } else {
+      title = '${dateKey(selectedRange.start)}–${dateKey(selectedRange.end)}';
+    }
 
     return Container(
-      height: 46,
+      height: 38,
       margin: margin,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: colorScheme.outlineVariant.withValues(alpha: 0.35),
           width: 0.8,
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Row(
         children: [
           IconButton(
             key: const ValueKey('finance-ledger-period-previous'),
             tooltip: isCustomRange ? '前一周期' : '上个月',
             style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.5,
-              ),
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(32, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             onPressed: canShiftPrevious ? () => _shiftLedgerPeriod(-1) : null,
-            icon: const Icon(Icons.chevron_left_rounded, size: 20),
+            icon: const Icon(Icons.chevron_left_rounded, size: 18),
           ),
           Expanded(
             child: InkWell(
@@ -502,7 +537,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
               borderRadius: BorderRadius.circular(10),
               onTap: _pickDateRange,
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
@@ -514,39 +549,20 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.2,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.1,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 2),
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 18,
+                      size: 16,
                       color: colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1.5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: colorScheme.primary,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
                     if (isCustomRange) ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       GestureDetector(
                         key: const ValueKey('finance-ledger-period-reset'),
                         onTap: _resetDateRange,
@@ -562,7 +578,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
                             ),
                             child: Icon(
                               Icons.close_rounded,
-                              size: 14,
+                              size: 13,
                               color: colorScheme.onSurfaceVariant,
                             ),
                           ),
@@ -578,21 +594,139 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
             key: const ValueKey('finance-ledger-period-next'),
             tooltip: isCustomRange ? '后一周期' : '下个月',
             style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.5,
-              ),
-              padding: const EdgeInsets.all(6),
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(32, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
+            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
             onPressed: canShiftNext ? () => _shiftLedgerPeriod(1) : null,
-            icon: const Icon(Icons.chevron_right_rounded, size: 20),
+            icon: const Icon(Icons.chevron_right_rounded, size: 18),
           ),
         ],
       ),
     );
   }
 
+  Widget _buildToolbarIconButton(
+    BuildContext context, {
+    required Key buttonKey,
+    required IconData icon,
+    required String tooltip,
+    required bool active,
+    bool showDot = false,
+    required VoidCallback onTap,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final bgColor = active
+        ? colorScheme.primaryContainer
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45);
+    final fgColor = active ? colorScheme.primary : colorScheme.onSurfaceVariant;
+    final borderColor = active
+        ? colorScheme.primary.withValues(alpha: 0.35)
+        : colorScheme.outlineVariant.withValues(alpha: 0.35);
+
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: borderColor, width: 0.8),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: buttonKey,
+          onTap: onTap,
+          child: SizedBox(
+            width: 38,
+            height: 38,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(icon, size: 19, color: fgColor),
+                if (showDot)
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactSearchField(
+    BuildContext context, {
+    bool showCloseWhenEmpty = false,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return TextField(
+      controller: _keywordController,
+      focusNode: _searchFocusNode,
+      onChanged: _updateKeyword,
+      style: const TextStyle(fontSize: 13.5),
+      decoration: InputDecoration(
+        hintText: '搜索商家、备注、分类、关联账户或日期',
+        hintStyle: const TextStyle(fontSize: 13),
+        prefixIcon: const Icon(Icons.search_rounded, size: 18),
+        prefixIconConstraints: const BoxConstraints(
+          minWidth: 34,
+          minHeight: 34,
+        ),
+        suffixIcon: keyword.isNotEmpty
+            ? IconButton(
+                tooltip: '清空搜索',
+                onPressed: () => _updateKeyword(''),
+                icon: const Icon(Icons.clear_rounded, size: 17),
+              )
+            : showCloseWhenEmpty
+            ? IconButton(
+                tooltip: '收起搜索',
+                onPressed: () {
+                  _searchFocusNode.unfocus();
+                  setState(() => _searchExpanded = false);
+                },
+                icon: const Icon(Icons.close_rounded, size: 17),
+              )
+            : null,
+        suffixIconConstraints: const BoxConstraints(
+          minWidth: 34,
+          minHeight: 34,
+        ),
+        filled: true,
+        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+            width: 0.8,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickCategories() async {
-    final selected = await showDialog<Set<String>>(
+    final selected = await showAppDialog<Set<String>>(
       context: context,
       builder: (context) => _FinanceLedgerCategoryPickerDialog(
         categories: categories,
@@ -721,10 +855,11 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
     final summaryPanelMaxHeight = math
         .min(260.0, math.max(140.0, screenSize.height * 0.40))
         .toDouble();
+    final summaryReservedHeight = !_summaryExpanded
+        ? 56.0
+        : (_selectionMode || _hasCommittedSelection ? 160.0 : 92.0);
     final listBottomPadding =
-        financeBottomContentPaddingFor(context) +
-        (_summaryExpanded ? summaryPanelMaxHeight : 56.0) +
-        16;
+        financeBottomContentPaddingFor(context) + summaryReservedHeight + 12;
     final dayGroups = _groupFinanceTransactionsByDay(filtered, asOfAt: nowAt);
     final ledgerRows = <_FinanceLedgerRow>[];
     for (var groupIndex = 0; groupIndex < dayGroups.length; groupIndex++) {
@@ -759,36 +894,32 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
             LayoutBuilder(
               builder: (context, constraints) {
                 final isWide = constraints.maxWidth >= 640;
-                final searchField = TextField(
-                  controller: _keywordController,
-                  onChanged: _updateKeyword,
-                  decoration: InputDecoration(
-                    hintText: '搜索商家、备注、分类、关联账户或日期',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: keyword.isEmpty
-                        ? null
-                        : IconButton(
-                            onPressed: () => _updateKeyword(''),
-                            icon: const Icon(Icons.clear),
-                          ),
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                  ),
+                final filterButton = _buildToolbarIconButton(
+                  context,
+                  buttonKey: const ValueKey('finance-ledger-filter-toggle'),
+                  icon: Icons.tune_rounded,
+                  tooltip: _showFilterBar ? '收起筛选' : '筛选账单',
+                  active: _showFilterBar,
+                  showDot: _hasActiveFilters,
+                  onTap: _toggleFilters,
                 );
 
                 if (isWide) {
                   return Padding(
                     padding: EdgeInsets.fromLTRB(
                       16,
-                      widget.topPadding + 12,
+                      widget.topPadding + 6,
                       16,
                       4,
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Expanded(flex: 6, child: searchField),
-                        const SizedBox(width: 12),
+                        Expanded(
+                          flex: 5,
+                          child: _buildCompactSearchField(context),
+                        ),
+                        const SizedBox(width: 8),
                         Expanded(
                           flex: 4,
                           child: _buildPeriodNavigator(
@@ -796,6 +927,8 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
                             margin: EdgeInsets.zero,
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        filterButton,
                       ],
                     ),
                   );
@@ -806,84 +939,129 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         16,
-                        widget.topPadding + 12,
+                        widget.topPadding + 6,
                         16,
                         4,
                       ),
-                      child: searchField,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _buildPeriodNavigator(
+                              context,
+                              margin: EdgeInsets.zero,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          _buildToolbarIconButton(
+                            context,
+                            buttonKey: const ValueKey(
+                              'finance-ledger-search-toggle',
+                            ),
+                            icon: Icons.search_rounded,
+                            tooltip: _showSearchBar ? '收起搜索' : '搜索账单',
+                            active: _showSearchBar,
+                            showDot: keyword.isNotEmpty,
+                            onTap: _toggleSearch,
+                          ),
+                          const SizedBox(width: 6),
+                          filterButton,
+                        ],
+                      ),
                     ),
-                    _buildPeriodNavigator(context),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutCubic,
+                      child: _showSearchBar
+                          ? Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                              child: _buildCompactSearchField(
+                                context,
+                                showCloseWhenEmpty: true,
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ],
                 );
               },
             ),
-            SizedBox(
-              height: 48,
-              child: ListView(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _buildFilterChip(context, '全部', null),
-                  for (final type in FinanceTransactionType.values)
-                    _buildFilterChip(context, type.label, type),
-                  if (widget.onDateRangeChanged != null)
-                    _buildDateRangeFilterChip(context),
-                  _buildCategoryFilterChip(context),
-                ],
-              ),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: _showFilterBar
+                  ? SizedBox(
+                      height: 40,
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 2,
+                        ),
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          _buildFilterChip(context, '全部', null),
+                          for (final type in FinanceTransactionType.values)
+                            _buildFilterChip(context, type.label, type),
+                          _buildCategoryFilterChip(context),
+                        ],
+                      ),
+                    )
+                  : const SizedBox.shrink(),
             ),
             Expanded(
               child: widget.queryError != null
                   ? _buildQueryError(context, widget.queryError!)
-                  : widget.isLoading
-                  ? const AppSkeletonListPage(
-                      topPadding: 12,
-                      itemCount: 6,
-                      itemHeight: 68,
-                    )
-                  : filtered.isEmpty
-                  ? _buildEmptyState(context)
-                  : OptionalLiquidGlassScrollOptimizer(
-                      child: ListView.builder(
-                        padding: EdgeInsets.fromLTRB(
-                          16,
-                          4,
-                          16,
-                          listBottomPadding,
-                        ),
-                        itemCount: ledgerRows.length,
-                        findChildIndexCallback: (key) => keyedRowIndices[key],
-                        itemBuilder: (context, index) {
-                          final row = ledgerRows[index];
-                          if (row.isSpacer) return const SizedBox(height: 8);
-                          final group = row.group;
-                          if (group != null) {
-                            return _buildDayHeader(
-                              context,
-                              group,
-                              hideAmountsDuplicatedByFooter:
-                                  _summaryExpanded &&
-                                  dayGroups.length == 1 &&
-                                  !_selectionMode &&
-                                  !_hasCommittedSelection,
-                            );
-                          }
-                          return _buildTransactionTile(
-                            context,
-                            row.transaction!,
-                            nowAt,
-                            selectionMode: _selectionMode,
-                            selected: _selectedTransactionUuids.contains(
-                              row.transaction!.uuid,
-                            ),
-                            onToggleSelection: () =>
-                                _toggleTransactionSelection(row.transaction!),
-                          );
-                        },
+                  : AppSkeletonSwitcher(
+                      isLoading: widget.isLoading,
+                      skeletonBuilder: (_) => const AppSkeletonListPage(
+                        topPadding: 12,
+                        itemCount: 6,
+                        itemHeight: 68,
                       ),
+                      childBuilder: (_) => filtered.isEmpty
+                          ? _buildEmptyState(context)
+                          : OptionalLiquidGlassScrollOptimizer(
+                              child: ListView.builder(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  4,
+                                  16,
+                                  listBottomPadding,
+                                ),
+                                itemCount: ledgerRows.length,
+                                findChildIndexCallback: (key) =>
+                                    keyedRowIndices[key],
+                                itemBuilder: (context, index) {
+                                  final row = ledgerRows[index];
+                                  if (row.isSpacer) {
+                                    return const SizedBox(height: 6);
+                                  }
+                                  final group = row.group;
+                                  if (group != null) {
+                                    return _buildDayHeader(
+                                      context,
+                                      group,
+                                      hideAmountsDuplicatedByFooter:
+                                          _summaryExpanded &&
+                                          dayGroups.length == 1 &&
+                                          !_selectionMode &&
+                                          !_hasCommittedSelection,
+                                    );
+                                  }
+                                  return _buildTransactionTile(
+                                    context,
+                                    row.transaction!,
+                                    nowAt,
+                                    selectionMode: _selectionMode,
+                                    selected: _selectedTransactionUuids
+                                        .contains(row.transaction!.uuid),
+                                    onToggleSelection: () =>
+                                        _toggleTransactionSelection(
+                                          row.transaction!,
+                                        ),
+                                  );
+                                },
+                              ),
+                            ),
                     ),
             ),
           ],

@@ -301,8 +301,9 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
     final maxWidth = isWide ? 1200.0 : 840.0;
     final horizontalPadding = isWide ? 28.0 : 16.0;
 
-    if (_loading && _todayProgress == null) {
-      return AppSkeletonDashboardPage(
+    return AppSkeletonSwitcher(
+      isLoading: _loading && _todayProgress == null,
+      skeletonBuilder: (_) => AppSkeletonDashboardPage(
         topPadding: topPadding + 8,
         maxWidth: maxWidth,
         showMetricGrid: true,
@@ -314,28 +315,27 @@ class _HabitDetailScreenState extends State<HabitDetailScreen> {
         rightFlex: 2,
         showTopHeaderSpan: true,
         wideHorizontalPadding: 28,
-      );
-    }
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: maxWidth),
-        child: OptionalLiquidGlassScrollOptimizer(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              horizontalPadding,
-              topPadding + 16,
-              horizontalPadding,
-              32,
+      ),
+      childBuilder: (_) => Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: OptionalLiquidGlassScrollOptimizer(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                horizontalPadding,
+                topPadding + 16,
+                horizontalPadding,
+                32,
+              ),
+              children: [
+                _buildHeader(colorScheme),
+                const SizedBox(height: 16),
+                if (isWide)
+                  _buildWideSections(colorScheme)
+                else
+                  ..._buildNarrowSectionChildren(colorScheme),
+              ],
             ),
-            children: [
-              _buildHeader(colorScheme),
-              const SizedBox(height: 16),
-              if (isWide)
-                _buildWideSections(colorScheme)
-              else
-                ..._buildNarrowSectionChildren(colorScheme),
-            ],
           ),
         ),
       ),

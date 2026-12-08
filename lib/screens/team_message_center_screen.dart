@@ -210,35 +210,37 @@ class _TeamMessageCenterScreenState extends State<TeamMessageCenterScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 5,
-                itemHeight: 92,
-              )
-            : RefreshIndicator(
-                onRefresh: _loadAllMessages,
-                child: ManagementPage.builder(
-                  topPadding: topBarHeight,
-                  maxWidth: 900,
-                  itemCount: headerChildren.length + visible.length,
-                  itemBuilder: (context, index) {
-                    if (index < headerChildren.length) {
-                      return headerChildren[index];
-                    }
-                    return _buildMessageCard(
-                      visible[index - headerChildren.length],
-                    );
-                  },
-                  findChildIndexCallback: (key) {
-                    if (key is! ValueKey<String>) return null;
-                    final messageIndex = visibleIndexByMessageKey[key.value];
-                    return messageIndex == null
-                        ? null
-                        : headerChildren.length + messageIndex;
-                  },
-                ),
-              ),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 5,
+            itemHeight: 92,
+          ),
+          childBuilder: (_) => RefreshIndicator(
+            onRefresh: _loadAllMessages,
+            child: ManagementPage.builder(
+              topPadding: topBarHeight,
+              maxWidth: 900,
+              itemCount: headerChildren.length + visible.length,
+              itemBuilder: (context, index) {
+                if (index < headerChildren.length) {
+                  return headerChildren[index];
+                }
+                return _buildMessageCard(
+                  visible[index - headerChildren.length],
+                );
+              },
+              findChildIndexCallback: (key) {
+                if (key is! ValueKey<String>) return null;
+                final messageIndex = visibleIndexByMessageKey[key.value];
+                return messageIndex == null
+                    ? null
+                    : headerChildren.length + messageIndex;
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

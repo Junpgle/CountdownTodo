@@ -71,6 +71,7 @@ void main() {
         home: FixedScheduleDetailScreen(
           username: 'tester',
           item: item,
+          clock: () => DateTime(2026, 12, 3, 12),
           onCreateRelatedTodo: (todo, baseline) async =>
               FixedScheduleTodoSaveResult(schedule: baseline),
         ),
@@ -138,6 +139,7 @@ void main() {
         home: FixedScheduleDetailScreen(
           username: 'tester',
           item: item,
+          clock: () => DateTime(2026, 12, 3, 12),
           loadRelatedTodos: loadRelatedTodos,
           loadRelatedFixedSchedules: (_, _) async => [item],
           getCurrentUsername: () async => 'tester',
@@ -361,6 +363,7 @@ void main() {
         home: FixedScheduleDetailScreen(
           username: 'tester',
           item: item,
+          clock: () => DateTime(2026, 12, 3, 12),
           loadRelatedTodos: (_) async => createdTodos,
           onCreateRelatedTodo: (todo, baseline) async {
             createdTodos.add(todo);
@@ -546,6 +549,7 @@ void main() {
         home: FixedScheduleDetailScreen(
           username: 'tester',
           item: item,
+          clock: () => DateTime(2026, 12, 3, 12),
           onCreateRelatedTodo: (todo, baseline) async =>
               FixedScheduleTodoSaveResult(schedule: baseline),
         ),

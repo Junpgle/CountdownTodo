@@ -168,47 +168,49 @@ class _FinanceAutomationScreenState extends State<FinanceAutomationScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 4,
-                itemHeight: 88,
-              )
-            : _loadError != null
-            ? FinancePageList(
-                topPadding: topBarHeight,
-                children: [
-                  FinanceEmptyState(
-                    icon: Icons.error_outline_rounded,
-                    title: '自动化数据加载失败',
-                    description: '请重试，已有账单和模板不会丢失。',
-                    actionLabel: '重新加载',
-                    onAction: _load,
-                  ),
-                ],
-              )
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: FinanceAutomationManager(
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 4,
+            itemHeight: 88,
+          ),
+          childBuilder: (_) => _loadError != null
+              ? FinancePageList(
                   topPadding: topBarHeight,
-                  rules: _rules,
-                  templates: _templates,
-                  categories: _categories,
-                  paymentMethods: _paymentMethods,
-                  onAddRule: _openRuleEditor,
-                  onAddTemplate: _openTemplateEditor,
-                  onEditRule: (rule) async {
-                    await _openRuleEditor(rule);
-                  },
-                  onToggleRule: _toggleRule,
-                  onDeleteRule: _deleteRule,
-                  onEditTemplate: (template) async {
-                    await _openTemplateEditor(template);
-                  },
-                  onUseTemplate: _useTemplate,
-                  onDeleteTemplate: _deleteTemplate,
+                  children: [
+                    FinanceEmptyState(
+                      icon: Icons.error_outline_rounded,
+                      title: '自动化数据加载失败',
+                      description: '请重试，已有账单和模板不会丢失。',
+                      actionLabel: '重新加载',
+                      onAction: _load,
+                    ),
+                  ],
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: FinanceAutomationManager(
+                    topPadding: topBarHeight,
+                    rules: _rules,
+                    templates: _templates,
+                    categories: _categories,
+                    paymentMethods: _paymentMethods,
+                    onAddRule: _openRuleEditor,
+                    onAddTemplate: _openTemplateEditor,
+                    onEditRule: (rule) async {
+                      await _openRuleEditor(rule);
+                    },
+                    onToggleRule: _toggleRule,
+                    onDeleteRule: _deleteRule,
+                    onEditTemplate: (template) async {
+                      await _openTemplateEditor(template);
+                    },
+                    onUseTemplate: _useTemplate,
+                    onDeleteTemplate: _deleteTemplate,
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

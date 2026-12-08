@@ -315,78 +315,80 @@ class _FinanceSettingsScreenState extends State<FinanceSettingsScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonSettingsPage(
-                topPadding: topBarHeight + 8,
-                maxWidth: 1000,
-                sectionCount: 3,
-                rowsPerSection: 3,
-              )
-            : _loadError != null
-            ? Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.cloud_off_outlined, size: 36),
-                    const SizedBox(height: 12),
-                    Text(_loadError!),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _load,
-                      icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('重新加载'),
-                    ),
-                  ],
-                ),
-              )
-            : SafeArea(
-                top: false,
-                child: LayoutBuilder(
-                  builder: (context, constraints) => RefreshIndicator(
-                    onRefresh: _load,
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        math.max(16, (constraints.maxWidth - 1000) / 2),
-                        topBarHeight + 20,
-                        math.max(16, (constraints.maxWidth - 1000) / 2),
-                        32,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonSettingsPage(
+            topPadding: topBarHeight + 8,
+            maxWidth: 1000,
+            sectionCount: 3,
+            rowsPerSection: 3,
+          ),
+          childBuilder: (_) => _loadError != null
+              ? Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.cloud_off_outlined, size: 36),
+                      const SizedBox(height: 12),
+                      Text(_loadError!),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _load,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('重新加载'),
                       ),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      children: [
-                        _buildSectionPicker(context),
-                        const SizedBox(height: 20),
-                        if (_section == _FinanceSettingsSection.catalog)
-                          FinanceCatalogManager(
-                            initialSection: widget.initialCatalogSection,
-                            categories: _categories,
-                            paymentMethods: _paymentMethods,
-                            onAddCategory: (type) =>
-                                _showCategoryEditor(type: type),
-                            onAddSubcategory: _addSubcategory,
-                            onEditCategory: (category) async {
-                              await _showCategoryEditor(
-                                type: category.type,
-                                category: category,
-                              );
-                            },
-                            onArchiveCategory: _archiveCategory,
-                            onRestoreCategory: _unarchiveCategory,
-                            onAddPaymentMethod: () => _showPaymentEditor(),
-                            onEditPaymentMethod: (method) async {
-                              await _showPaymentEditor(method: method);
-                            },
-                            onArchivePaymentMethod: _archivePaymentMethod,
-                            onRestorePaymentMethod: _unarchivePaymentMethod,
-                          )
-                        else
-                          _buildPreferences(context),
-                      ],
+                    ],
+                  ),
+                )
+              : SafeArea(
+                  top: false,
+                  child: LayoutBuilder(
+                    builder: (context, constraints) => RefreshIndicator(
+                      onRefresh: _load,
+                      child: ListView(
+                        padding: EdgeInsets.fromLTRB(
+                          math.max(16, (constraints.maxWidth - 1000) / 2),
+                          topBarHeight + 20,
+                          math.max(16, (constraints.maxWidth - 1000) / 2),
+                          32,
+                        ),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        children: [
+                          _buildSectionPicker(context),
+                          const SizedBox(height: 20),
+                          if (_section == _FinanceSettingsSection.catalog)
+                            FinanceCatalogManager(
+                              initialSection: widget.initialCatalogSection,
+                              categories: _categories,
+                              paymentMethods: _paymentMethods,
+                              onAddCategory: (type) =>
+                                  _showCategoryEditor(type: type),
+                              onAddSubcategory: _addSubcategory,
+                              onEditCategory: (category) async {
+                                await _showCategoryEditor(
+                                  type: category.type,
+                                  category: category,
+                                );
+                              },
+                              onArchiveCategory: _archiveCategory,
+                              onRestoreCategory: _unarchiveCategory,
+                              onAddPaymentMethod: () => _showPaymentEditor(),
+                              onEditPaymentMethod: (method) async {
+                                await _showPaymentEditor(method: method);
+                              },
+                              onArchivePaymentMethod: _archivePaymentMethod,
+                              onRestorePaymentMethod: _unarchivePaymentMethod,
+                            )
+                          else
+                            _buildPreferences(context),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+        ),
       ),
     );
   }

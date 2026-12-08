@@ -30,12 +30,14 @@ import '../utils/text_utils.dart';
 
 // 引入服务和模型
 import '../models.dart';
+import '../models/home_section_display_options.dart';
 import '../models/todo_editor_save_result.dart';
 import '../models/todo_create_save_result.dart';
 import '../models/chat_message.dart';
 import '../storage_service.dart';
 import '../update_service.dart';
 import '../services/api_service.dart';
+import '../services/home_display_settings_service.dart';
 import '../services/lan_sync_service.dart';
 import '../services/github_resource_service.dart';
 import '../services/background_notification_service.dart';
@@ -104,6 +106,7 @@ import 'conflict_inbox_screen.dart';
 import 'team_management_screen.dart';
 import 'personal_timeline_screen.dart';
 import '../features/journal/screens/journal_home_screen.dart';
+import '../features/journal/screens/journal_editor_screen.dart';
 // 引入拆分后的组件
 import '../widgets/home_sections.dart';
 import '../widgets/home_app_bar.dart';
@@ -114,9 +117,11 @@ import '../widgets/countdown_section_widget.dart';
 import '../widgets/todo_section_widget.dart';
 import '../widgets/pomodoro_today_section.dart';
 import '../widgets/plan_block_today_section.dart';
+import '../widgets/plan_block_editor_sheet.dart';
 import '../services/plan_review_repository.dart';
 import '../services/home_agenda_repository.dart';
 import '../features/habits/screens/habit_center_screen.dart';
+import '../features/habits/screens/habit_edit_screen.dart';
 import '../features/finance/screens/finance_home_screen.dart';
 import '../features/finance/screens/finance_entry_screen.dart';
 import '../features/finance/models/finance_models.dart';

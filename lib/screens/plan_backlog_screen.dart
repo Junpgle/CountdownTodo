@@ -693,16 +693,19 @@ class _PlanBacklogScreenState extends State<PlanBacklogScreen>
                 }
                 return _row(row as PlanBacklogRow);
               }
-              if (_loading) {
-                return const AppSkeletonListPage(
+              return AppSkeletonSwitcher(
+                isLoading: _loading,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => const AppSkeletonListPage(
                   shrinkWrap: true,
                   itemCount: 5,
                   itemHeight: 80,
-                );
-              }
-              return TextButton(
-                onPressed: () => _load(more: true),
-                child: const Text('加载更多'),
+                ),
+                childBuilder: (_) => TextButton(
+                  onPressed: () => _load(more: true),
+                  child: const Text('加载更多'),
+                ),
               );
             },
           ),

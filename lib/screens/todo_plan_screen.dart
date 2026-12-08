@@ -776,71 +776,76 @@ class _TodoPlanScreenState extends State<TodoPlanScreen>
           // The transparent app bar paints over the body. Keep the plan
           // summary and grid below it instead of hiding their first row.
           padding: EdgeInsets.only(top: topBarHeight),
-          child: _isLoading
-              ? const AppSkeletonCalendarPage(
-                  showHeaderStrip: true,
-                  gridColumns: 5,
-                  gridRows: 5,
-                  showDetailCards: false,
-                )
-              : _loadError != null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+          child: AppSkeletonSwitcher(
+            isLoading: _isLoading,
+            skeletonBuilder: (_) => const AppSkeletonCalendarPage(
+              showHeaderStrip: true,
+              gridColumns: 5,
+              gridRows: 5,
+              showDetailCards: false,
+            ),
+            childBuilder: (_) => _loadError != null
+                ? Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_loadError!),
+                        TextButton(
+                          onPressed: _loadData,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                    ),
+                  )
+                : Column(
                     children: [
-                      Text(_loadError!),
-                      TextButton(onPressed: _loadData, child: const Text('重试')),
+                      PlanDayOverview(
+                        username: widget.username,
+                        date: _focusedDate,
+                        repository: widget.overviewRepository,
+                        clock: () => _dragService.now,
+                        revision: _overviewRevision,
+                        enabled:
+                            _overviewReady &&
+                            _dragForeground &&
+                            (ModalRoute.of(context)?.isCurrent ?? true),
+                      ),
+                      PlanExecutionSummary(
+                        date: _focusedDate,
+                        records: _pomodoroRecords,
+                        logs: _timeLogs,
+                        tags: _tags,
+                      ),
+                      Expanded(
+                        child: _PlanGridView(
+                          key: ValueKey(
+                            'plan-grid-${widget.username}-$_focusedDate',
+                          ),
+                          date: _focusedDate,
+                          blocks: displayBlocks,
+                          mappedBlockIds: _mappedBlockIds,
+                          todos: _todos,
+                          todoGroups: _todoGroups,
+                          courses: _courses,
+                          tags: _tags,
+                          pomodoroRecords: _pomodoroRecords,
+                          timeLogs: _timeLogs,
+                          habitChallenge: _habitChallenge,
+                          username: widget.username,
+                          initialTodoId: widget.initialTodoId,
+                          onRefresh: _loadData,
+                          dragService: _dragService,
+                          dragBusy: _dragBusy,
+                          focusingPlanId: _runningPlanId,
+                          onSaveDrag: _saveDrag,
+                          onUndoDrag: _lastDrag == null
+                              ? null
+                              : () => unawaited(_undoDrag(_lastDrag!)),
+                        ),
+                      ),
                     ],
                   ),
-                )
-              : Column(
-                  children: [
-                    PlanDayOverview(
-                      username: widget.username,
-                      date: _focusedDate,
-                      repository: widget.overviewRepository,
-                      clock: () => _dragService.now,
-                      revision: _overviewRevision,
-                      enabled:
-                          _overviewReady &&
-                          _dragForeground &&
-                          (ModalRoute.of(context)?.isCurrent ?? true),
-                    ),
-                    PlanExecutionSummary(
-                      date: _focusedDate,
-                      records: _pomodoroRecords,
-                      logs: _timeLogs,
-                      tags: _tags,
-                    ),
-                    Expanded(
-                      child: _PlanGridView(
-                        key: ValueKey(
-                          'plan-grid-${widget.username}-$_focusedDate',
-                        ),
-                        date: _focusedDate,
-                        blocks: displayBlocks,
-                        mappedBlockIds: _mappedBlockIds,
-                        todos: _todos,
-                        todoGroups: _todoGroups,
-                        courses: _courses,
-                        tags: _tags,
-                        pomodoroRecords: _pomodoroRecords,
-                        timeLogs: _timeLogs,
-                        habitChallenge: _habitChallenge,
-                        username: widget.username,
-                        initialTodoId: widget.initialTodoId,
-                        onRefresh: _loadData,
-                        dragService: _dragService,
-                        dragBusy: _dragBusy,
-                        focusingPlanId: _runningPlanId,
-                        onSaveDrag: _saveDrag,
-                        onUndoDrag: _lastDrag == null
-                            ? null
-                            : () => unawaited(_undoDrag(_lastDrag!)),
-                      ),
-                    ),
-                  ],
-                ),
+          ),
         ),
       ),
     );

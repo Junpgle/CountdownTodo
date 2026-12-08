@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../models/todo_display_options.dart';
 import '../services/conflict_visibility_service.dart';
 import '../services/todo_recurrence_delete_service.dart';
 import '../utils/app_dialogs.dart';
@@ -25,6 +26,7 @@ class TodoGroupWidget extends StatefulWidget {
   final Function(TodoItem) onTodoDelete;
   final Function(TodoItem)? onShowIndependentTodoStatus;
   final Widget Function(TodoItem)? recurrenceProgressBuilder;
+  final TodoDisplayOptions displayOptions;
 
   const TodoGroupWidget({
     super.key,
@@ -43,6 +45,7 @@ class TodoGroupWidget extends StatefulWidget {
     required this.onTodoDelete,
     this.onShowIndependentTodoStatus,
     this.recurrenceProgressBuilder,
+    this.displayOptions = TodoDisplayOptions.standard,
   }) : assert(onTodoTap != null || onTodoTapWithContext != null);
 
   @override
@@ -260,17 +263,23 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
     var groupFillProgress = _groupFillProgressFor(metrics, nowMicros);
     final nearestDeadline = metrics.nearestDeadline;
 
+    final display = widget.displayOptions;
+    final colorScheme = Theme.of(context).colorScheme;
     final progress = totalCount == 0 ? 0.0 : doneCount / totalCount;
     final allDone = totalCount > 0 && doneCount == totalCount;
-    final urgencyColor = allDone
-        ? Colors.green
-        : hasOverdue || groupFillProgress >= 1.0
-        ? const Color(0xFFE57373)
-        : groupFillProgress >= 0.5
-        ? const Color(0xFFFFB74D)
-        : const Color(0xFF66BB6A);
+    final urgencyColor = display.useMutedColors
+        ? colorScheme.primary
+        : (allDone
+              ? Colors.green
+              : hasOverdue || groupFillProgress >= 1.0
+              ? const Color(0xFFE57373)
+              : groupFillProgress >= 0.5
+              ? const Color(0xFFFFB74D)
+              : const Color(0xFF66BB6A));
     if (allDone) groupFillProgress = 1.0;
-    final statusColor = allDone ? Colors.green : urgencyColor;
+    final statusColor = display.useMutedColors
+        ? colorScheme.primary
+        : (allDone ? Colors.green : urgencyColor);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return DragTarget<String>(
@@ -333,7 +342,13 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                       : BorderRadius.circular(20),
                   border: Border.all(
                     color: allDone
-                        ? Colors.green.withValues(alpha: isDark ? 0.25 : 0.15)
+                        ? (display.useMutedColors
+                              ? colorScheme.primary.withValues(
+                                  alpha: isDark ? 0.25 : 0.15,
+                                )
+                              : Colors.green.withValues(
+                                  alpha: isDark ? 0.25 : 0.15,
+                                ))
                         : isHovering
                         ? statusColor
                         : (isDark
@@ -407,8 +422,11 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
   ) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final display = widget.displayOptions;
     // Icon and accent color syncs with urgency
-    final statusColor = allDone ? Colors.green : urgencyColor;
+    final statusColor = display.useMutedColors
+        ? theme.colorScheme.primary
+        : (allDone ? Colors.green : urgencyColor);
     // These progress inputs stay fixed while the fill animation ticks.
     final effectiveProgress = groupFillProgress < 0.1 && progress > 0
         ? progress * 0.4
@@ -426,7 +444,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
               child: ColoredBox(color: statusColor.withValues(alpha: 0.08)),
             ),
           // Background progress fill
-          if (!allDone)
+          if (!allDone && display.showProgressBar)
             Positioned.fill(
               child: AnimatedBuilder(
                 animation: _progressController,
@@ -462,7 +480,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
               ),
             ),
           // All-done gradient overlay
-          if (allDone)
+          if (allDone && display.showProgressBar)
             Positioned.fill(
               child: AnimatedBuilder(
                 animation: _progressController,
@@ -531,9 +549,11 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
                           color: allDone
-                              ? (isDark
-                                    ? Colors.green.shade200
-                                    : Colors.green.shade800)
+                              ? (display.useMutedColors
+                                    ? theme.colorScheme.primary
+                                    : (isDark
+                                          ? Colors.green.shade200
+                                          : Colors.green.shade800))
                               : (isDark ? Colors.white : Colors.black87),
                           letterSpacing: 0.2,
                         ),
@@ -544,16 +564,23 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                         style: TextStyle(
                           fontSize: 11,
                           color: allDone
-                              ? (isDark
-                                    ? Colors.green.withValues(alpha: 0.7)
-                                    : Colors.green.withValues(alpha: 0.8))
+                              ? (display.useMutedColors
+                                    ? theme.colorScheme.onSurfaceVariant
+                                    : (isDark
+                                          ? Colors.green.withValues(alpha: 0.7)
+                                          : Colors.green.withValues(
+                                              alpha: 0.8,
+                                            )))
                               : (isDark ? Colors.white70 : Colors.black54),
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (nearestDeadline != null && !isExpanded && !allDone) ...[
+                if (nearestDeadline != null &&
+                    !isExpanded &&
+                    !allDone &&
+                    (display.showDueDate || display.showStatusBadge)) ...[
                   _buildDeadlineTag(context, nearestDeadline, today),
                   const SizedBox(width: 8),
                 ],
@@ -654,21 +681,23 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
   ) {
     final target = CalendarDateMath.dateOnly(deadline);
     final diff = CalendarDateMath.daysBetween(today, target);
+    final colorScheme = Theme.of(context).colorScheme;
+    final useMuted = widget.displayOptions.useMutedColors;
 
     String label;
     Color color;
     if (diff == 0) {
       label = "今天";
-      color = Colors.orange;
+      color = useMuted ? colorScheme.primary : Colors.orange;
     } else if (diff == 1) {
       label = "明天";
-      color = Colors.blue;
+      color = useMuted ? colorScheme.onSurfaceVariant : Colors.blue;
     } else if (diff < 0) {
       label = "逾期";
-      color = Colors.red;
+      color = useMuted ? colorScheme.onSurfaceVariant : Colors.red;
     } else {
       label = AppTimeFormats.dateFormatter('MM-dd').format(deadline);
-      color = Colors.grey;
+      color = useMuted ? colorScheme.onSurfaceVariant : Colors.grey;
     }
 
     return Container(
@@ -723,6 +752,8 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
     }
 
     final isPast = end != null && end.isBefore(now);
+    final display = widget.displayOptions;
+    final showTeamVisual = todo.teamUuid != null && display.showTeamAttribution;
 
     // ── 徽章计算 (与主列表同步) ──
     String badge = "";
@@ -730,31 +761,45 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
     Color? badgeBg;
     final colorScheme = Theme.of(context).colorScheme;
 
-    if (normalizedDueDate != null) {
-      final today = normalizedToday!;
-      if (isPast) {
-        badge = "已逾期";
-        badgeColor = Colors.redAccent.shade200;
-        badgeBg = Colors.redAccent.withValues(alpha: 0.12);
-      } else if (normalizedDueDate.isAtSameMomentAs(today)) {
-        badge = "今天截止";
-        badgeColor = Colors.orange.shade700;
-        badgeBg = Colors.orange.withValues(alpha: 0.12);
+    if (display.showStatusBadge) {
+      if (normalizedDueDate != null) {
+        final today = normalizedToday!;
+        if (isPast) {
+          badge = "已逾期";
+          badgeColor = display.useMutedColors
+              ? colorScheme.onSurfaceVariant
+              : Colors.redAccent.shade200;
+          badgeBg = display.useMutedColors
+              ? colorScheme.onSurface.withValues(alpha: 0.08)
+              : Colors.redAccent.withValues(alpha: 0.12);
+        } else if (normalizedDueDate.isAtSameMomentAs(today)) {
+          badge = "今天截止";
+          badgeColor = display.useMutedColors
+              ? colorScheme.primary
+              : Colors.orange.shade700;
+          badgeBg = display.useMutedColors
+              ? colorScheme.primary.withValues(alpha: 0.1)
+              : Colors.orange.withValues(alpha: 0.12);
+        } else {
+          int days = CalendarDateMath.daysBetween(today, normalizedDueDate);
+          badge = "$days天后";
+          badgeColor = display.useMutedColors
+              ? colorScheme.onSurfaceVariant
+              : colorScheme.secondary;
+          badgeBg = display.useMutedColors
+              ? colorScheme.onSurface.withValues(alpha: 0.06)
+              : colorScheme.secondaryContainer.withValues(alpha: 0.5);
+        }
       } else {
-        int days = CalendarDateMath.daysBetween(today, normalizedDueDate);
-        badge = "$days天后";
-        badgeColor = colorScheme.secondary;
-        badgeBg = colorScheme.secondaryContainer.withValues(alpha: 0.5);
+        badge = AppTimeFormats.dateFormatter('MM/dd').format(start);
+        badgeColor = colorScheme.onSurface.withValues(alpha: 0.45);
+        badgeBg = colorScheme.onSurface.withValues(alpha: 0.06);
       }
-    } else {
-      badge = AppTimeFormats.dateFormatter('MM/dd').format(start);
-      badgeColor = colorScheme.onSurface.withValues(alpha: 0.45);
-      badgeBg = colorScheme.onSurface.withValues(alpha: 0.06);
     }
 
     // Deadline urgency color
     Color? deadlineColor;
-    if (normalizedDueDate != null && !todo.isDone) {
+    if (!display.useMutedColors && normalizedDueDate != null && !todo.isDone) {
       final today = normalizedToday!;
       if (normalizedDueDate.isBefore(today)) {
         deadlineColor = Colors.redAccent;
@@ -766,15 +811,15 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
     // Progress calculation logic (Sync with TodoSectionWidget)
     double progress = 0.0;
     final cDate = start;
-    if (end != null) {
+    if (!todo.isDone && display.showProgressBar && end != null) {
       final totalMin = end.difference(cDate).inMinutes;
       if (totalMin > 0 && now.isAfter(cDate)) {
         progress = (now.difference(cDate).inMinutes / totalMin).clamp(0.0, 1.0);
       }
     }
-    final fillBrush = isPast
-        ? Colors.redAccent
-        : Theme.of(context).colorScheme.primary;
+    final fillBrush = display.useMutedColors
+        ? colorScheme.primary
+        : (isPast ? Colors.redAccent : colorScheme.primary);
 
     return Dismissible(
       key: Key('folder_todo_dismiss_${todo.id}'),
@@ -823,7 +868,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
         },
         borderRadius: BorderRadius.circular(12),
         child: AiGeneratedTodoWaterBorder(
-          enabled: isAiGeneratedTodo(todo),
+          enabled: display.showAiHighlight && isAiGeneratedTodo(todo),
           isLight: widget.isLight,
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 4.0),
@@ -838,7 +883,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
             child: Stack(
               children: [
                 // Background progress fill
-                if (!todo.isDone)
+                if (!todo.isDone && display.showProgressBar)
                   Positioned.fill(
                     child: TweenAnimationBuilder<double>(
                       duration: const Duration(milliseconds: 1200),
@@ -878,7 +923,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      if (todo.teamUuid != null)
+                      if (showTeamVisual)
                         Container(
                           width: 3,
                           height: 24,
@@ -902,12 +947,16 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                               height: 22,
                               decoration: BoxDecoration(
                                 color: todo.isDone
-                                    ? Colors.green
+                                    ? (display.useMutedColors
+                                          ? colorScheme.primary
+                                          : Colors.green)
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(7),
                                 border: Border.all(
                                   color: todo.isDone
-                                      ? Colors.green
+                                      ? (display.useMutedColors
+                                            ? colorScheme.primary
+                                            : Colors.green)
                                       : Colors.grey.withValues(alpha: 0.4),
                                   width: 1.8,
                                 ),
@@ -923,9 +972,12 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      _buildTodoDragHandle(context, todo),
-                      const SizedBox(width: 8),
+                      if (display.showDragHandle) ...[
+                        const SizedBox(width: 6),
+                        _buildTodoDragHandle(context, todo),
+                        const SizedBox(width: 8),
+                      ] else
+                        const SizedBox(width: 10),
                       Expanded(
                         child: MergeSemantics(
                           child: Column(
@@ -963,7 +1015,8 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                                       ),
                                     ),
                                   ],
-                                  if (badge.isNotEmpty) ...[
+                                  if (display.showStatusBadge &&
+                                      badge.isNotEmpty) ...[
                                     const SizedBox(width: 6),
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -993,7 +1046,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                                   ],
                                 ],
                               ),
-                              if (todo.teamUuid != null) ...[
+                              if (showTeamVisual) ...[
                                 const SizedBox(height: 3),
                                 Row(
                                   children: [
@@ -1100,35 +1153,39 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                                   ],
                                 ),
                               ],
-                              const SizedBox(height: 3),
-                              // Time row
-                              Row(
-                                children: [
-                                  ExcludeSemantics(
-                                    child: Icon(
-                                      Icons.access_time_rounded,
-                                      size: 11,
-                                      color: deadlineColor ?? Colors.grey[500],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      timeStr,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
+                              if (display.showDueDate) ...[
+                                const SizedBox(height: 3),
+                                // Time row
+                                Row(
+                                  children: [
+                                    ExcludeSemantics(
+                                      child: Icon(
+                                        Icons.access_time_rounded,
+                                        size: 11,
                                         color:
                                             deadlineColor ?? Colors.grey[500],
-                                        fontWeight: deadlineColor != null
-                                            ? FontWeight.w600
-                                            : FontWeight.w500,
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ),
+                                    const SizedBox(width: 4),
+                                    Expanded(
+                                      child: Text(
+                                        timeStr,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color:
+                                              deadlineColor ?? Colors.grey[500],
+                                          fontWeight: deadlineColor != null
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               // Remark
-                              if (todo.remark != null &&
+                              if (display.showRemark &&
+                                  todo.remark != null &&
                                   todo.remark!.isNotEmpty) ...[
                                 const SizedBox(height: 4),
                                 Row(
@@ -1160,7 +1217,8 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                                   ],
                                 ),
                               ],
-                              if ((todo.recurrence != RecurrenceType.none ||
+                              if (display.showRecurrenceProgress &&
+                                  (todo.recurrence != RecurrenceType.none ||
                                       todo.recurrenceSeriesId != null) &&
                                   widget.recurrenceProgressBuilder != null) ...[
                                 const SizedBox(height: 6),

@@ -159,182 +159,201 @@ class _HabitTodayTabState extends State<HabitTodayTab> {
 
   @override
   Widget build(BuildContext context) {
-    final Widget content;
-    if (_loading && _snapshot == null) {
-      content = AppSkeletonListPage(
-        topPadding: widget.topPadding + 8,
-        maxWidth: 840,
-        showHeroCard: true,
-        useTwoColumnsOnWide: true,
-        wideBreakpoint: 600,
-        itemCount: 6,
-        itemHeight: 92,
-      );
-    } else {
-      final snapshot = _snapshot;
-      if (snapshot == null) {
-        content = const SizedBox.shrink();
-      } else if (snapshot.isEmpty) {
-        content = _buildEmpty();
-      } else {
-        final bottomPadding =
-            floatingBottomNavigationContentPaddingFor(context) +
-            widget.extraBottomPadding;
-        final groups = _groupedGoals(snapshot);
-        final firstGoalUuid = snapshot.goals.first.uuid;
-        final hasScrollableBanner = widget.topBanner != null;
-        content = RefreshIndicator(
-          edgeOffset: widget.topPadding,
-          onRefresh: _loadData,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const horizontalPadding = 16.0;
-                  const spacing = 12.0;
-                  final contentWidth =
-                      constraints.maxWidth - horizontalPadding * 2;
-                  final crossAxisCount = contentWidth > 600 ? 2 : 1;
-                  final cardWidth =
-                      (contentWidth - spacing * (crossAxisCount - 1)) /
-                      crossAxisCount;
-                  return CustomScrollView(
-                    slivers: [
-                      if (hasScrollableBanner)
-                        SliverPadding(
-                          padding: EdgeInsets.only(top: widget.topPadding),
-                          sliver: SliverToBoxAdapter(child: widget.topBanner!),
-                        ),
-                      SliverPadding(
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          (hasScrollableBanner ? 0.0 : widget.topPadding) + 12,
-                          horizontalPadding,
-                          0,
-                        ),
-                        sliver: SliverToBoxAdapter(
-                          child: _buildSummaryCard(snapshot),
-                        ),
-                      ),
-                      const SliverToBoxAdapter(child: SizedBox(height: 16)),
-                      for (final (label, icon, goals) in groups)
-                        if (goals.isNotEmpty) ...[
+    final isLoading = _loading && _snapshot == null;
+    return AppSkeletonSwitcher(
+      isLoading: isLoading,
+      skeletonBuilder: (_) {
+        final skeleton = AppSkeletonListPage(
+          topPadding: widget.topPadding + 8,
+          maxWidth: 840,
+          showHeroCard: true,
+          useTwoColumnsOnWide: true,
+          wideBreakpoint: 600,
+          itemCount: 6,
+          itemHeight: 92,
+        );
+        if (widget.topBanner == null) {
+          return skeleton;
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: widget.topPadding),
+              child: widget.topBanner!,
+            ),
+            Expanded(child: skeleton),
+          ],
+        );
+      },
+      childBuilder: (context) {
+        final snapshot = _snapshot;
+        if (snapshot != null && !snapshot.isEmpty) {
+          final bottomPadding =
+              floatingBottomNavigationContentPaddingFor(context) +
+              widget.extraBottomPadding;
+          final groups = _groupedGoals(snapshot);
+          final firstGoalUuid = snapshot.goals.first.uuid;
+          final hasScrollableBanner = widget.topBanner != null;
+          return OptionalLiquidGlassScrollOptimizer(
+            child: RefreshIndicator(
+              edgeOffset: widget.topPadding,
+              onRefresh: _loadData,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 840),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      const horizontalPadding = 16.0;
+                      const spacing = 12.0;
+                      final contentWidth =
+                          constraints.maxWidth - horizontalPadding * 2;
+                      final crossAxisCount = contentWidth > 600 ? 2 : 1;
+                      final cardWidth =
+                          (contentWidth - spacing * (crossAxisCount - 1)) /
+                          crossAxisCount;
+                      return CustomScrollView(
+                        slivers: [
+                          if (hasScrollableBanner)
+                            SliverPadding(
+                              padding: EdgeInsets.only(top: widget.topPadding),
+                              sliver: SliverToBoxAdapter(
+                                child: widget.topBanner!,
+                              ),
+                            ),
                           SliverPadding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: horizontalPadding,
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              (hasScrollableBanner ? 0.0 : widget.topPadding) +
+                                  12,
+                              horizontalPadding,
+                              0,
                             ),
                             sliver: SliverToBoxAdapter(
-                              child: _buildGroupHeading(
-                                label,
-                                icon,
-                                goals.length,
-                              ),
+                              child: _buildSummaryCard(snapshot),
                             ),
                           ),
-                          SliverPadding(
-                            padding: const EdgeInsets.only(
-                              left: horizontalPadding,
-                              right: horizontalPadding,
-                              bottom: 16,
-                            ),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, rowIndex) {
-                                  final firstIndex = rowIndex * crossAxisCount;
-                                  final remaining = goals.length - firstIndex;
-                                  final rowLength = remaining < crossAxisCount
-                                      ? remaining
-                                      : crossAxisCount;
-                                  final rowChildren = <Widget>[];
-                                  for (
-                                    var column = 0;
-                                    column < rowLength;
-                                    column++
-                                  ) {
-                                    if (column > 0) {
-                                      rowChildren.add(
-                                        const SizedBox(width: spacing),
-                                      );
-                                    }
-                                    final goal = goals[firstIndex + column];
-                                    rowChildren.add(
-                                      _buildGoalCard(
-                                        snapshot,
-                                        goal,
-                                        firstGoalUuid,
-                                        cardWidth,
-                                      ),
-                                    );
-                                  }
-                                  final rowCount =
-                                      (goals.length + crossAxisCount - 1) ~/
-                                      crossAxisCount;
-                                  return RepaintBoundary(
-                                    key: ValueKey<int>(rowIndex),
-                                    child: Padding(
-                                      padding: EdgeInsets.only(
-                                        bottom: rowIndex + 1 < rowCount
-                                            ? spacing
-                                            : 0,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: rowChildren,
-                                      ),
-                                    ),
-                                  );
-                                },
-                                findChildIndexCallback: (Key key) {
-                                  if (key is ValueKey<int>) {
-                                    final idx = key.value;
-                                    final rowCount =
-                                        (goals.length + crossAxisCount - 1) ~/
-                                        crossAxisCount;
-                                    if (idx >= 0 && idx < rowCount) {
-                                      return idx;
-                                    }
-                                  }
-                                  return null;
-                                },
-                                childCount:
-                                    (goals.length + crossAxisCount - 1) ~/
-                                    crossAxisCount,
+                          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                          for (final (label, icon, goals) in groups)
+                            if (goals.isNotEmpty) ...[
+                              SliverPadding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: horizontalPadding,
+                                ),
+                                sliver: SliverToBoxAdapter(
+                                  child: _buildGroupHeading(
+                                    label,
+                                    icon,
+                                    goals.length,
+                                  ),
+                                ),
                               ),
-                            ),
+                              SliverPadding(
+                                padding: const EdgeInsets.only(
+                                  left: horizontalPadding,
+                                  right: horizontalPadding,
+                                  bottom: 16,
+                                ),
+                                sliver: SliverList(
+                                  delegate: SliverChildBuilderDelegate(
+                                    (context, rowIndex) {
+                                      final firstIndex =
+                                          rowIndex * crossAxisCount;
+                                      final remaining =
+                                          goals.length - firstIndex;
+                                      final rowLength =
+                                          remaining < crossAxisCount
+                                          ? remaining
+                                          : crossAxisCount;
+                                      final rowChildren = <Widget>[];
+                                      for (
+                                        var column = 0;
+                                        column < rowLength;
+                                        column++
+                                      ) {
+                                        if (column > 0) {
+                                          rowChildren.add(
+                                            const SizedBox(width: spacing),
+                                          );
+                                        }
+                                        final goal = goals[firstIndex + column];
+                                        rowChildren.add(
+                                          _buildGoalCard(
+                                            snapshot,
+                                            goal,
+                                            firstGoalUuid,
+                                            cardWidth,
+                                          ),
+                                        );
+                                      }
+                                      final rowCount =
+                                          (goals.length + crossAxisCount - 1) ~/
+                                          crossAxisCount;
+                                      return RepaintBoundary(
+                                        key: ValueKey<int>(rowIndex),
+                                        child: Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom: rowIndex + 1 < rowCount
+                                                ? spacing
+                                                : 0,
+                                          ),
+                                          child: Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: rowChildren,
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    findChildIndexCallback: (Key key) {
+                                      if (key is ValueKey<int>) {
+                                        final idx = key.value;
+                                        final rowCount =
+                                            (goals.length +
+                                                crossAxisCount -
+                                                1) ~/
+                                            crossAxisCount;
+                                        if (idx >= 0 && idx < rowCount) {
+                                          return idx;
+                                        }
+                                      }
+                                      return null;
+                                    },
+                                    childCount:
+                                        (goals.length + crossAxisCount - 1) ~/
+                                        crossAxisCount,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          SliverToBoxAdapter(
+                            child: SizedBox(height: bottomPadding),
                           ),
                         ],
-                      SliverToBoxAdapter(
-                        child: SizedBox(height: bottomPadding),
-                      ),
-                    ],
-                  );
-                },
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
-          ),
+          );
+        }
+
+        final emptyOrShrink = snapshot == null
+            ? const SizedBox.shrink()
+            : _buildEmpty();
+        if (widget.topBanner == null) {
+          return emptyOrShrink;
+        }
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.only(top: widget.topPadding),
+              child: widget.topBanner!,
+            ),
+            Expanded(child: emptyOrShrink),
+          ],
         );
-      }
-    }
-
-    final hasPopulatedScrollView =
-        !(_loading && _snapshot == null) &&
-        _snapshot != null &&
-        !_snapshot!.isEmpty;
-    if (hasPopulatedScrollView) {
-      return OptionalLiquidGlassScrollOptimizer(child: content);
-    }
-
-    return Column(
-      children: [
-        if (widget.topBanner != null)
-          Padding(
-            padding: EdgeInsets.only(top: widget.topPadding),
-            child: widget.topBanner!,
-          ),
-        Expanded(child: content),
-      ],
+      },
     );
   }
 

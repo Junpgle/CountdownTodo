@@ -259,11 +259,14 @@ void main() {
     expect(totalModeSelectorWidth, lessThanOrEqualTo(380.0));
 
     // 3. 验证时间视图与统计周期在宽屏下横向并排（同一 Row）
-    expect(find.text('时间视图'), findsOneWidget);
-    expect(find.text('统计周期'), findsOneWidget);
-    final viewSelectorY = tester.getTopLeft(find.text('时间视图')).dy;
-    final periodNavigatorY = tester.getTopLeft(find.text('统计周期')).dy;
-    expect((viewSelectorY - periodNavigatorY).abs(), lessThanOrEqualTo(2.0));
+    final viewSelectorFinder = _key('finance-overview-view-selector-track');
+    final overviewPeriodFinder = _key('finance-overview-period-picker');
+    expect(viewSelectorFinder, findsOneWidget);
+    expect(overviewPeriodFinder, findsOneWidget);
+    final viewRect = tester.getRect(viewSelectorFinder);
+    final overviewPeriodRect = tester.getRect(overviewPeriodFinder);
+    expect(viewRect.center.dx, lessThan(overviewPeriodRect.center.dx));
+    expect((viewRect.center.dy - overviewPeriodRect.center.dy).abs(), lessThanOrEqualTo(4.0));
 
     // 4. 验证分类卡片在宽屏下甜甜圈图与分类列表横向排列
     final categoryNameFinder = find.text('日常餐饮');

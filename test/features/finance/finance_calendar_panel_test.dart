@@ -208,7 +208,10 @@ void main() {
 
     await tester.tap(find.text('报表'));
     await tester.pumpAndSettle();
-    expect(find.text('时间视图'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('finance-overview-view-selector-track')),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<Semantics>(

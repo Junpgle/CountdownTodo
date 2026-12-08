@@ -252,60 +252,63 @@ class PrivacyPolicyPage extends StatelessWidget {
       body: floatingGlassSettingsBody(
         context,
         standalone: !isEmbedded,
-        child: isLoading
-            ? AppSkeletonDocument(
-                paragraphs: 4,
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  isEmbedded
-                      ? 16
-                      : floatingGlassSettingsContentTopInset(context),
-                  16,
-                  24,
+        child: AppSkeletonSwitcher(
+          isLoading: isLoading,
+          skeletonBuilder: (_) => AppSkeletonDocument(
+            paragraphs: 4,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              isEmbedded ? 16 : floatingGlassSettingsContentTopInset(context),
+              16,
+              24,
+            ),
+          ),
+          childBuilder: (_) => content == null
+              ? const Center(child: Text('加载失败，请检查网络连接'))
+              : Markdown(
+                  data: content!,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    isEmbedded
+                        ? 16
+                        : floatingGlassSettingsContentTopInset(
+                            context,
+                            extra: 16,
+                          ),
+                    16,
+                    16,
+                  ),
+                  styleSheet: MarkdownStyleSheet(
+                    h1: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    h2: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    h3: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    p: const TextStyle(fontSize: 14, height: 1.6),
+                    listBullet: const TextStyle(fontSize: 14),
+                    blockquote: TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey[600],
+                      fontStyle: FontStyle.italic,
+                    ),
+                    code: const TextStyle(
+                      fontSize: 13,
+                      fontFamily: 'monospace',
+                    ),
+                    codeblockDecoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
                 ),
-              )
-            : content == null
-            ? const Center(child: Text('加载失败，请检查网络连接'))
-            : Markdown(
-                data: content!,
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  isEmbedded
-                      ? 16
-                      : floatingGlassSettingsContentTopInset(
-                          context,
-                          extra: 16,
-                        ),
-                  16,
-                  16,
-                ),
-                styleSheet: MarkdownStyleSheet(
-                  h1: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  h2: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  h3: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  p: const TextStyle(fontSize: 14, height: 1.6),
-                  listBullet: const TextStyle(fontSize: 14),
-                  blockquote: TextStyle(
-                    fontSize: 14,
-                    color: Colors.grey[600],
-                    fontStyle: FontStyle.italic,
-                  ),
-                  code: const TextStyle(fontSize: 13, fontFamily: 'monospace'),
-                  codeblockDecoration: BoxDecoration(
-                    color: Colors.grey[100],
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-              ),
+        ),
       ),
     );
   }

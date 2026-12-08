@@ -1,4 +1,8 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+import '../utils/app_platform.dart';
 
 /// Stores credentials in the platform credential vault (Keychain/KeyStore).
 ///
@@ -7,15 +11,31 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// unavailable, without falling back to plaintext preferences.
 class SecureStorageService {
   static const FlutterSecureStorage _storage = FlutterSecureStorage();
+  static const FlutterSecureStorage _macOsLegacyStorage = FlutterSecureStorage(
+    mOptions: MacOsOptions(usesDataProtectionKeychain: false),
+  );
   static final Map<String, String> _volatileValues = <String, String>{};
 
   static Future<String?> read(String key) async {
     try {
       final value = await _storage.read(key: key);
       if (value != null) return value;
-    } catch (_) {
-      // A platform without a credential vault must never make us read a
-      // plaintext fallback from SharedPreferences.
+    } on MissingPluginException {
+      return _volatileValues[key];
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SecureStorageService] read failed: $e');
+      }
+    }
+    if (AppPlatform.isMacOS) {
+      try {
+        final legacyValue = await _macOsLegacyStorage.read(key: key);
+        if (legacyValue != null) return legacyValue;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[SecureStorageService] macOS legacy read failed: $e');
+        }
+      }
     }
     return _volatileValues[key];
   }
@@ -26,18 +46,49 @@ class SecureStorageService {
     try {
       await _storage.write(key: key, value: value);
       return true;
-    } catch (_) {
+    } on MissingPluginException {
       return false;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SecureStorageService] write failed: $e');
+      }
     }
+    if (AppPlatform.isMacOS) {
+      try {
+        await _macOsLegacyStorage.write(key: key, value: value);
+        return true;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[SecureStorageService] macOS legacy write failed: $e');
+        }
+      }
+    }
+    return false;
   }
 
   static Future<bool> delete(String key) async {
     _volatileValues.remove(key);
+    var deleted = false;
     try {
       await _storage.delete(key: key);
-      return true;
-    } catch (_) {
+      deleted = true;
+    } on MissingPluginException {
       return false;
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('[SecureStorageService] delete failed: $e');
+      }
     }
+    if (AppPlatform.isMacOS) {
+      try {
+        await _macOsLegacyStorage.delete(key: key);
+        deleted = true;
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('[SecureStorageService] macOS legacy delete failed: $e');
+        }
+      }
+    }
+    return deleted;
   }
 }

@@ -802,68 +802,72 @@ extension _AboutScreenCards on _AboutScreenState {
                 ],
               ),
               const SizedBox(height: 8),
-              _isLoadingChangelog
-                  ? const AppSkeletonSheetList(
-                      itemCount: 3,
-                      itemHeight: 42,
-                      shrinkWrap: true,
-                      padding: EdgeInsets.symmetric(vertical: 8),
-                    )
-                  : _changelogEntries.isEmpty
-                  ? const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(20),
-                        child: Text('暂无更新日志'),
-                      ),
-                    )
-                  : Column(
-                      children: [
-                        ...visibleEntries.map(
-                          (entry) => _buildChangelogEntry(entry),
+              AppSkeletonSwitcher(
+                isLoading: _isLoadingChangelog,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => const AppSkeletonSheetList(
+                  itemCount: 3,
+                  itemHeight: 42,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                ),
+                childBuilder: (_) => _changelogEntries.isEmpty
+                    ? const Center(
+                        child: Padding(
+                          padding: EdgeInsets.all(20),
+                          child: Text('暂无更新日志'),
                         ),
-                        if (hasMore)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: TextButton.icon(
-                                onPressed: _isLoadingArchive
-                                    ? null
-                                    : () {
-                                        if (!_versionExpanded) {
-                                          // 第一次展开：显示更多近期版本
-                                          _mutateState(
-                                            () => _versionExpanded = true,
-                                          );
-                                          // 同时后台加载归档
-                                          _loadArchive();
-                                        } else if (!_archiveLoaded) {
-                                          // 已展开但归档未加载：加载归档
-                                          _loadArchive();
-                                        }
-                                      },
-                                icon: _isLoadingArchive
-                                    ? const SizedBox(
-                                        width: 14,
-                                        height: 14,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.expand_more, size: 18),
-                                label: Text(
-                                  _isLoadingArchive
-                                      ? '加载中...'
-                                      : _versionExpanded
-                                      ? '加载更早版本'
-                                      : '查看全部',
-                                  style: const TextStyle(fontSize: 12),
+                      )
+                    : Column(
+                        children: [
+                          ...visibleEntries.map(
+                            (entry) => _buildChangelogEntry(entry),
+                          ),
+                          if (hasMore)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: SizedBox(
+                                width: double.infinity,
+                                child: TextButton.icon(
+                                  onPressed: _isLoadingArchive
+                                      ? null
+                                      : () {
+                                          if (!_versionExpanded) {
+                                            // 第一次展开：显示更多近期版本
+                                            _mutateState(
+                                              () => _versionExpanded = true,
+                                            );
+                                            // 同时后台加载归档
+                                            _loadArchive();
+                                          } else if (!_archiveLoaded) {
+                                            // 已展开但归档未加载：加载归档
+                                            _loadArchive();
+                                          }
+                                        },
+                                  icon: _isLoadingArchive
+                                      ? const SizedBox(
+                                          width: 14,
+                                          height: 14,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.expand_more, size: 18),
+                                  label: Text(
+                                    _isLoadingArchive
+                                        ? '加载中...'
+                                        : _versionExpanded
+                                        ? '加载更早版本'
+                                        : '查看全部',
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
-                    ),
+                        ],
+                      ),
+              ),
             ],
           ),
         ),

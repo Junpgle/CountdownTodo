@@ -175,9 +175,8 @@ void main() {
       find.byKey(const ValueKey('finance-overview-view-selector-year')),
     );
 
-    // 统计周期标题与副标题切换到自然年
+    // 统计周期标题切换到自然年
     expect(find.text('2026年'), findsOneWidget);
-    expect(find.text('按自然年'), findsOneWidget);
     expect(find.text('2026 年'), findsOneWidget);
     // 全年：支出 300，退款 50，收入 500 → 净支出 250，结余 250
     expect(find.text('¥250.00'), findsWidgets);

@@ -120,15 +120,17 @@ class _TeamShareManageScreenState extends State<TeamShareManageScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 4,
-                itemHeight: 96,
-              )
-            : _shares.isEmpty
-            ? _buildEmptyState()
-            : _buildSharesList(topBarHeight),
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 4,
+            itemHeight: 96,
+          ),
+          childBuilder: (_) => _shares.isEmpty
+              ? _buildEmptyState()
+              : _buildSharesList(topBarHeight),
+        ),
       ),
       floatingActionButton: FloatingGlassActionButton.extended(
         onPressed: _showCreateShareDialog,

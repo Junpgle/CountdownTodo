@@ -336,34 +336,37 @@ extension _ConflictInboxLayoutExt on _ConflictInboxScreenState {
   }
 
   Widget _buildConflictList(bool isDark) {
-    if (_isLoading) return _buildSkeleton();
-    if (_visibleConflictItems.isEmpty) return _buildEmptyState();
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(24),
-      findChildIndexCallback: (Key key) {
-        if (key is ValueKey<String>) {
-          final id = key.value;
-          final index = _visibleConflictItems.indexWhere(
-            (item) => _itemId(item) == id,
-          );
-          return index != -1 ? index : null;
-        }
-        return null;
-      },
-      itemCount: _visibleConflictItems.length,
-      itemBuilder: (context, index) {
-        final item = _visibleConflictItems[index];
-        final isSelected = _selectedItem == item;
-        final id = _itemId(item) ?? '$index';
-        return Padding(
-          key: ValueKey<String>(id),
-          padding: const EdgeInsets.only(bottom: 12),
-          child: RepaintBoundary(
-            child: _buildModernConflictCard(item, isSelected, isDark),
-          ),
-        );
-      },
+    return AppSkeletonSwitcher(
+      isLoading: _isLoading,
+      skeletonBuilder: (_) => _buildSkeleton(),
+      childBuilder: (_) => _visibleConflictItems.isEmpty
+          ? _buildEmptyState()
+          : ListView.builder(
+              padding: const EdgeInsets.all(24),
+              findChildIndexCallback: (Key key) {
+                if (key is ValueKey<String>) {
+                  final id = key.value;
+                  final index = _visibleConflictItems.indexWhere(
+                    (item) => _itemId(item) == id,
+                  );
+                  return index != -1 ? index : null;
+                }
+                return null;
+              },
+              itemCount: _visibleConflictItems.length,
+              itemBuilder: (context, index) {
+                final item = _visibleConflictItems[index];
+                final isSelected = _selectedItem == item;
+                final id = _itemId(item) ?? '$index';
+                return Padding(
+                  key: ValueKey<String>(id),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: RepaintBoundary(
+                    child: _buildModernConflictCard(item, isSelected, isDark),
+                  ),
+                );
+              },
+            ),
     );
   }
 

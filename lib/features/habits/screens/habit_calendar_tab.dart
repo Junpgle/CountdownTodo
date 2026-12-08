@@ -667,40 +667,40 @@ class _HabitCalendarTabState extends State<HabitCalendarTab> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading && _goals.isEmpty) {
-      return AppSkeletonCalendarPage(
+    return AppSkeletonSwitcher(
+      isLoading: _loading && _goals.isEmpty,
+      skeletonBuilder: (_) => AppSkeletonCalendarPage(
         topPadding: widget.topPadding + 8,
         maxWidth: 1040,
         splitOnWide: true,
         wideBreakpoint: 600,
-      );
-    }
+      ),
+      childBuilder: (_) => LayoutBuilder(
+        builder: (context, constraints) {
+          final isWide = constraints.maxWidth > 600;
+          final bottomPadding =
+              floatingBottomNavigationContentPaddingFor(context) +
+              widget.extraBottomPadding;
+          final selectedGoal = _selectedGoal;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final isWide = constraints.maxWidth > 600;
-        final bottomPadding =
-            floatingBottomNavigationContentPaddingFor(context) +
-            widget.extraBottomPadding;
-        final selectedGoal = _selectedGoal;
+          // 1. 选中具体习惯：单习惯打卡大日历视图
+          if (selectedGoal != null) {
+            return _buildSingleHabitView(
+              context,
+              goal: selectedGoal,
+              isWide: isWide,
+              bottomPadding: bottomPadding,
+            );
+          }
 
-        // 1. 选中具体习惯：单习惯打卡大日历视图
-        if (selectedGoal != null) {
-          return _buildSingleHabitView(
+          // 2. 选中全部习惯：总览月历视图
+          return _buildOverviewCalendarView(
             context,
-            goal: selectedGoal,
             isWide: isWide,
             bottomPadding: bottomPadding,
           );
-        }
-
-        // 2. 选中全部习惯：总览月历视图
-        return _buildOverviewCalendarView(
-          context,
-          isWide: isWide,
-          bottomPadding: bottomPadding,
-        );
-      },
+        },
+      ),
     );
   }
 

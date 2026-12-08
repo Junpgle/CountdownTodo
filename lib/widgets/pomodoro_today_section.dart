@@ -3,9 +3,11 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../models/home_section_display_options.dart';
 import '../screens/course_screens.dart';
 import '../screens/pomodoro_screen.dart';
 import '../services/home_dashboard_section_data_cache.dart';
+import '../services/home_display_settings_service.dart';
 import '../services/pomodoro_service.dart';
 import '../utils/page_transitions.dart';
 import '../utils/theme_color_tokens.dart';
@@ -30,6 +32,7 @@ class PomodoroTodaySection extends StatefulWidget {
 
   /// 点击进入统计看板的回调
   final VoidCallback? onTap;
+  final PomodoroDisplayOptions? displayOptionsOverride;
 
   const PomodoroTodaySection({
     super.key,
@@ -37,6 +40,7 @@ class PomodoroTodaySection extends StatefulWidget {
     this.isLight = false,
     this.refreshTrigger = 0,
     this.onTap,
+    this.displayOptionsOverride,
   });
 
   @override
@@ -355,125 +359,139 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
         ? Colors.white.withValues(alpha: 0.7)
         : colorScheme.onSurfaceVariant;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // ── 顶部区域标题栏 ──
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Row(
-            children: [
-              GestureDetector(
-                onTap: widget.onTap,
-                behavior: HitTestBehavior.opaque,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    ExcludeSemantics(
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: widget.isLight
-                              ? Colors.white.withValues(alpha: 0.15)
-                              : colorScheme.primary.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(8),
+    return ValueListenableBuilder<HomeSectionDisplayOptions>(
+      valueListenable: HomeDisplaySettingsService.notifier,
+      builder: (context, sectionOptions, _) {
+        final display =
+            widget.displayOptionsOverride ?? sectionOptions.pomodoro;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // ── 顶部区域标题栏 ──
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: widget.onTap,
+                    behavior: HitTestBehavior.opaque,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ExcludeSemantics(
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: widget.isLight
+                                  ? Colors.white.withValues(alpha: 0.15)
+                                  : colorScheme.primary.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(
+                              Icons.donut_large_rounded,
+                              size: 20,
+                              color: widget.isLight
+                                  ? Colors.white
+                                  : colorScheme.primary,
+                            ),
+                          ),
                         ),
-                        child: Icon(
-                          Icons.donut_large_rounded,
-                          size: 20,
-                          color: widget.isLight
+                        const SizedBox(width: 10),
+                        Text(
+                          '最近专注',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.5,
+                            color: headerTextColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // 今日 / 昨日 标签
+                  if (!_loading || _hasLoaded)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: useLightHeader
+                            ? Colors.white.withValues(alpha: 0.2)
+                            : colorScheme.primaryContainer,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _isToday ? '今日' : '昨日',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: useLightHeader
                               ? Colors.white
-                              : colorScheme.primary,
+                              : colorScheme.onPrimaryContainer,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      '最近专注',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.5,
-                        color: headerTextColor,
+                  const Spacer(),
+                  // 跳转统计看板箭头（与其他板块统一）
+                  if (widget.onTap != null)
+                    GestureDetector(
+                      key: const ValueKey<String>('pomodoro-stats-btn'),
+                      onTap: widget.onTap,
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          Icons.chevron_right,
+                          size: 20,
+                          color: headerSubColor,
+                        ),
                       ),
                     ),
-                  ],
-                ),
+                  // 折叠 / 展开切换（与其他板块统一）
+                  if (_records.isNotEmpty &&
+                      (display.showHourlyChart || display.showRecordsList))
+                    GestureDetector(
+                      key: const ValueKey<String>(
+                        'pomodoro-toggle-collapse-btn',
+                      ),
+                      onTap: () => setState(() => _collapsed = !_collapsed),
+                      behavior: HitTestBehavior.opaque,
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Icon(
+                          _collapsed
+                              ? Icons.keyboard_arrow_down
+                              : Icons.keyboard_arrow_up,
+                          size: 20,
+                          color: headerSubColor,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              const SizedBox(width: 8),
-              // 今日 / 昨日 标签
-              if (!_loading || _hasLoaded)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: useLightHeader
-                        ? Colors.white.withValues(alpha: 0.2)
-                        : colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    _isToday ? '今日' : '昨日',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                      color: useLightHeader
-                          ? Colors.white
-                          : colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-              const Spacer(),
-              // 跳转统计看板箭头（与其他板块统一）
-              if (widget.onTap != null)
-                GestureDetector(
-                  key: const ValueKey<String>('pomodoro-stats-btn'),
-                  onTap: widget.onTap,
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.chevron_right,
-                      size: 20,
-                      color: headerSubColor,
-                    ),
-                  ),
-                ),
-              // 折叠 / 展开切换（与其他板块统一）
-              if (_records.isNotEmpty)
-                GestureDetector(
-                  key: const ValueKey<String>('pomodoro-toggle-collapse-btn'),
-                  onTap: () => setState(() => _collapsed = !_collapsed),
-                  behavior: HitTestBehavior.opaque,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      _collapsed
-                          ? Icons.keyboard_arrow_down
-                          : Icons.keyboard_arrow_up,
-                      size: 20,
-                      color: headerSubColor,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 6),
+            ),
+            const SizedBox(height: 6),
 
-        // ── 一体化液态毛玻璃卡片 ──
-        SizedBox(
-          key: _cardKey,
-          width: double.infinity,
-          child: _buildUnifiedCard(colorScheme, isDark),
-        ),
-      ],
+            // ── 一体化液态毛玻璃卡片 ──
+            SizedBox(
+              key: _cardKey,
+              width: double.infinity,
+              child: _buildUnifiedCard(colorScheme, isDark, display),
+            ),
+          ],
+        );
+      },
     );
   }
 
-  Widget _buildUnifiedCard(ColorScheme colorScheme, bool isDark) {
+  Widget _buildUnifiedCard(
+    ColorScheme colorScheme,
+    bool isDark,
+    PomodoroDisplayOptions display,
+  ) {
     final fallbackDecoration = BoxDecoration(
       color: widget.isLight
           ? (isDark
@@ -506,116 +524,132 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
       fallbackDecoration: fallbackDecoration,
       padding: const EdgeInsets.all(18),
       width: double.infinity,
-      child: (_loading && !_hasLoaded)
-          ? AppSkeletonScope(
-              isLightSurface: widget.isLight && isDark,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  children: [
-                    AppSkeletonCircle(size: 56),
-                    SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+      child: AppSkeletonSwitcher(
+        isLoading: _loading && !_hasLoaded,
+        expand: false,
+        slideOffset: 6.0,
+        skeletonBuilder: (_) => AppSkeletonScope(
+          isLightSurface: widget.isLight && isDark,
+          child: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                AppSkeletonCircle(size: 56),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Row(
-                            children: [
-                              AppSkeletonLine(width: 96, height: 22),
-                              Spacer(),
-                              AppSkeletonBox(
-                                width: 58,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                            ],
-                          ),
-                          SizedBox(height: 10),
-                          Row(
-                            children: [
-                              AppSkeletonBox(
-                                width: 72,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                              SizedBox(width: 8),
-                              AppSkeletonBox(
-                                width: 64,
-                                height: 20,
-                                borderRadius: 10,
-                              ),
-                            ],
+                          AppSkeletonLine(width: 96, height: 22),
+                          Spacer(),
+                          AppSkeletonBox(
+                            width: 58,
+                            height: 20,
+                            borderRadius: 10,
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : _records.isEmpty
-          ? _buildEmptyState(colorScheme, isDark)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 1. 核心数据与环形概览
-                _buildCoreMetrics(colorScheme, isDark),
-
-                // 2. 详情内容（折叠时平滑隐藏）
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 300),
-                  curve: Curves.easeInOut,
-                  child: _collapsed
-                      ? const SizedBox.shrink()
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 24小时时段分布柱状图
-                            _buildHourlyChart(colorScheme, isDark),
-
-                            Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                              child: Divider(
-                                height: 1,
-                                thickness: 0.8,
-                                color: isDark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : colorScheme.outlineVariant.withValues(
-                                        alpha: 0.35,
-                                      ),
-                              ),
-                            ),
-                            // 专注明细列表
-                            _buildRecordsList(colorScheme, isDark),
-                          ],
-                        ),
+                      SizedBox(height: 10),
+                      Row(
+                        children: [
+                          AppSkeletonBox(
+                            width: 72,
+                            height: 20,
+                            borderRadius: 10,
+                          ),
+                          SizedBox(width: 8),
+                          AppSkeletonBox(
+                            width: 64,
+                            height: 20,
+                            borderRadius: 10,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
+          ),
+        ),
+        childBuilder: (_) => _records.isEmpty
+            ? _buildEmptyState(colorScheme, isDark)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // 1. 核心数据与环形概览
+                  _buildCoreMetrics(colorScheme, isDark, display),
+
+                  // 2. 详情内容（折叠时平滑隐藏）
+                  if (display.showHourlyChart || display.showRecordsList)
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 300),
+                      curve: Curves.easeInOut,
+                      child: _collapsed
+                          ? const SizedBox.shrink()
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                if (display.showHourlyChart) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
+                                    child: Divider(
+                                      height: 1,
+                                      thickness: 0.8,
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : colorScheme.outlineVariant
+                                                .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  // 24小时时段分布柱状图
+                                  _buildHourlyChart(colorScheme, isDark),
+                                ],
+                                if (display.showRecordsList) ...[
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
+                                    child: Divider(
+                                      height: 1,
+                                      thickness: 0.8,
+                                      color: isDark
+                                          ? Colors.white.withValues(alpha: 0.08)
+                                          : colorScheme.outlineVariant
+                                                .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  // 专注明细列表
+                                  _buildRecordsList(colorScheme, isDark),
+                                ],
+                              ],
+                            ),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 
   // ==========================================
   // 核心数据与环形概览
   // ==========================================
-  Widget _buildCoreMetrics(ColorScheme colorScheme, bool isDark) {
+  Widget _buildCoreMetrics(
+    ColorScheme colorScheme,
+    bool isDark,
+    PomodoroDisplayOptions display,
+  ) {
     return Row(
       children: [
         // 环形进度圈
-        _buildFocusRing(colorScheme, isDark),
-        const SizedBox(width: 16),
+        if (display.showFocusRing) ...[
+          _buildFocusRing(colorScheme, isDark, display),
+          const SizedBox(width: 16),
+        ],
         // 核心数值与对比信息
         Expanded(
           child: Column(
@@ -633,46 +667,50 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
                       child: _buildDurationDisplay(colorScheme),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  _buildTrendBadge(colorScheme, isDark),
+                  if (display.showTrendBadge) ...[
+                    const SizedBox(width: 8),
+                    _buildTrendBadge(colorScheme, isDark, display),
+                  ],
                 ],
               ),
-              const SizedBox(height: 8),
-              // 指标胶囊排布
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  _buildMetricChip(
-                    icon: Icons.check_circle_outline_rounded,
-                    label: '$_completedCount 次完成',
-                    colorScheme: colorScheme,
-                    isDark: isDark,
-                  ),
-                  _buildMetricChip(
-                    icon: Icons.timelapse_rounded,
-                    label:
-                        '均次 ${formatDurationChinese(_records.isEmpty ? 0 : _totalSeconds ~/ _records.length)}',
-                    colorScheme: colorScheme,
-                    isDark: isDark,
-                  ),
-                  if (_maxDuration > 0)
+              if (display.showMetricChips) ...[
+                const SizedBox(height: 8),
+                // 指标胶囊排布
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
                     _buildMetricChip(
-                      icon: Icons.timer_outlined,
-                      label: '最长 ${formatDurationChinese(_maxDuration)}',
+                      icon: Icons.check_circle_outline_rounded,
+                      label: '$_completedCount 次完成',
                       colorScheme: colorScheme,
                       isDark: isDark,
                     ),
-                  if (_isToday && _communityStats != null)
                     _buildMetricChip(
-                      icon: Icons.groups_rounded,
+                      icon: Icons.timelapse_rounded,
                       label:
-                          '全站日均 ${formatDurationChinese(_communityStats!.avgSeconds)}',
+                          '均次 ${formatDurationChinese(_records.isEmpty ? 0 : _totalSeconds ~/ _records.length)}',
                       colorScheme: colorScheme,
                       isDark: isDark,
                     ),
-                ],
-              ),
+                    if (_maxDuration > 0)
+                      _buildMetricChip(
+                        icon: Icons.timer_outlined,
+                        label: '最长 ${formatDurationChinese(_maxDuration)}',
+                        colorScheme: colorScheme,
+                        isDark: isDark,
+                      ),
+                    if (_isToday && _communityStats != null)
+                      _buildMetricChip(
+                        icon: Icons.groups_rounded,
+                        label:
+                            '全站日均 ${formatDurationChinese(_communityStats!.avgSeconds)}',
+                        colorScheme: colorScheme,
+                        isDark: isDark,
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -680,10 +718,16 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
     );
   }
 
-  Widget _buildFocusRing(ColorScheme colorScheme, bool isDark) {
+  Widget _buildFocusRing(
+    ColorScheme colorScheme,
+    bool isDark,
+    PomodoroDisplayOptions display,
+  ) {
     final progress = _totalSeconds / _dailyFocusTargetSeconds;
     final primaryColor = colorScheme.primary;
-    final tertiaryColor = colorScheme.tertiary;
+    final tertiaryColor = display.useMutedColors
+        ? primaryColor
+        : colorScheme.tertiary;
 
     return SizedBox(
       width: 68,
@@ -709,7 +753,9 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
                       primaryColor.withValues(alpha: 0.8),
                       tertiaryColor,
                     ],
-                    overflowColor: Colors.amber,
+                    overflowColor: display.useMutedColors
+                        ? primaryColor
+                        : Colors.amber,
                     strokeWidth: 6.0,
                   ),
                 ),
@@ -848,14 +894,18 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
     }
   }
 
-  Widget _buildTrendBadge(ColorScheme colorScheme, bool isDark) {
+  Widget _buildTrendBadge(
+    ColorScheme colorScheme,
+    bool isDark,
+    PomodoroDisplayOptions display,
+  ) {
     if (_isToday) {
       if (_yesterdaySeconds > 0) {
         final diff = _totalSeconds - _yesterdaySeconds;
         if (diff > 0) {
-          final successColor = isDark
-              ? Colors.greenAccent
-              : colorScheme.cdtSuccess;
+          final successColor = display.useMutedColors
+              ? colorScheme.primary
+              : (isDark ? Colors.greenAccent : colorScheme.cdtSuccess);
           return Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
             decoration: BoxDecoration(

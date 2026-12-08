@@ -277,21 +277,22 @@ class _AppBoardScreenState extends State<AppBoardScreen>
             children: [
               _buildHeader(isDesktop),
               Expanded(
-                child: _isLoading
-                    ? const AppSkeletonDashboardPage(
-                        isLightSurface: true,
-                        showMetricGrid: true,
-                        showChart: true,
-                        listCount: 4,
-                        wideLayout: AppSkeletonDashboardWideLayout.splitColumns,
-                        wideBreakpoint: 1024,
-                        leftFlex: 3,
-                        rightFlex: 6,
-                        wideHorizontalPadding: 24,
-                      )
-                    : isDesktop
-                    ? _buildDesktopLayout()
-                    : _buildMobileLayout(),
+                child: AppSkeletonSwitcher(
+                  isLoading: _isLoading,
+                  skeletonBuilder: (_) => const AppSkeletonDashboardPage(
+                    isLightSurface: true,
+                    showMetricGrid: true,
+                    showChart: true,
+                    listCount: 4,
+                    wideLayout: AppSkeletonDashboardWideLayout.splitColumns,
+                    wideBreakpoint: 1024,
+                    leftFlex: 3,
+                    rightFlex: 6,
+                    wideHorizontalPadding: 24,
+                  ),
+                  childBuilder: (_) =>
+                      isDesktop ? _buildDesktopLayout() : _buildMobileLayout(),
+                ),
               ),
               if (isDesktop) _buildFooter(),
               if (!isDesktop) _buildMobileNav(),

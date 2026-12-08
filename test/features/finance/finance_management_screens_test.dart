@@ -2505,7 +2505,7 @@ void main() {
           find.text('九月支出').evaluate().isNotEmpty &&
           find.text('九月收入').evaluate().isNotEmpty,
     );
-    expect(find.text('2026-09-01 – 2026-09-30'), findsOneWidget);
+    expect(find.text('9/1–9/30'), findsOneWidget);
     final monthLedger = tester.widget<FinanceLedgerPanel>(
       find.byWidgetPredicate(
         (widget) =>
@@ -2533,7 +2533,7 @@ void main() {
     expect(find.text('2026年8月 · 月末'), findsOneWidget);
     await _tap(tester, find.text('查看当月账单'));
     await _waitFor(tester, () => find.text('没有匹配的账单').evaluate().isNotEmpty);
-    expect(find.text('2026-08-01 – 2026-08-31'), findsOneWidget);
+    expect(find.text('8/1–8/31'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2563,7 +2563,7 @@ void main() {
 
     await _tap(tester, find.text('查看当月账单'));
     await _waitFor(tester, () => find.text('今天稍后发生').evaluate().isNotEmpty);
-    expect(find.text('2026-10-01 – 2026-10-23'), findsOneWidget);
+    expect(find.text('10/1–10/23'), findsOneWidget);
     expect(find.text('今天稍后发生'), findsOneWidget);
     expect(find.textContaining('待发生'), findsWidgets);
     expect(tester.takeException(), isNull);

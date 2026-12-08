@@ -17,6 +17,8 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
 
     final bool isDarkTheme = Theme.of(context).brightness == Brightness.dark;
     final bool useDarkUI = isDarkTheme || widget.isLight;
+    final colorScheme = Theme.of(context).colorScheme;
+    final display = _effectiveDisplayOptions;
 
     final bool hideFolders =
         _folderDisplayMode == _TodoFolderDisplayMode.hidden;
@@ -59,8 +61,11 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
 
     if (_isWholeListExpanded && pastItems.isNotEmpty) {
       final List<TodoItem> overdueTodos = vm.overdueTodos;
+      final Color overdueHeaderColor = display.useMutedColors
+          ? colorScheme.onSurfaceVariant
+          : Colors.redAccent.shade200;
 
-      if (overdueTodos.isNotEmpty) {
+      if (overdueTodos.isNotEmpty && display.showOverdueBanner) {
         sections.add(
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
@@ -77,7 +82,7 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
         _buildGroupLabel(
           text: "逾期 · ${pastItems.length}",
           expanded: _isPastTodosExpanded,
-          color: Colors.redAccent.shade200,
+          color: overdueHeaderColor,
           onTap: () =>
               setState(() => _isPastTodosExpanded = !_isPastTodosExpanded),
           trailing: overdueTodos.isNotEmpty
@@ -88,7 +93,7 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
                   label: const Text('快速整理', style: TextStyle(fontSize: 12)),
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
-                    foregroundColor: Colors.redAccent.shade200,
+                    foregroundColor: overdueHeaderColor,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 4,
@@ -508,7 +513,8 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
               key: const ValueKey('expanded_list'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildTeamFilterTabs(), // 🚀 注入团队分类切换
+                if (display.showTeamFilterTabs)
+                  _buildTeamFilterTabs(), // 🚀 注入团队分类切换
                 ...sections,
               ],
             ),
@@ -527,6 +533,7 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
           groupTodos: gTodos,
           isLight: widget.isLight,
           onlyShowMostUrgentTodo: urgentFirstFolders,
+          displayOptions: _effectiveDisplayOptions,
           teamRoles: _teamRoles,
           recurrenceProgressBuilder: (todo) =>
               _buildRecurrenceProgress(todo, widget.clock()),

@@ -265,6 +265,23 @@ class DailyAiSuggestionService {
   static const String _contextOptionsKey =
       'daily_ai_suggestion_context_options';
 
+  static final RegExp _thinkBlockRegex = RegExp(
+    r'<think>[\s\S]*?</think>',
+    caseSensitive: false,
+  );
+  static final RegExp _unclosedThinkRegex = RegExp(
+    r'<think>[\s\S]*$',
+    caseSensitive: false,
+  );
+  static final RegExp _codeFenceBlockRegex = RegExp(
+    r'```(?:json)?\s*([\s\S]*?)```',
+    caseSensitive: false,
+  );
+  static final RegExp _trailingCommaRegex = RegExp(r',\s*([}\]])');
+  static final RegExp _rawJsonIndicatorRegex = RegExp(
+    r'"(?:summary|items|title|reason|priority|todoId)"\s*:',
+  );
+
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
   static final Map<String, Future<DailyAiSuggestionSnapshot>> _inFlight = {};
 
@@ -362,6 +379,9 @@ class DailyAiSuggestionService {
       );
       final todayKey = formatDateKey(now ?? DateTime.now());
       if (parsed.dateKey != todayKey) return null;
+      if (parsed.items.isEmpty && _looksLikeRawJson(parsed.summary)) {
+        return null;
+      }
       return parsed;
     } catch (_) {
       return null;
@@ -606,6 +626,7 @@ class DailyAiSuggestionService {
     Future<List<PomodoroRecord>> Function()? loadTodayPomodoroRecords,
     Future<List<PomodoroRecord>> Function()? loadYesterdayPomodoroRecords,
     Future<List<TimeLogItem>> Function()? loadTodayTimeLogs,
+    Future<List<CourseItem>> Function()? loadNearTermCourses,
     Future<String> Function(DateTime now)? loadHabitSummary,
     Future<String> Function(String? username, DateTime now)?
     loadChallengeSummary,
@@ -630,6 +651,7 @@ class DailyAiSuggestionService {
           loadTodayPomodoroRecords: loadTodayPomodoroRecords,
           loadYesterdayPomodoroRecords: loadYesterdayPomodoroRecords,
           loadTodayTimeLogs: loadTodayTimeLogs,
+          loadNearTermCourses: loadNearTermCourses,
           loadHabitSummary: loadHabitSummary,
           loadChallengeSummary: loadChallengeSummary,
           forceRefresh: forceRefresh,
@@ -655,6 +677,7 @@ class DailyAiSuggestionService {
     required Future<List<PomodoroRecord>> Function()?
     loadYesterdayPomodoroRecords,
     required Future<List<TimeLogItem>> Function()? loadTodayTimeLogs,
+    required Future<List<CourseItem>> Function()? loadNearTermCourses,
     required Future<String> Function(DateTime now)? loadHabitSummary,
     required Future<String> Function(String? username, DateTime now)?
     loadChallengeSummary,
@@ -760,13 +783,22 @@ class DailyAiSuggestionService {
               loadChallengeSummary == null)
           ? ''
           : await loadChallengeSummary(username, current).catchError((_) => '');
+      var effectiveCourses = courses;
+      if (loadNearTermCourses != null) {
+        final loadedCourses = await loadNearTermCourses().catchError(
+          (_) => const <CourseItem>[],
+        );
+        if (loadedCourses.isNotEmpty) {
+          effectiveCourses = loadedCourses;
+        }
+      }
       final messages = buildPromptMessages(
         now: current,
         todos: todos,
         countdowns: countdowns,
         planBlocks: planBlocks,
         fixedSchedules: fixedSchedules,
-        courses: courses,
+        courses: effectiveCourses,
         todayPomodoroRecords: todayPomodoroRecords,
         yesterdayPomodoroRecords: yesterdayPomodoroRecords,
         todayTimeLogs: todayTimeLogs,
@@ -784,8 +816,8 @@ class DailyAiSuggestionService {
         messages: messages,
         provider: aiConfig.provider,
         temperature: 0.4,
-        maxTokens: 700,
-        timeout: const Duration(seconds: 25),
+        maxTokens: 1400,
+        timeout: const Duration(seconds: 35),
         usageOperation: 'daily_suggestion',
       );
       final parsed = parseAiResponse(
@@ -955,16 +987,12 @@ class DailyAiSuggestionService {
         todayPlans.isNotEmpty) {
       buffer.writeln('【今日已安排时间（课程/固定日程/规划块）】');
       for (final course in todayCourses) {
-        final start = AppTimeFormats.clock(
-          DateTime.fromMillisecondsSinceEpoch(course.startTime).toLocal(),
-        );
-        final end = AppTimeFormats.clock(
-          DateTime.fromMillisecondsSinceEpoch(course.endTime).toLocal(),
-        );
         final room = course.roomName.trim().isNotEmpty
             ? ' @${course.roomName.trim()}'
             : '';
-        buffer.writeln('- 课程 $start-$end ${course.courseName}$room');
+        buffer.writeln(
+          '- 课程 ${course.formattedStartTime}-${course.formattedEndTime} ${course.courseName}$room',
+        );
       }
       for (final schedule in todaySchedules) {
         final timeText = schedule.startTime == null
@@ -1143,14 +1171,13 @@ class DailyAiSuggestionService {
                 (c) =>
                     !c.isDeleted &&
                     c.date == tomorrowKey &&
-                    c.startTime < tomorrowNoonMs,
+                    c.startTime < 1200,
               )
               .toList()
             ..sort((a, b) => a.startTime.compareTo(b.startTime))) {
-        final start = AppTimeFormats.clock(
-          DateTime.fromMillisecondsSinceEpoch(course.startTime).toLocal(),
+        tomorrowMorningItems.add(
+          '明早${course.formattedStartTime} 课程:${course.courseName}',
         );
-        tomorrowMorningItems.add('明早$start 课程:${course.courseName}');
       }
       for (final schedule
           in fixedSchedules
@@ -1294,8 +1321,14 @@ class DailyAiSuggestionService {
 
     final busy = <({int startMs, int endMs})>[];
     for (final c in courses) {
-      if (c.endTime > windowStartMs && c.startTime < dayNightMs) {
-        busy.add((startMs: c.startTime, endMs: c.endTime));
+      final startMs = _courseTimeToEpochMs(todayStart, c.startTime);
+      final endMs = _courseTimeToEpochMs(todayStart, c.endTime);
+      if (startMs != null &&
+          endMs != null &&
+          endMs > startMs &&
+          endMs > windowStartMs &&
+          startMs < dayNightMs) {
+        busy.add((startMs: startMs, endMs: endMs));
       }
     }
     for (final s in schedules) {
@@ -1346,17 +1379,62 @@ class DailyAiSuggestionService {
     return free;
   }
 
+  static int? _courseTimeToEpochMs(DateTime dayStart, int hhmm) {
+    if (hhmm < 0 || hhmm > 2400) return null;
+    final hour = hhmm ~/ 100;
+    final minute = hhmm % 100;
+    if (minute >= 60 || (hour == 24 && minute > 0)) return null;
+    return dayStart
+        .add(Duration(hours: hour, minutes: minute))
+        .millisecondsSinceEpoch;
+  }
+
   @visibleForTesting
   static DailyAiSuggestion parseAiResponse(
     String rawReply, {
     required String dateKey,
     required int generatedAtMs,
   }) {
-    final cleaned = _stripCodeFence(rawReply.trim());
-    final jsonCandidate = _extractJsonObject(cleaned);
-    if (jsonCandidate != null) {
+    final cleaned = _stripThinkingAndFences(rawReply);
+    for (final jsonCandidate in _extractBalancedJsonObjects(cleaned)) {
+      final parsed = _tryDecodeSuggestionMap(
+        jsonCandidate,
+        dateKey: dateKey,
+        generatedAtMs: generatedAtMs,
+      );
+      if (parsed != null) return parsed;
+    }
+
+    if (cleaned.isEmpty) {
+      throw const FormatException('AI 返回为空，请稍后重试');
+    }
+    if (_looksLikeRawJson(cleaned)) {
+      throw const FormatException('AI 返回格式不完整，请点击重试');
+    }
+
+    return DailyAiSuggestion(
+      dateKey: dateKey,
+      summary: AppTextUtils.truncate(cleaned, 140, ellipsis: '...'),
+      items: const [],
+      generatedAtMs: generatedAtMs,
+    );
+  }
+
+  static DailyAiSuggestion? _tryDecodeSuggestionMap(
+    String jsonCandidate, {
+    required String dateKey,
+    required int generatedAtMs,
+  }) {
+    final candidates = <String>[
+      jsonCandidate,
+      jsonCandidate.replaceAllMapped(
+        _trailingCommaRegex,
+        (match) => match.group(1)!,
+      ),
+    ];
+    for (final candidate in candidates) {
       try {
-        final decoded = jsonDecode(jsonCandidate);
+        final decoded = jsonDecode(candidate);
         if (decoded is Map) {
           final parsed = DailyAiSuggestion.fromJson({
             ...Map<String, dynamic>.from(decoded),
@@ -1370,27 +1448,45 @@ class DailyAiSuggestionService {
           }
         }
       } catch (_) {
-        // Fall back to plain text summary below.
+        // Try next candidate or fall through.
       }
     }
-
-    final fallbackSummary = cleaned.isEmpty
-        ? '今天保持专注节奏，优先推进最重要的 1-2 件事。'
-        : AppTextUtils.truncate(cleaned, 140, ellipsis: '...');
-    return DailyAiSuggestion(
-      dateKey: dateKey,
-      summary: fallbackSummary,
-      items: const [],
-      generatedAtMs: generatedAtMs,
-    );
+    return null;
   }
 
-  static String _stripCodeFence(String text) {
-    var result = text.trim();
+  static bool _looksLikeRawJson(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return false;
+    return trimmed.startsWith('{') ||
+        trimmed.startsWith('[') ||
+        trimmed.startsWith('```') ||
+        _rawJsonIndicatorRegex.hasMatch(trimmed);
+  }
+
+  static String _stripThinkingAndFences(String text) {
+    var result = text
+        .replaceAll(_thinkBlockRegex, '')
+        .replaceAll(_unclosedThinkRegex, '')
+        .trim();
+    final fenceMatches = _codeFenceBlockRegex.allMatches(result).toList();
+    if (fenceMatches.isNotEmpty) {
+      for (final match in fenceMatches) {
+        final inner = (match.group(1) ?? '').trim();
+        if (inner.contains('{') && inner.contains('}')) {
+          return inner;
+        }
+      }
+      final firstInner = (fenceMatches.first.group(1) ?? '').trim();
+      if (firstInner.isNotEmpty) {
+        return firstInner;
+      }
+    }
     if (result.startsWith('```')) {
       final firstNewline = result.indexOf('\n');
       if (firstNewline != -1) {
         result = result.substring(firstNewline + 1);
+      } else {
+        result = result.replaceFirst('```', '');
       }
       if (result.endsWith('```')) {
         result = result.substring(0, result.length - 3);
@@ -1399,10 +1495,43 @@ class DailyAiSuggestionService {
     return result.trim();
   }
 
-  static String? _extractJsonObject(String text) {
-    final start = text.indexOf('{');
-    final end = text.lastIndexOf('}');
-    if (start == -1 || end == -1 || end <= start) return null;
-    return text.substring(start, end + 1);
+  static List<String> _extractBalancedJsonObjects(String text) {
+    final results = <String>[];
+    var depth = 0;
+    var inString = false;
+    var escaped = false;
+    var start = -1;
+
+    for (var i = 0; i < text.length; i++) {
+      final ch = text.codeUnitAt(i);
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch == 0x5C /* \ */) {
+          escaped = true;
+        } else if (ch == 0x22 /* " */) {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (ch == 0x22 /* " */) {
+        inString = true;
+      } else if (ch == 0x7B /* { */) {
+        if (depth == 0) {
+          start = i;
+        }
+        depth++;
+      } else if (ch == 0x7D /* } */) {
+        if (depth > 0) {
+          depth--;
+          if (depth == 0 && start != -1) {
+            results.add(text.substring(start, i + 1));
+            start = -1;
+          }
+        }
+      }
+    }
+    return results;
   }
 }

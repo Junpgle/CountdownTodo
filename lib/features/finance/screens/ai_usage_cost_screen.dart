@@ -465,28 +465,30 @@ class _AiUsageCostScreenState extends State<AiUsageCostScreen> {
           : null,
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _loading
-            ? AppSkeletonDashboardPage(
-                topPadding: topBarHeight + 8,
-                showPeriodHeader: true,
-                showMetricGrid: true,
-                showChart: true,
-                listCount: 4,
-              )
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    topBarHeight + 16,
-                    16,
-                    widget.managePricing ? 32 : 100,
-                  ),
-                  children: widget.managePricing
-                      ? _buildPricingContent()
-                      : _buildOverviewContent(colorScheme),
-                ),
+        child: AppSkeletonSwitcher(
+          isLoading: _loading,
+          skeletonBuilder: (_) => AppSkeletonDashboardPage(
+            topPadding: topBarHeight + 8,
+            showPeriodHeader: true,
+            showMetricGrid: true,
+            showChart: true,
+            listCount: 4,
+          ),
+          childBuilder: (_) => RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                16,
+                topBarHeight + 16,
+                16,
+                widget.managePricing ? 32 : 100,
               ),
+              children: widget.managePricing
+                  ? _buildPricingContent()
+                  : _buildOverviewContent(colorScheme),
+            ),
+          ),
+        ),
       ),
     );
   }

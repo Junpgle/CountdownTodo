@@ -64,55 +64,57 @@ class DataTransferScaffold extends StatelessWidget {
       body: floatingGlassSettingsBody(
         context,
         standalone: standalone,
-        child: isLoading
-            ? AppSkeletonSettingsPage(
-                topPadding: standalone
-                    ? floatingGlassSettingsContentTopInset(context)
-                    : 16,
-                sectionCount: 2,
-                rowsPerSection: 3,
-                twoColumnOnWide: useWideLayout,
-              )
-            : useWideLayout
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: primaryChildren,
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: secondaryChildren,
-                      ),
-                    ),
-                  ),
-                ],
-              )
-            : SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  standalone
-                      ? floatingGlassSettingsContentTopInset(context)
-                      : 16,
-                  16,
-                  16,
-                ),
-                child: Column(
+        child: AppSkeletonSwitcher(
+          isLoading: isLoading,
+          skeletonBuilder: (_) => AppSkeletonSettingsPage(
+            topPadding: standalone
+                ? floatingGlassSettingsContentTopInset(context)
+                : 16,
+            sectionCount: 2,
+            rowsPerSection: 3,
+            twoColumnOnWide: useWideLayout,
+          ),
+          childBuilder: (_) => useWideLayout
+              ? Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: narrowChildren,
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: primaryChildren,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      flex: 2,
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: secondaryChildren,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    standalone
+                        ? floatingGlassSettingsContentTopInset(context)
+                        : 16,
+                    16,
+                    16,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: narrowChildren,
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

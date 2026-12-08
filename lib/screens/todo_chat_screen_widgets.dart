@@ -637,14 +637,36 @@ class _DanmakuSuggestionsState extends State<_DanmakuSuggestions>
     final items2 = [...row2, ...row2, ...row2];
     final items3 = [...row3, ...row3, ...row3];
 
-    return Column(
-      children: [
-        if (row1.isNotEmpty) _buildRow(_scrollCtrl1, items1),
-        if (row2.isNotEmpty) const SizedBox(height: 10),
-        if (row2.isNotEmpty) _buildRow(_scrollCtrl2, items2),
-        if (row3.isNotEmpty) const SizedBox(height: 10),
-        if (row3.isNotEmpty) _buildRow(_scrollCtrl3, items3),
-      ],
+    return RepaintBoundary(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (Rect bounds) {
+          final fadeWidth = math.min(56.0, bounds.width * 0.12);
+          final stop = bounds.width > 0
+              ? (fadeWidth / bounds.width).clamp(0.0, 0.25)
+              : 0.08;
+          return LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: const [
+              Colors.transparent,
+              Colors.black,
+              Colors.black,
+              Colors.transparent,
+            ],
+            stops: [0.0, stop, 1.0 - stop, 1.0],
+          ).createShader(bounds);
+        },
+        child: Column(
+          children: [
+            if (row1.isNotEmpty) _buildRow(_scrollCtrl1, items1),
+            if (row2.isNotEmpty) const SizedBox(height: 10),
+            if (row2.isNotEmpty) _buildRow(_scrollCtrl2, items2),
+            if (row3.isNotEmpty) const SizedBox(height: 10),
+            if (row3.isNotEmpty) _buildRow(_scrollCtrl3, items3),
+          ],
+        ),
+      ),
     );
   }
 
@@ -659,9 +681,11 @@ class _DanmakuSuggestionsState extends State<_DanmakuSuggestions>
           return RepaintBoundary(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: _DanmakuItem(
-                text: items[index],
-                onTap: () => widget.onTap(items[index]),
+              child: Center(
+                child: _DanmakuItem(
+                  text: items[index],
+                  onTap: () => widget.onTap(items[index]),
+                ),
               ),
             ),
           );

@@ -293,72 +293,74 @@ class _JournalTrashScreenState extends State<JournalTrashScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 960),
             child: SizedBox.expand(
-              child: _isLoading
-                  ? AppSkeletonListPage(
-                      topPadding: topBarHeight + 8,
-                      maxWidth: 960,
-                      itemCount: 4,
-                      itemHeight: 96,
-                    )
-                  : _loadError != null
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.error_outline_rounded, size: 36),
-                          const SizedBox(height: 12),
-                          const Text('回收站暂时无法读取'),
-                          const SizedBox(height: 12),
-                          FilledButton.tonalIcon(
-                            onPressed: _load,
-                            icon: const Icon(Icons.refresh_rounded),
-                            label: const Text('重新加载'),
-                          ),
-                        ],
-                      ),
-                    )
-                  : RefreshIndicator(
-                      onRefresh: _load,
-                      child: _entries.isEmpty
-                          ? _buildEmptyState(colorScheme)
-                          : ListView.builder(
-                              controller: _scrollController,
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              padding: EdgeInsets.fromLTRB(
-                                16,
-                                topBarHeight + 12,
-                                16,
-                                32,
-                              ),
-                              findChildIndexCallback: (Key key) {
-                                if (key is ValueKey<String>) {
-                                  final id = key.value;
-                                  final index = _entries.indexWhere(
-                                    (e) => e.id == id,
-                                  );
-                                  return index != -1 ? index : null;
-                                }
-                                return null;
-                              },
-                              itemCount: _entries.length + (_hasMore ? 1 : 0),
-                              itemBuilder: (context, index) {
-                                if (index >= _entries.length) {
-                                  return Padding(
-                                    padding: const EdgeInsets.all(16),
-                                    child: Center(
-                                      child: _isLoadingMore
-                                          ? const CircularProgressIndicator()
-                                          : const SizedBox.shrink(),
-                                    ),
-                                  );
-                                }
-                                return _buildEntryCard(
-                                  _entries[index],
-                                  colorScheme,
-                                );
-                              },
+              child: AppSkeletonSwitcher(
+                isLoading: _isLoading,
+                skeletonBuilder: (_) => AppSkeletonListPage(
+                  topPadding: topBarHeight + 8,
+                  maxWidth: 960,
+                  itemCount: 4,
+                  itemHeight: 96,
+                ),
+                childBuilder: (_) => _loadError != null
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.error_outline_rounded, size: 36),
+                            const SizedBox(height: 12),
+                            const Text('回收站暂时无法读取'),
+                            const SizedBox(height: 12),
+                            FilledButton.tonalIcon(
+                              onPressed: _load,
+                              icon: const Icon(Icons.refresh_rounded),
+                              label: const Text('重新加载'),
                             ),
-                    ),
+                          ],
+                        ),
+                      )
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: _entries.isEmpty
+                            ? _buildEmptyState(colorScheme)
+                            : ListView.builder(
+                                controller: _scrollController,
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  topBarHeight + 12,
+                                  16,
+                                  32,
+                                ),
+                                findChildIndexCallback: (Key key) {
+                                  if (key is ValueKey<String>) {
+                                    final id = key.value;
+                                    final index = _entries.indexWhere(
+                                      (e) => e.id == id,
+                                    );
+                                    return index != -1 ? index : null;
+                                  }
+                                  return null;
+                                },
+                                itemCount: _entries.length + (_hasMore ? 1 : 0),
+                                itemBuilder: (context, index) {
+                                  if (index >= _entries.length) {
+                                    return Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Center(
+                                        child: _isLoadingMore
+                                            ? const CircularProgressIndicator()
+                                            : const SizedBox.shrink(),
+                                      ),
+                                    );
+                                  }
+                                  return _buildEntryCard(
+                                    _entries[index],
+                                    colorScheme,
+                                  );
+                                },
+                              ),
+                      ),
+              ),
             ),
           ),
         ),

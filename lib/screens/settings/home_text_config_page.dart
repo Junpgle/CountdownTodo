@@ -481,19 +481,28 @@ class _HomeTextConfigPageState extends State<HomeTextConfigPage> {
     final isWideScreen = MediaQuery.sizeOf(context).width > 768;
     final standalone = !widget.isEmbedded && !isWideScreen;
 
-    if (_isLoading) {
-      return Scaffold(
-        extendBodyBehindAppBar: standalone,
-        appBar: widget.isEmbedded
-            ? null
-            : FloatingGlassAppBar(
-                flexibleSpace: const FloatingGlassTopBarBackground(),
-                title: const Text('首页文字自定义'),
-              ),
-        body: floatingGlassSettingsBody(
-          context,
-          standalone: standalone,
-          child: AppSkeletonFormPage(
+    return Scaffold(
+      extendBodyBehindAppBar: standalone,
+      appBar: widget.isEmbedded
+          ? null
+          : FloatingGlassAppBar(
+              flexibleSpace: const FloatingGlassTopBarBackground(),
+              title: const Text('首页文字自定义'),
+              actions: _isLoading
+                  ? null
+                  : [
+                      TextButton(
+                        onPressed: _saveConfig,
+                        child: const Text('保存'),
+                      ),
+                    ],
+            ),
+      body: floatingGlassSettingsBody(
+        context,
+        standalone: standalone,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonFormPage(
             topPadding: standalone
                 ? floatingGlassSettingsContentTopInset(context)
                 : 16,
@@ -503,29 +512,12 @@ class _HomeTextConfigPageState extends State<HomeTextConfigPage> {
             showPreviewHeaderOnWide: true,
             wideBreakpoint: 768,
           ),
+          childBuilder: (_) => isWideScreen
+              ? _buildWideLayout()
+              : _buildNarrowLayout(standalone: standalone),
         ),
-      );
-    }
-
-    return Scaffold(
-      extendBodyBehindAppBar: standalone,
-      appBar: widget.isEmbedded
-          ? null
-          : FloatingGlassAppBar(
-              flexibleSpace: const FloatingGlassTopBarBackground(),
-              title: const Text('首页文字自定义'),
-              actions: [
-                TextButton(onPressed: _saveConfig, child: const Text('保存')),
-              ],
-            ),
-      body: floatingGlassSettingsBody(
-        context,
-        standalone: standalone,
-        child: isWideScreen
-            ? _buildWideLayout()
-            : _buildNarrowLayout(standalone: standalone),
       ),
-      floatingActionButton: widget.isEmbedded
+      floatingActionButton: !_isLoading && widget.isEmbedded
           ? FloatingGlassActionButton.extended(
               onPressed: _saveConfig,
               icon: const Icon(Icons.save),

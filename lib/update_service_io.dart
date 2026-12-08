@@ -25,10 +25,10 @@ export 'update_service_models.dart';
 
 // 数据模型类
 
-part 'update_service_io_models.dart';
-part 'update_service_io_manifest.dart';
-part 'update_service_io_download.dart';
-part 'update_service_io_dialogs.dart';
+part 'services/update_parts/update_service_io_models.dart';
+part 'services/update_parts/update_service_io_manifest.dart';
+part 'services/update_parts/update_service_io_download.dart';
+part 'services/update_parts/update_service_io_dialogs.dart';
 
 class UpdateService {
   static final GitHubResourceService _resourceService = GitHubResourceService();

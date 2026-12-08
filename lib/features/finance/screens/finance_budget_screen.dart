@@ -599,125 +599,132 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonDashboardPage(
-                topPadding: topBarHeight + 8,
-                maxWidth: 1040,
-                showPeriodHeader: true,
-                showMetricGrid: true,
-                showChart: false,
-                listCount: 4,
-                wideLayout: AppSkeletonDashboardWideLayout.metricsAndGrid,
-                wideBreakpoint: 640,
-                wideListColumns: 2,
-              )
-            : _loadError != null
-            ? _buildError(colorScheme)
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: FinancePageList(
-                  topPadding: topBarHeight,
-                  bottomPadding: 112,
-                  children: [
-                    _buildMonthBar(colorScheme),
-                    const SizedBox(height: 8),
-                    _buildSummaryCard(
-                      colorScheme,
-                      hasPaymentBudgets: paymentBudgets.isNotEmpty,
-                      budgetSpending: budgetSpending,
-                    ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '总额与分类预算',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '${nonPaymentBudgets.length} 项',
-                          style: TextStyle(color: colorScheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (nonPaymentBudgets.isEmpty)
-                      _buildEmptyState(colorScheme)
-                    else
-                      FinanceAdaptiveFields(
-                        minChildWidth: 330,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonDashboardPage(
+            topPadding: topBarHeight + 8,
+            maxWidth: 1040,
+            showPeriodHeader: true,
+            showMetricGrid: true,
+            showChart: false,
+            listCount: 4,
+            wideLayout: AppSkeletonDashboardWideLayout.metricsAndGrid,
+            wideBreakpoint: 640,
+            wideListColumns: 2,
+          ),
+          childBuilder: (_) => _loadError != null
+              ? _buildError(colorScheme)
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: FinancePageList(
+                    topPadding: topBarHeight,
+                    bottomPadding: 112,
+                    children: [
+                      _buildMonthBar(colorScheme),
+                      const SizedBox(height: 8),
+                      _buildSummaryCard(
+                        colorScheme,
+                        hasPaymentBudgets: paymentBudgets.isNotEmpty,
+                        budgetSpending: budgetSpending,
+                      ),
+                      const SizedBox(height: 24),
+                      Row(
                         children: [
-                          for (final budget in nonPaymentBudgets)
-                            _buildBudgetCard(
-                              budget,
-                              colorScheme,
-                              budgetSpending: budgetSpending,
+                          Expanded(
+                            child: Text(
+                              '总额与分类预算',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
+                          ),
+                          Text(
+                            '${nonPaymentBudgets.length} 项',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ],
-                      ),
-                    if (nonPaymentBudgets.isNotEmpty && _overallBudget == null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          '当前仅统计已设置分类预算的进度；想控制整月支出，可以再添加“全部支出”预算。',
-                          style: TextStyle(
-                            color: colorScheme.onSurfaceVariant,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _paymentBalanceSectionTitle,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                        Text(
-                          '${paymentBudgets.length} 项',
-                          style: TextStyle(color: colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          tooltip: '录入付款方式余额',
-                          onPressed: _isFutureMonth
-                              ? null
-                              : _choosePaymentMethodForBudget,
-                          icon: const Icon(Icons.add_circle_outline),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    if (_balanceSyncSupported == false) ...[
-                      Text(
-                        '当前服务暂不支持余额云同步，余额和还款账户保存在本机。',
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: colorScheme.onSurfaceVariant),
                       ),
                       const SizedBox(height: 8),
-                    ],
-                    if (paymentBudgets.isEmpty)
-                      _buildPaymentEmptyState(colorScheme)
-                    else
-                      FinanceAdaptiveFields(
-                        minChildWidth: 330,
-                        children: [
-                          for (final budget in paymentBudgets)
-                            _buildBudgetCard(
-                              budget,
-                              colorScheme,
-                              budgetSpending: budgetSpending,
+                      if (nonPaymentBudgets.isEmpty)
+                        _buildEmptyState(colorScheme)
+                      else
+                        FinanceAdaptiveFields(
+                          minChildWidth: 330,
+                          children: [
+                            for (final budget in nonPaymentBudgets)
+                              _buildBudgetCard(
+                                budget,
+                                colorScheme,
+                                budgetSpending: budgetSpending,
+                              ),
+                          ],
+                        ),
+                      if (nonPaymentBudgets.isNotEmpty &&
+                          _overallBudget == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text(
+                            '当前仅统计已设置分类预算的进度；想控制整月支出，可以再添加“全部支出”预算。',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                              fontSize: 12,
                             ),
+                          ),
+                        ),
+                      const SizedBox(height: 24),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              _paymentBalanceSectionTitle,
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          Text(
+                            '${paymentBudgets.length} 项',
+                            style: TextStyle(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          IconButton(
+                            tooltip: '录入付款方式余额',
+                            onPressed: _isFutureMonth
+                                ? null
+                                : _choosePaymentMethodForBudget,
+                            icon: const Icon(Icons.add_circle_outline),
+                          ),
                         ],
                       ),
-                  ],
+                      const SizedBox(height: 8),
+                      if (_balanceSyncSupported == false) ...[
+                        Text(
+                          '当前服务暂不支持余额云同步，余额和还款账户保存在本机。',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                      if (paymentBudgets.isEmpty)
+                        _buildPaymentEmptyState(colorScheme)
+                      else
+                        FinanceAdaptiveFields(
+                          minChildWidth: 330,
+                          children: [
+                            for (final budget in paymentBudgets)
+                              _buildBudgetCard(
+                                budget,
+                                colorScheme,
+                                budgetSpending: budgetSpending,
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
-              ),
+        ),
       ),
       floatingActionButton: _isLoading || _loadError != null
           ? null

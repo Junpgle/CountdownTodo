@@ -306,135 +306,133 @@ class _FinanceEntryScreenState extends State<FinanceEntryScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonFormPage(
-                topPadding: topBarHeight + 8,
-                maxWidth: null,
-                showAmountHeader: true,
-                fieldCount: 5,
-                twoColumnOnWide: true,
-                wideBreakpoint: 620,
-              )
-            : Form(
-                key: _formKey,
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    final isWide = constraints.maxWidth >= 620;
-                    return ListView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        topBarHeight + 8,
-                        16,
-                        96 + MediaQuery.viewPaddingOf(context).bottom,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonFormPage(
+            topPadding: topBarHeight + 8,
+            maxWidth: null,
+            showAmountHeader: true,
+            fieldCount: 5,
+            twoColumnOnWide: true,
+            wideBreakpoint: 620,
+          ),
+          childBuilder: (_) => Form(
+            key: _formKey,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 620;
+                return ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    topBarHeight + 8,
+                    16,
+                    96 + MediaQuery.viewPaddingOf(context).bottom,
+                  ),
+                  children: [
+                    _buildTypeSelector(colorScheme),
+                    if (_isLoanInterest) ...[
+                      const SizedBox(height: 12),
+                      Text(
+                        '贷款利息金额由还款计划确定，账户和时间请在还款记录中修改。商家和备注仍可编辑。',
+                        style: TextStyle(color: colorScheme.onSurfaceVariant),
                       ),
-                      children: [
-                        _buildTypeSelector(colorScheme),
-                        if (_isLoanInterest) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            '贷款利息金额由还款计划确定，账户和时间请在还款记录中修改。商家和备注仍可编辑。',
-                            style: TextStyle(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              key: const ValueKey('finance-linked-repayment'),
-                              onPressed: _isSaving ? null : _openRepayment,
-                              icon: const Icon(Icons.account_balance_outlined),
-                              label: const Text('查看还款记录'),
-                            ),
-                          ),
-                        ],
-                        if (_isBoundRefund) ...[
-                          const SizedBox(height: 12),
-                          _buildRefundContextCard(colorScheme),
-                        ],
-                        if (!_isEditing &&
-                            !_isBoundRefund &&
-                            widget.initialDraft == null) ...[
-                          const SizedBox(height: 16),
-                          _buildOneSentenceEntry(colorScheme),
-                        ],
-                        const SizedBox(height: 20),
-                        TextFormField(
-                          key: const ValueKey('finance-amount-field'),
-                          controller: _amountController,
-                          autofocus: false,
-                          readOnly: true,
-                          showCursor: false,
-                          keyboardType: TextInputType.none,
-                          onTap: _isSaving || _isLoanInterest
-                              ? null
-                              : _showAmountCalculator,
-                          decoration: _fieldDecoration(
-                            colorScheme,
-                            labelText: _installmentEnabled ? '分期总额' : '金额',
-                            prefixText: '¥ ',
-                            hintText: '0.00',
-                            floatingLabelBehavior: FloatingLabelBehavior.always,
-                            contentPadding: const EdgeInsets.fromLTRB(
-                              16,
-                              20,
-                              16,
-                              12,
-                            ),
-                            prefixStyle: TextStyle(
-                              color: colorScheme.primary,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            suffixIcon: Icon(
-                              Icons.calculate_outlined,
-                              color: colorScheme.primary,
-                            ),
-                          ),
-                          style: TextStyle(
-                            color: colorScheme.onSurface,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          validator: (value) =>
-                              parseFinanceAmount(value ?? '') == null
-                              ? '请输入金额'
-                              : null,
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const ValueKey('finance-linked-repayment'),
+                          onPressed: _isSaving ? null : _openRepayment,
+                          icon: const Icon(Icons.account_balance_outlined),
+                          label: const Text('查看还款记录'),
                         ),
-                        const SizedBox(height: 14),
-                        _buildSelectionFields(colorScheme, isWide: isWide),
-                        const SizedBox(height: 14),
-                        _buildDateField(colorScheme),
-                        const SizedBox(height: 8),
-                        _buildOccurrenceTimeField(colorScheme),
-                        if (_type == FinanceTransactionType.expense &&
-                            !_isLoanInterest) ...[
-                          const SizedBox(height: 14),
-                          _buildInstallmentField(colorScheme),
-                        ],
-                        const SizedBox(height: 14),
-                        _buildOptionalFields(colorScheme, isWide: isWide),
-                        const SizedBox(height: 20),
-                        FilledButton.icon(
-                          style: _primaryButtonStyle(colorScheme),
-                          onPressed: _isSaving ? null : _save,
-                          icon: _isSaving
-                              ? const SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.check_rounded),
-                          label: Text(_isSaving ? '保存中...' : '保存账单'),
+                      ),
+                    ],
+                    if (_isBoundRefund) ...[
+                      const SizedBox(height: 12),
+                      _buildRefundContextCard(colorScheme),
+                    ],
+                    if (!_isEditing &&
+                        !_isBoundRefund &&
+                        widget.initialDraft == null) ...[
+                      const SizedBox(height: 16),
+                      _buildOneSentenceEntry(colorScheme),
+                    ],
+                    const SizedBox(height: 20),
+                    TextFormField(
+                      key: const ValueKey('finance-amount-field'),
+                      controller: _amountController,
+                      autofocus: false,
+                      readOnly: true,
+                      showCursor: false,
+                      keyboardType: TextInputType.none,
+                      onTap: _isSaving || _isLoanInterest
+                          ? null
+                          : _showAmountCalculator,
+                      decoration: _fieldDecoration(
+                        colorScheme,
+                        labelText: _installmentEnabled ? '分期总额' : '金额',
+                        prefixText: '¥ ',
+                        hintText: '0.00',
+                        floatingLabelBehavior: FloatingLabelBehavior.always,
+                        contentPadding: const EdgeInsets.fromLTRB(
+                          16,
+                          20,
+                          16,
+                          12,
                         ),
-                      ],
-                    );
-                  },
-                ),
-              ),
+                        prefixStyle: TextStyle(
+                          color: colorScheme.primary,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        suffixIcon: Icon(
+                          Icons.calculate_outlined,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      style: TextStyle(
+                        color: colorScheme.onSurface,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      validator: (value) =>
+                          parseFinanceAmount(value ?? '') == null
+                          ? '请输入金额'
+                          : null,
+                    ),
+                    const SizedBox(height: 14),
+                    _buildSelectionFields(colorScheme, isWide: isWide),
+                    const SizedBox(height: 14),
+                    _buildDateField(colorScheme),
+                    const SizedBox(height: 8),
+                    _buildOccurrenceTimeField(colorScheme),
+                    if (_type == FinanceTransactionType.expense &&
+                        !_isLoanInterest) ...[
+                      const SizedBox(height: 14),
+                      _buildInstallmentField(colorScheme),
+                    ],
+                    const SizedBox(height: 14),
+                    _buildOptionalFields(colorScheme, isWide: isWide),
+                    const SizedBox(height: 20),
+                    FilledButton.icon(
+                      style: _primaryButtonStyle(colorScheme),
+                      onPressed: _isSaving ? null : _save,
+                      icon: _isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.check_rounded),
+                      label: Text(_isSaving ? '保存中...' : '保存账单'),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
       ),
     );
   }

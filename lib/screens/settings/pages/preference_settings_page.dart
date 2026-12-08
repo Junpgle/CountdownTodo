@@ -242,26 +242,6 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isWeb = AppPlatform.isWeb;
-    if (_isLoading) {
-      return Scaffold(
-        extendBodyBehindAppBar: !widget.isEmbedded,
-        appBar: widget.isEmbedded
-            ? null
-            : FloatingGlassAppBar(
-                flexibleSpace: const FloatingGlassTopBarBackground(),
-                title: const Text('系统与外观'),
-              ),
-        body: floatingGlassSettingsBody(
-          context,
-          standalone: !widget.isEmbedded,
-          child: AppSkeletonSettingsPage(
-            topPadding: widget.isEmbedded
-                ? 16
-                : floatingGlassSettingsContentTopInset(context),
-          ),
-        ),
-      );
-    }
     return Scaffold(
       extendBodyBehindAppBar: !widget.isEmbedded,
       appBar: widget.isEmbedded
@@ -273,168 +253,178 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
       body: floatingGlassSettingsBody(
         context,
         standalone: !widget.isEmbedded,
-        child: ListView(
-          padding: EdgeInsets.only(
-            top: widget.isEmbedded
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonSettingsPage(
+            topPadding: widget.isEmbedded
                 ? 16
                 : floatingGlassSettingsContentTopInset(context),
-            bottom: 32,
           ),
-          children: [
-            // 1. 外观与色彩 (浅色、深色、自动 + 纯黑 OLED 模式 + 主题色盘)
-            _buildMacGroupCard(
-              children: [
-                _buildAppearanceRow(),
-                _buildMacDivider(),
-                _buildOledBlackRow(),
-                _buildMacDivider(),
-                _buildColorSection(),
-              ],
+          childBuilder: (_) => ListView(
+            padding: EdgeInsets.only(
+              top: widget.isEmbedded
+                  ? 16
+                  : floatingGlassSettingsContentTopInset(context),
+              bottom: 32,
             ),
-
-            // 2. 桌面与首页 (首页壁纸 + 首页文字 + 首页布局 + 侧边栏菜单)
-            _buildMacSectionHeader('桌面与首页'),
-            _buildMacGroupCard(
-              children: [
-                _buildWallpaperSection(),
-                _buildMacDivider(),
-                _buildHomeTextSection(),
-                _buildMacDivider(),
-                _buildHomeLayoutSection(),
-                _buildMacDivider(),
-                _buildSidebarMenuSection(),
-              ],
-            ),
-
-            // 4. 系统与存储 Group Card (清理缓存 + 存储深度分析)
-            _buildMacSectionHeader(isWeb ? '浏览器与存储' : '系统与存储'),
-            _buildMacGroupCard(
-              children: [
-                _buildTile(
-                  targetId: 'cache',
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.cleaning_services_outlined,
-                      color: colorScheme.secondary,
-                    ),
-                    title: Text(isWeb ? '清理页面图片缓存' : '深度清理缓存与冗余'),
-                    subtitle: Text(isWeb ? '清理当前浏览器页面的图片缓存' : '包含更新残留包与深度图片缓存'),
-                    trailing: Text(
-                      _cacheSizeStr,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    onTap: _storageManagementHandler.clearCache,
-                  ),
-                ),
-                if (!isWeb) ...[
-                  _buildMacDivider(indent: 56),
-                  _buildTile(
-                    targetId: 'storage',
-                    child: ListTile(
-                      leading: Icon(
-                        Icons.data_usage,
-                        color: colorScheme.cdtWarning,
-                      ),
-                      title: const Text('存储空间深度分析'),
-                      subtitle: const Text('找出占用数百MB的隐藏文件'),
-                      trailing: const Icon(Icons.chevron_right, size: 18),
-                      onTap: _storageManagementHandler.showStorageAnalysis,
-                    ),
-                  ),
+            children: [
+              // 1. 外观与色彩 (浅色、深色、自动 + 纯黑 OLED 模式 + 主题色盘)
+              _buildMacGroupCard(
+                children: [
+                  _buildAppearanceRow(),
+                  _buildMacDivider(),
+                  _buildOledBlackRow(),
+                  _buildMacDivider(),
+                  _buildColorSection(),
                 ],
-              ],
-            ),
+              ),
 
-            // 5. 其他 Group Card (帮助与反馈 + 更新日志 + 版本引导 + 迁移)
-            _buildMacSectionHeader('其他'),
-            _buildMacGroupCard(
-              children: [
-                _buildTile(
-                  targetId: 'help_center',
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.help_outline_rounded,
-                      color: colorScheme.primary,
-                    ),
-                    title: const Text('帮助与反馈'),
-                    subtitle: const Text('使用指南、快速上手、常见问题'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () {
-                      openSettingsPage(
-                        'help_center',
-                        HelpCenterScreen(username: _username),
-                      );
-                    },
-                  ),
-                ),
-                _buildMacDivider(indent: 56),
-                _buildTile(
-                  targetId: 'changelog',
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.system_update_outlined,
-                      color: colorScheme.primary,
-                    ),
-                    title: const Text('更新日志'),
-                    subtitle: const Text('查看当前版本及历史更新内容'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () {
-                      openSettingsPage(
-                        'changelog',
-                        FeatureGuideScreen(
-                          mode: FeatureGuideMode.changelog,
-                          loggedInUser: _username,
-                        ),
-                        rootNavigator: true,
-                      );
-                    },
-                  ),
-                ),
-                _buildMacDivider(indent: 56),
-                _buildTile(
-                  targetId: 'feature_guide',
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.school_outlined,
-                      color: colorScheme.tertiary,
-                    ),
-                    title: const Text('版本引导'),
-                    subtitle: const Text('查看新版本功能介绍与使用引导'),
-                    trailing: const Icon(Icons.chevron_right, size: 18),
-                    onTap: () {
-                      openSettingsPage(
-                        'feature_guide',
-                        FeatureGuideScreen(
-                          mode: FeatureGuideMode.guide,
-                          loggedInUser: _username,
-                        ),
-                        rootNavigator: true,
-                      );
-                    },
-                  ),
-                ),
-                if (!isWeb) ...[
-                  _buildMacDivider(indent: 56),
+              // 2. 桌面与首页 (首页壁纸 + 首页文字 + 首页布局 + 侧边栏菜单)
+              _buildMacSectionHeader('桌面与首页'),
+              _buildMacGroupCard(
+                children: [
+                  _buildWallpaperSection(),
+                  _buildMacDivider(),
+                  _buildHomeTextSection(),
+                  _buildMacDivider(),
+                  _buildHomeLayoutSection(),
+                  _buildMacDivider(),
+                  _buildSidebarMenuSection(),
+                ],
+              ),
+
+              // 4. 系统与存储 Group Card (清理缓存 + 存储深度分析)
+              _buildMacSectionHeader(isWeb ? '浏览器与存储' : '系统与存储'),
+              _buildMacGroupCard(
+                children: [
                   _buildTile(
-                    targetId: 'migration',
+                    targetId: 'cache',
                     child: ListTile(
                       leading: Icon(
-                        Icons.move_to_inbox,
+                        Icons.cleaning_services_outlined,
                         color: colorScheme.secondary,
                       ),
-                      title: const Text('旧版本地数据一键迁移'),
-                      subtitle: const Text('包含待办、课程、课表与习惯数据'),
-                      trailing: const Icon(Icons.chevron_right, size: 18),
-                      onTap: _showMigrationDialog,
+                      title: Text(isWeb ? '清理页面图片缓存' : '深度清理缓存与冗余'),
+                      subtitle: Text(
+                        isWeb ? '清理当前浏览器页面的图片缓存' : '包含更新残留包与深度图片缓存',
+                      ),
+                      trailing: Text(
+                        _cacheSizeStr,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      onTap: _storageManagementHandler.clearCache,
                     ),
                   ),
+                  if (!isWeb) ...[
+                    _buildMacDivider(indent: 56),
+                    _buildTile(
+                      targetId: 'storage',
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.data_usage,
+                          color: colorScheme.cdtWarning,
+                        ),
+                        title: const Text('存储空间深度分析'),
+                        subtitle: const Text('找出占用数百MB的隐藏文件'),
+                        trailing: const Icon(Icons.chevron_right, size: 18),
+                        onTap: _storageManagementHandler.showStorageAnalysis,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
-            ),
-          ],
+              ),
+
+              // 5. 其他 Group Card (帮助与反馈 + 更新日志 + 版本引导 + 迁移)
+              _buildMacSectionHeader('其他'),
+              _buildMacGroupCard(
+                children: [
+                  _buildTile(
+                    targetId: 'help_center',
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.help_outline_rounded,
+                        color: colorScheme.primary,
+                      ),
+                      title: const Text('帮助与反馈'),
+                      subtitle: const Text('使用指南、快速上手、常见问题'),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: () {
+                        openSettingsPage(
+                          'help_center',
+                          HelpCenterScreen(username: _username),
+                        );
+                      },
+                    ),
+                  ),
+                  _buildMacDivider(indent: 56),
+                  _buildTile(
+                    targetId: 'changelog',
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.system_update_outlined,
+                        color: colorScheme.primary,
+                      ),
+                      title: const Text('更新日志'),
+                      subtitle: const Text('查看当前版本及历史更新内容'),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: () {
+                        openSettingsPage(
+                          'changelog',
+                          FeatureGuideScreen(
+                            mode: FeatureGuideMode.changelog,
+                            loggedInUser: _username,
+                          ),
+                          rootNavigator: true,
+                        );
+                      },
+                    ),
+                  ),
+                  _buildMacDivider(indent: 56),
+                  _buildTile(
+                    targetId: 'feature_guide',
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.school_outlined,
+                        color: colorScheme.tertiary,
+                      ),
+                      title: const Text('版本引导'),
+                      subtitle: const Text('查看新版本功能介绍与使用引导'),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: () {
+                        openSettingsPage(
+                          'feature_guide',
+                          FeatureGuideScreen(
+                            mode: FeatureGuideMode.guide,
+                            loggedInUser: _username,
+                          ),
+                          rootNavigator: true,
+                        );
+                      },
+                    ),
+                  ),
+                  if (!isWeb) ...[
+                    _buildMacDivider(indent: 56),
+                    _buildTile(
+                      targetId: 'migration',
+                      child: ListTile(
+                        leading: Icon(
+                          Icons.move_to_inbox,
+                          color: colorScheme.secondary,
+                        ),
+                        title: const Text('旧版本地数据一键迁移'),
+                        subtitle: const Text('包含待办、课程、课表与习惯数据'),
+                        trailing: const Icon(Icons.chevron_right, size: 18),
+                        onTap: _showMigrationDialog,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

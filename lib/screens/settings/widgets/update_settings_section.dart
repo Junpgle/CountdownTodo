@@ -1304,51 +1304,53 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Padding(
+    final colorScheme = Theme.of(context).colorScheme;
+    return AppSkeletonSwitcher(
+      isLoading: _isLoading,
+      expand: false,
+      slideOffset: 6.0,
+      skeletonBuilder: (_) => const Padding(
         padding: EdgeInsets.only(top: 12),
         child: AppSkeletonSettingsSection(rows: 2),
-      );
-    }
-
-    final colorScheme = Theme.of(context).colorScheme;
-    return AppSettingsSection(
-      title: '版本更新',
-      trailing: TextButton.icon(
-        onPressed: _isRefreshing ? null : () => _load(refresh: true),
-        icon: _isRefreshing
-            ? const AppLoadingIndicator(size: 18)
-            : const Icon(Icons.refresh_rounded, size: 18),
-        label: const Text('检查更新'),
       ),
-      children: [
-        _buildVersionCard(context),
-        if (_errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.cloud_off_outlined,
-                  size: 18,
-                  color: colorScheme.error,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    _errorMessage!,
-                    style: TextStyle(color: colorScheme.error),
+      childBuilder: (_) => AppSettingsSection(
+        title: '版本更新',
+        trailing: TextButton.icon(
+          onPressed: _isRefreshing ? null : () => _load(refresh: true),
+          icon: _isRefreshing
+              ? const AppLoadingIndicator(size: 18)
+              : const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text('检查更新'),
+        ),
+        children: [
+          _buildVersionCard(context),
+          if (_errorMessage != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.cloud_off_outlined,
+                    size: 18,
+                    color: colorScheme.error,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _errorMessage!,
+                      style: TextStyle(color: colorScheme.error),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        _buildLatestVersionCard(context),
-        if (AppPlatform.isAndroid) _buildAutoDownloadSetting(context),
-        if (!AppPlatform.isWeb) _buildUpdateTools(context),
-        const AppSettingsDivider(),
-        _buildUpdateSource(context),
-      ],
+          _buildLatestVersionCard(context),
+          if (AppPlatform.isAndroid) _buildAutoDownloadSetting(context),
+          if (!AppPlatform.isWeb) _buildUpdateTools(context),
+          const AppSettingsDivider(),
+          _buildUpdateSource(context),
+        ],
+      ),
     );
   }
 }

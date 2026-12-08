@@ -229,4 +229,56 @@ void main() {
 
     expect(count, 1);
   });
+
+  test('falls back to earliest upcoming occurrence when active anchor is historical', () {
+    final today = DateTime(2026, 12, 6);
+    TodoItem weeklyOccurrence(
+      int month,
+      int day, {
+      bool isDone = false,
+      RecurrenceType recurrence = RecurrenceType.none,
+    }) {
+      final date = DateTime(month == 1 ? 2027 : 2026, month, day);
+      return TodoItem(
+        title: '发点名表',
+        isDone: isDone,
+        recurrence: recurrence,
+        recurrenceSeriesId: 'weekly-attendance-series',
+        createdDate: date.millisecondsSinceEpoch,
+        dueDate: DateTime(date.year, date.month, date.day, 21),
+      );
+    }
+
+    final nov23 = weeklyOccurrence(11, 23, isDone: true);
+    final nov30Anchor = weeklyOccurrence(
+      11,
+      30,
+      isDone: true,
+      recurrence: RecurrenceType.weekly,
+    );
+    final dec14 = weeklyOccurrence(12, 14);
+    final dec21 = weeklyOccurrence(12, 21);
+    final dec28 = weeklyOccurrence(12, 28);
+    final jan04 = weeklyOccurrence(1, 4);
+
+    bool isHistoricalOrSkipped(TodoItem t) {
+      if (t.isSkipped) return true;
+      if (!t.isDone) return false;
+      final due = t.dueDate;
+      if (due == null) return false;
+      return DateTime(due.year, due.month, due.day).isBefore(today);
+    }
+
+    final visible =
+        TodoSectionWidgetState.collapseRecurrenceInstancesForDisplayForTest([
+          nov23,
+          nov30Anchor,
+          dec14,
+          dec21,
+          dec28,
+          jan04,
+        ], isHidden: isHistoricalOrSkipped);
+
+    expect(visible.map((t) => t.id), [dec14.id]);
+  });
 }

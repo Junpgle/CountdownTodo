@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../widgets/floating_glass_control.dart';
 import '../widgets/ai_water_border.dart';
+import '../widgets/app_skeleton.dart';
 import '../widgets/app_state_views.dart';
 import '../widgets/todo_capture_edit_fields.dart';
 
@@ -395,208 +396,25 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
 
   void _editCurrentTodo() {
     if (_currentIndex >= _allTodos.length) return;
-    final todo = _allTodos[_currentIndex];
-    final titleCtrl = TextEditingController(text: todo.title);
-    final locationCtrl = TextEditingController(text: todo.location ?? '');
-    final remarkCtrl = TextEditingController(text: todo.remark ?? '');
+    final editingIndex = _currentIndex;
+    final todo = _allTodos[editingIndex];
     final showLocationField =
         _captureIntentFor(todo) == CaptureIntentKind.fixedSchedule ||
         (todo.location?.trim().isNotEmpty ?? false);
-    bool isAllDay = todo.isAllDay;
-    DateTime createdAt = todo.startTime ?? DateTime.now();
-    DateTime? dueDate = todo.endTime;
-    String? selectedGroupId = todo.groupId;
-    int reminderMinutes = todo.reminderMinutes ?? 5;
-    int collabType = todo.collabType;
-    RecurrenceType recurrence = todo.recurrence;
-    int? customDays = todo.customIntervalDays;
-    DateTime? recurrenceEndDate = todo.recurrenceEndDate;
-    final customDaysCtrl = TextEditingController(
-      text: customDays?.toString() ?? '',
-    );
 
     showAppDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            title: const Text('编辑事项'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: titleCtrl,
-                    decoration: InputDecoration(
-                      labelText: '事项内容',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                  if (showLocationField) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: locationCtrl,
-                      decoration: InputDecoration(
-                        labelText: '地点 (可选)',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: remarkCtrl,
-                    decoration: InputDecoration(
-                      labelText: '备注 (可选)',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    maxLines: 3,
-                    minLines: 1,
-                  ),
-                  const SizedBox(height: 12),
-                  TodoAllDayScheduleFields(
-                    isAllDay: isAllDay,
-                    createdAt: createdAt,
-                    dueDate: dueDate,
-                    semesterWeekContext: _semesterWeekContext,
-                    formatDateLabel: _dateWithSemesterWeek,
-                    formatDateTimeLabel: _dateWithSemesterWeek,
-                    defaultDeadlineTimeBuilder: () =>
-                        createdAt.add(const Duration(hours: 1)),
-                    onChanged: (nextAllDay, nextCreatedAt, nextDueDate) {
-                      setDialogState(() {
-                        isAllDay = nextAllDay;
-                        createdAt = nextCreatedAt;
-                        dueDate = nextDueDate;
-                      });
-                    },
-                  ),
-                  const Divider(),
-                  DropdownButtonFormField<String?>(
-                    initialValue: selectedGroupId,
-                    decoration: InputDecoration(
-                      labelText: '归类到文件夹 (可选)',
-                      prefixIcon: const Icon(Icons.folder_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('不归类 (独立待办)'),
-                      ),
-                      ..._todoGroups.map(
-                        (g) => DropdownMenuItem<String?>(
-                          value: g.id,
-                          child: Text(g.name),
-                        ),
-                      ),
-                    ],
-                    onChanged: (val) {
-                      setDialogState(() {
-                        selectedGroupId = val;
-                        if (val != null &&
-                            _categoryReminderDefaults.containsKey(val)) {
-                          reminderMinutes = _categoryReminderDefaults[val]!;
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TodoReminderLeadTimeDropdown(
-                    value: reminderMinutes,
-                    onChanged: (val) =>
-                        setDialogState(() => reminderMinutes = val),
-                  ),
-                  if (todo.teamUuid != null) ...[
-                    const SizedBox(height: 12),
-                    DropdownButtonFormField<int>(
-                      initialValue: collabType,
-                      decoration: InputDecoration(
-                        labelText: "团队协作方式",
-                        prefixIcon: const Icon(Icons.hub_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text("共同协作 (共享进度)")),
-                        DropdownMenuItem(value: 1, child: Text("各自独立完成")),
-                      ],
-                      onChanged: (val) {
-                        if (val != null) setDialogState(() => collabType = val);
-                      },
-                    ),
-                  ],
-                  const Divider(),
-                  TodoRecurrencePickerFields(
-                    recurrence: recurrence,
-                    customDaysController: customDaysCtrl,
-                    recurrenceEndDate: recurrenceEndDate,
-                    showPrefixIcon: true,
-                    semesterWeekContext: _semesterWeekContext,
-                    endDatePrefix: '循环截止: ',
-                    formatEndDateLabel: _dateWithSemesterWeek,
-                    onRecurrenceChanged: (val) =>
-                        setDialogState(() => recurrence = val),
-                    onCustomDaysChanged: (val) => customDays = val,
-                    onRecurrenceEndDateChanged: (val) =>
-                        setDialogState(() => recurrenceEndDate = val),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('取消'),
-              ),
-              FilledButton(
-                onPressed: () {
-                  final editedTimeSemantics = isAllDay
-                      ? ParsedTimeSemantics.dateOnly
-                      : todo.timeSemantics == ParsedTimeSemantics.dateOnly
-                      ? dueDate == null
-                            ? ParsedTimeSemantics.unscheduled
-                            : ParsedTimeSemantics.deadline
-                      : todo.timeSemantics;
-                  setState(() {
-                    _allTodos[_currentIndex] = ParsedTodoResult(
-                      localTodoId: todo.localTodoId,
-                      title: titleCtrl.text,
-                      remark: remarkCtrl.text.isEmpty ? null : remarkCtrl.text,
-                      location: showLocationField
-                          ? (locationCtrl.text.trim().isEmpty
-                                ? null
-                                : locationCtrl.text.trim())
-                          : todo.location,
-                      isAllDay: isAllDay,
-                      startTime: createdAt,
-                      endTime: dueDate,
-                      timeSemantics: editedTimeSemantics,
-                      recurrence: recurrence,
-                      customIntervalDays: customDays,
-                      recurrenceEndDate: recurrenceEndDate,
-                      reminderMinutes: reminderMinutes,
-                      groupId: selectedGroupId,
-                      collabType: collabType,
-                      itemKind: todo.itemKind,
-                      teamUuid: todo.teamUuid,
-                      teamName: todo.teamName,
-                    );
-                  });
-                  Navigator.pop(ctx);
-                },
-                child: const Text('保存'),
-              ),
-            ],
-          );
+      builder: (_) => _EditConfirmedTodoDialog(
+        todo: todo,
+        showLocationField: showLocationField,
+        todoGroups: _todoGroups,
+        categoryReminderDefaults: _categoryReminderDefaults,
+        semesterWeekContext: _semesterWeekContext,
+        dateWithSemesterWeek: _dateWithSemesterWeek,
+        onSave: (updatedTodo) {
+          setState(() {
+            _allTodos[editingIndex] = updatedTodo;
+          });
         },
       ),
     );
@@ -931,142 +749,141 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
       ),
       body: Padding(
         padding: EdgeInsets.only(top: topBarHeight),
-        child: _isRetrying
-            ? AiWaterRippleBorder(
-                isLight: Theme.of(context).brightness == Brightness.light,
-                child: _buildSkeleton(
-                  Theme.of(context).brightness == Brightness.dark,
+        child: AppSkeletonSwitcher(
+          isLoading: _isRetrying,
+          skeletonBuilder: (_) => AiWaterRippleBorder(
+            isLight: Theme.of(context).brightness == Brightness.light,
+            child: _buildSkeleton(
+              Theme.of(context).brightness == Brightness.dark,
+            ),
+          ),
+          childBuilder: (_) => Column(
+            children: [
+              // 图片预览（可折叠）
+              if (hasImage)
+                Container(
+                  height: 120,
+                  width: double.infinity,
+                  margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: imagePath != null
+                        ? localImageWidget(imagePath, fit: BoxFit.contain)
+                        : const SizedBox.shrink(),
+                  ),
                 ),
-              )
-            : Column(
-                children: [
-                  // 图片预览（可折叠）
-                  if (hasImage)
-                    Container(
-                      height: 120,
-                      width: double.infinity,
-                      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+
+              // 重试状态提示
+              if (_retryStatus != null)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: AiWaterRippleBorder(
+                    isLight: Theme.of(context).brightness == Brightness.light,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: imagePath != null
-                            ? localImageWidget(imagePath, fit: BoxFit.contain)
-                            : const SizedBox.shrink(),
-                      ),
-                    ),
-
-                  // 重试状态提示
-                  if (_retryStatus != null)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: AiWaterRippleBorder(
-                        isLight:
-                            Theme.of(context).brightness == Brightness.light,
+                        color: _isRetrying
+                            ? Theme.of(context).colorScheme.primary
+                            : (_retryStatus!.contains('失败')
+                                  ? Colors.red
+                                  : Colors.orange),
                         borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: _isRetrying
-                                ? Theme.of(context).colorScheme.primary
-                                : (_retryStatus!.contains('失败')
-                                      ? Colors.red
-                                      : Colors.orange),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              if (_isRetrying)
-                                const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              else
-                                Icon(
-                                  _retryStatus!.contains('失败')
-                                      ? Icons.error_outline
-                                      : Icons.info_outline,
-                                  size: 16,
-                                  color: _retryStatus!.contains('失败')
-                                      ? Colors.red
-                                      : Colors.orange,
-                                ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _retryStatus!,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: _retryStatus!.contains('失败')
-                                        ? Colors.red
-                                        : Colors.black87,
-                                  ),
-                                ),
+                      ),
+                      child: Row(
+                        children: [
+                          if (_isRetrying)
+                            const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          else
+                            Icon(
+                              _retryStatus!.contains('失败')
+                                  ? Icons.error_outline
+                                  : Icons.info_outline,
+                              size: 16,
+                              color: _retryStatus!.contains('失败')
+                                  ? Colors.red
+                                  : Colors.orange,
+                            ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              _retryStatus!,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: _retryStatus!.contains('失败')
+                                    ? Colors.red
+                                    : Colors.black87,
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
+                  ),
+                ),
 
-                  // 当前待办卡片 或 完成页面
-                  Expanded(
-                    child: _allTodos.isEmpty
-                        ? _buildEmptyState()
-                        : hasMoreTodos
-                        ? AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 350),
-                            transitionBuilder: (child, animation) {
-                              final slideAnimation =
-                                  Tween<Offset>(
-                                    begin: const Offset(0.3, 0.0),
-                                    end: Offset.zero,
-                                  ).animate(
-                                    animation.drive(
-                                      CurveTween(curve: Curves.easeOutCubic),
-                                    ),
-                                  );
-                              return AnimatedBuilder(
-                                animation: animation,
-                                child: child,
-                                builder: (context, child) {
-                                  if (animation.value <= 0.001) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  if (animation.value >= 0.999) {
-                                    return child!;
-                                  }
-                                  return FadeTransition(
-                                    opacity: animation,
-                                    child: SlideTransition(
-                                      position: slideAnimation,
-                                      child: child,
-                                    ),
-                                  );
-                                },
+              // 当前待办卡片 或 完成页面
+              Expanded(
+                child: _allTodos.isEmpty
+                    ? _buildEmptyState()
+                    : hasMoreTodos
+                    ? AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 350),
+                        transitionBuilder: (child, animation) {
+                          final slideAnimation =
+                              Tween<Offset>(
+                                begin: const Offset(0.3, 0.0),
+                                end: Offset.zero,
+                              ).animate(
+                                animation.drive(
+                                  CurveTween(curve: Curves.easeOutCubic),
+                                ),
+                              );
+                          return AnimatedBuilder(
+                            animation: animation,
+                            child: child,
+                            builder: (context, child) {
+                              if (animation.value <= 0.001) {
+                                return const SizedBox.shrink();
+                              }
+                              if (animation.value >= 0.999) {
+                                return child!;
+                              }
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: slideAnimation,
+                                  child: child,
+                                ),
                               );
                             },
-                            child: _buildCurrentTodoCard(currentTodo!),
-                          )
-                        : _buildCompletedState(),
-                  ),
-
-                  // 底部按钮
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: hasMoreTodos
-                          ? _buildConfirmButtons()
-                          : _buildDoneButton(),
-                    ),
-                  ),
-                ],
+                          );
+                        },
+                        child: _buildCurrentTodoCard(currentTodo!),
+                      )
+                    : _buildCompletedState(),
               ),
+
+              // 底部按钮
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: hasMoreTodos
+                      ? _buildConfirmButtons()
+                      : _buildDoneButton(),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1428,6 +1245,260 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _EditConfirmedTodoDialog extends StatefulWidget {
+  final ParsedTodoResult todo;
+  final bool showLocationField;
+  final List<TodoGroup> todoGroups;
+  final Map<String, int> categoryReminderDefaults;
+  final SemesterWeekContext? semesterWeekContext;
+  final String Function(DateTime date, String formattedDate)
+  dateWithSemesterWeek;
+  final ValueChanged<ParsedTodoResult> onSave;
+
+  const _EditConfirmedTodoDialog({
+    required this.todo,
+    required this.showLocationField,
+    required this.todoGroups,
+    required this.categoryReminderDefaults,
+    required this.semesterWeekContext,
+    required this.dateWithSemesterWeek,
+    required this.onSave,
+  });
+
+  @override
+  State<_EditConfirmedTodoDialog> createState() =>
+      _EditConfirmedTodoDialogState();
+}
+
+class _EditConfirmedTodoDialogState extends State<_EditConfirmedTodoDialog> {
+  late final TextEditingController _titleCtrl;
+  late final TextEditingController _locationCtrl;
+  late final TextEditingController _remarkCtrl;
+  late final TextEditingController _customDaysCtrl;
+  late bool _isAllDay;
+  late DateTime _createdAt;
+  DateTime? _dueDate;
+  String? _selectedGroupId;
+  late int _reminderMinutes;
+  late int _collabType;
+  late RecurrenceType _recurrence;
+  int? _customDays;
+  DateTime? _recurrenceEndDate;
+
+  @override
+  void initState() {
+    super.initState();
+    final todo = widget.todo;
+    _titleCtrl = TextEditingController(text: todo.title);
+    _locationCtrl = TextEditingController(text: todo.location ?? '');
+    _remarkCtrl = TextEditingController(text: todo.remark ?? '');
+    _isAllDay = todo.isAllDay;
+    _createdAt = todo.startTime ?? DateTime.now();
+    _dueDate = todo.endTime;
+    _selectedGroupId = todo.groupId;
+    _reminderMinutes = todo.reminderMinutes ?? 5;
+    _collabType = todo.collabType;
+    _recurrence = todo.recurrence;
+    _customDays = todo.customIntervalDays;
+    _recurrenceEndDate = todo.recurrenceEndDate;
+    _customDaysCtrl = TextEditingController(
+      text: _customDays?.toString() ?? '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _titleCtrl.dispose();
+    _locationCtrl.dispose();
+    _remarkCtrl.dispose();
+    _customDaysCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final todo = widget.todo;
+    return AlertDialog(
+      title: const Text('编辑事项'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _titleCtrl,
+              decoration: InputDecoration(
+                labelText: '事项内容',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+            if (widget.showLocationField) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _locationCtrl,
+                decoration: InputDecoration(
+                  labelText: '地点 (可选)',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            TextField(
+              controller: _remarkCtrl,
+              decoration: InputDecoration(
+                labelText: '备注 (可选)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              maxLines: 3,
+              minLines: 1,
+            ),
+            const SizedBox(height: 12),
+            TodoAllDayScheduleFields(
+              isAllDay: _isAllDay,
+              createdAt: _createdAt,
+              dueDate: _dueDate,
+              semesterWeekContext: widget.semesterWeekContext,
+              formatDateLabel: widget.dateWithSemesterWeek,
+              formatDateTimeLabel: widget.dateWithSemesterWeek,
+              defaultDeadlineTimeBuilder: () =>
+                  _createdAt.add(const Duration(hours: 1)),
+              onChanged: (nextAllDay, nextCreatedAt, nextDueDate) {
+                setState(() {
+                  _isAllDay = nextAllDay;
+                  _createdAt = nextCreatedAt;
+                  _dueDate = nextDueDate;
+                });
+              },
+            ),
+            const Divider(),
+            DropdownButtonFormField<String?>(
+              initialValue: _selectedGroupId,
+              decoration: InputDecoration(
+                labelText: '归类到文件夹 (可选)',
+                prefixIcon: const Icon(Icons.folder_outlined),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('不归类 (独立待办)'),
+                ),
+                ...widget.todoGroups.map(
+                  (g) => DropdownMenuItem<String?>(
+                    value: g.id,
+                    child: Text(g.name),
+                  ),
+                ),
+              ],
+              onChanged: (val) {
+                setState(() {
+                  _selectedGroupId = val;
+                  if (val != null &&
+                      widget.categoryReminderDefaults.containsKey(val)) {
+                    _reminderMinutes = widget.categoryReminderDefaults[val]!;
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 12),
+            TodoReminderLeadTimeDropdown(
+              value: _reminderMinutes,
+              onChanged: (val) => setState(() => _reminderMinutes = val),
+            ),
+            if (todo.teamUuid != null) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<int>(
+                initialValue: _collabType,
+                decoration: InputDecoration(
+                  labelText: "团队协作方式",
+                  prefixIcon: const Icon(Icons.hub_outlined),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 0, child: Text("共同协作 (共享进度)")),
+                  DropdownMenuItem(value: 1, child: Text("各自独立完成")),
+                ],
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => _collabType = val);
+                  }
+                },
+              ),
+            ],
+            const Divider(),
+            TodoRecurrencePickerFields(
+              recurrence: _recurrence,
+              customDaysController: _customDaysCtrl,
+              recurrenceEndDate: _recurrenceEndDate,
+              showPrefixIcon: true,
+              semesterWeekContext: widget.semesterWeekContext,
+              endDatePrefix: '循环截止: ',
+              formatEndDateLabel: widget.dateWithSemesterWeek,
+              onRecurrenceChanged: (val) => setState(() => _recurrence = val),
+              onCustomDaysChanged: (val) => _customDays = val,
+              onRecurrenceEndDateChanged: (val) =>
+                  setState(() => _recurrenceEndDate = val),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final editedTimeSemantics = _isAllDay
+                ? ParsedTimeSemantics.dateOnly
+                : todo.timeSemantics == ParsedTimeSemantics.dateOnly
+                ? _dueDate == null
+                      ? ParsedTimeSemantics.unscheduled
+                      : ParsedTimeSemantics.deadline
+                : todo.timeSemantics;
+            widget.onSave(
+              ParsedTodoResult(
+                localTodoId: todo.localTodoId,
+                title: _titleCtrl.text,
+                remark: _remarkCtrl.text.isEmpty ? null : _remarkCtrl.text,
+                location: widget.showLocationField
+                    ? (_locationCtrl.text.trim().isEmpty
+                          ? null
+                          : _locationCtrl.text.trim())
+                    : todo.location,
+                isAllDay: _isAllDay,
+                startTime: _createdAt,
+                endTime: _dueDate,
+                timeSemantics: editedTimeSemantics,
+                recurrence: _recurrence,
+                customIntervalDays: _customDays,
+                recurrenceEndDate: _recurrenceEndDate,
+                reminderMinutes: _reminderMinutes,
+                groupId: _selectedGroupId,
+                collabType: _collabType,
+                itemKind: todo.itemKind,
+                teamUuid: todo.teamUuid,
+                teamName: todo.teamName,
+              ),
+            );
+            Navigator.pop(context);
+          },
+          child: const Text('保存'),
+        ),
+      ],
     );
   }
 }

@@ -329,26 +329,28 @@ class _HabitHistoryScreenState extends State<HabitHistoryScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _loading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                maxWidth: 840,
-                showFilterChips: true,
-                itemCount: 6,
-                itemHeight: 78,
-              )
-            : Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 840),
-                  child: ListView.builder(
-                    padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 32),
-                    itemCount: _historyRows.length,
-                    itemBuilder: (context, index) => RepaintBoundary(
-                      child: _buildHistoryRow(_historyRows[index], colorScheme),
-                    ),
-                  ),
+        child: AppSkeletonSwitcher(
+          isLoading: _loading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            maxWidth: 840,
+            showFilterChips: true,
+            itemCount: 6,
+            itemHeight: 78,
+          ),
+          childBuilder: (_) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 840),
+              child: ListView.builder(
+                padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 32),
+                itemCount: _historyRows.length,
+                itemBuilder: (context, index) => RepaintBoundary(
+                  child: _buildHistoryRow(_historyRows[index], colorScheme),
                 ),
               ),
+            ),
+          ),
+        ),
       ),
     );
   }

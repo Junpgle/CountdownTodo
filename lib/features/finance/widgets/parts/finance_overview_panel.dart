@@ -173,78 +173,133 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomPadding = financeBottomContentPaddingFor(context);
 
-    return Column(
-      children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, widget.topPadding + 8, 16, 8),
-          child: _buildOverviewModeSelector(),
-        ),
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 260),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeOutCubic,
-            transitionBuilder: (child, animation) {
-              return AnimatedBuilder(
-                animation: animation,
-                child: child,
-                builder: (context, child) {
-                  if (animation.value <= 0.001) {
-                    return const SizedBox.shrink();
-                  }
-                  if (animation.value >= 0.999) {
-                    return child!;
-                  }
-                  return FadeTransition(
-                    opacity: animation,
-                    child: RepaintBoundary(child: child),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 640;
+        return Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, widget.topPadding + 4, 16, 4),
+              child: isWide
+                  ? Row(
+                      children: [
+                        SizedBox(
+                          width: 140,
+                          child: _buildOverviewModeSelector(height: 36),
+                        ),
+                        const SizedBox(width: 8),
+                        if (_mode == _FinanceOverviewMode.report) ...[
+                          Expanded(
+                            flex: 5,
+                            child: _buildViewSelector(context, height: 36),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 5,
+                            child: _buildPeriodNavigator(context, height: 36),
+                          ),
+                        ] else
+                          Expanded(
+                            child: _buildCalendarMonthNavigator(
+                              context,
+                              height: 36,
+                            ),
+                          ),
+                      ],
+                    )
+                  : Row(
+                      children: [
+                        SizedBox(
+                          width: 112,
+                          child: _buildOverviewModeSelector(height: 36),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _mode == _FinanceOverviewMode.report
+                              ? _buildPeriodNavigator(context, height: 36)
+                              : _buildCalendarMonthNavigator(
+                                  context,
+                                  height: 36,
+                                ),
+                        ),
+                      ],
+                    ),
+            ),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 260),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) {
+                  return AnimatedBuilder(
+                    animation: animation,
+                    child: child,
+                    builder: (context, child) {
+                      if (animation.value <= 0.001) {
+                        return const SizedBox.shrink();
+                      }
+                      if (animation.value >= 0.999) {
+                        return child!;
+                      }
+                      return FadeTransition(
+                        opacity: animation,
+                        child: RepaintBoundary(child: child),
+                      );
+                    },
                   );
                 },
-              );
-            },
-            child: _mode == _FinanceOverviewMode.calendar
-                ? KeyedSubtree(
-                    key: const ValueKey('finance-overview-calendar-view'),
-                    child: FinanceCalendarPanel(
-                      topPadding: 0,
-                      clock: clock,
-                      month: month,
-                      transactions: transactions,
-                      cumulativeBalanceEvents: widget.cumulativeBalanceEvents,
-                      openingBalanceMinor: widget.openingBalanceMinor,
-                      openingBalanceStartDate: widget.openingBalanceStartDate,
-                      categories: categories,
-                      onRefresh: onRefresh,
-                      onMonthChanged: (value) => onMonthChanged?.call(value),
-                      onShowReport: () =>
-                          setState(() => _mode = _FinanceOverviewMode.report),
-                      onAdd: widget.onAddForDate == null
-                          ? null
-                          : (date, sourceKey) =>
-                                widget.onAddForDate!(date, sourceKey),
-                      onOpenTransaction: widget.onOpenTransaction,
-                      showModeSelector: false,
-                    ),
-                  )
-                : KeyedSubtree(
-                    key: const ValueKey('finance-overview-report-view'),
-                    child: _buildReportBody(
-                      context,
-                      colorScheme,
-                      bottomPadding,
-                    ),
-                  ),
-          ),
-        ),
-      ],
+                child: _mode == _FinanceOverviewMode.calendar
+                    ? KeyedSubtree(
+                        key: const ValueKey('finance-overview-calendar-view'),
+                        child: FinanceCalendarPanel(
+                          topPadding: 0,
+                          clock: clock,
+                          month: month,
+                          transactions: transactions,
+                          cumulativeBalanceEvents:
+                              widget.cumulativeBalanceEvents,
+                          openingBalanceMinor: widget.openingBalanceMinor,
+                          openingBalanceStartDate:
+                              widget.openingBalanceStartDate,
+                          categories: categories,
+                          onRefresh: onRefresh,
+                          onMonthChanged: (value) =>
+                              onMonthChanged?.call(value),
+                          onShowReport: () => setState(
+                            () => _mode = _FinanceOverviewMode.report,
+                          ),
+                          onAdd: widget.onAddForDate == null
+                              ? null
+                              : (date, sourceKey) =>
+                                    widget.onAddForDate!(date, sourceKey),
+                          onOpenTransaction: widget.onOpenTransaction,
+                          showModeSelector: false,
+                          showMonthNavigator: false,
+                        ),
+                      )
+                    : KeyedSubtree(
+                        key: const ValueKey('finance-overview-report-view'),
+                        child: _buildReportBody(
+                          context,
+                          colorScheme,
+                          bottomPadding,
+                          isWide: isWide,
+                        ),
+                      ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
   Widget _buildReportBody(
     BuildContext context,
     ColorScheme colorScheme,
-    double bottomPadding,
-  ) {
+    double bottomPadding, {
+    required bool isWide,
+  }) {
     final period = _currentPeriod;
     final analytics = _overviewAnalytics(period);
     final isIncomeChart = _categoryChartType == FinanceCategoryType.income;
@@ -262,51 +317,17 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
           scrollCacheExtent: AppPlatform.isWindows
               ? const ScrollCacheExtent.viewport(0.5)
               : ScrollCacheExtent.pixels(600),
-          padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPadding),
-        children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 640;
-              if (isWide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Expanded(flex: 5, child: _buildViewSelector(context)),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      flex: 5,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '统计周期',
-                            style: Theme.of(context).textTheme.labelLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 4),
-                          _buildPeriodNavigator(context),
-                        ],
-                      ),
-                    ),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildViewSelector(context),
-                  const SizedBox(height: 8),
-                  _buildPeriodNavigator(context),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-          _buildQuickActionsRow(context, colorScheme),
-          const SizedBox(height: 10),
-          _buildSummaryCard(context, colorScheme, period),
-          const SizedBox(height: 10),
-          _buildBudgetCard(context, colorScheme, period),
+          padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
+          children: [
+            if (!isWide) ...[
+              _buildViewSelector(context, height: 32),
+              const SizedBox(height: 8),
+            ],
+            _buildQuickActionsRow(context, colorScheme),
+            const SizedBox(height: 8),
+            _buildSummaryCard(context, colorScheme, period),
+            const SizedBox(height: 8),
+            _buildBudgetCard(context, colorScheme, period),
           const SizedBox(height: 16),
           _buildCategoryChartHeader(context, period),
           const SizedBox(height: 8),
@@ -395,10 +416,14 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
         ),
         const SizedBox(width: 12),
         SizedBox(
-          width: 148,
+          width: 132,
           child: FinanceGlassSegmentSelector<FinanceCategoryType>(
             keyPrefix: 'finance-overview-category-type-selector',
-            height: 40,
+            height: 34,
+            borderRadius: 11,
+            trackPadding: 3,
+            fontSize: 12.5,
+            showSelectedCheck: false,
             segments: const [
               FinanceGlassSegment(
                 id: 'expense',
@@ -422,30 +447,29 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
     );
   }
 
-  Widget _buildOverviewModeSelector() {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 380),
-        child: FinanceGlassSegmentSelector<_FinanceOverviewMode>(
-          keyPrefix: 'finance-overview-mode-selector',
-          alternateKeyPrefixes: const ['finance-calendar-mode-selector'],
-          height: 44,
-          segments: const [
-            FinanceGlassSegment(
-              id: 'report',
-              label: '报表',
-              value: _FinanceOverviewMode.report,
-            ),
-            FinanceGlassSegment(
-              id: 'calendar',
-              label: '日历',
-              value: _FinanceOverviewMode.calendar,
-            ),
-          ],
-          selected: _mode,
-          onSelected: (value) => setState(() => _mode = value),
+  Widget _buildOverviewModeSelector({double height = 36}) {
+    return FinanceGlassSegmentSelector<_FinanceOverviewMode>(
+      keyPrefix: 'finance-overview-mode-selector',
+      alternateKeyPrefixes: const ['finance-calendar-mode-selector'],
+      height: height,
+      borderRadius: 12,
+      trackPadding: 3,
+      fontSize: 12.5,
+      showSelectedCheck: true,
+      segments: const [
+        FinanceGlassSegment(
+          id: 'report',
+          label: '报表',
+          value: _FinanceOverviewMode.report,
         ),
-      ),
+        FinanceGlassSegment(
+          id: 'calendar',
+          label: '日历',
+          value: _FinanceOverviewMode.calendar,
+        ),
+      ],
+      selected: _mode,
+      onSelected: (value) => setState(() => _mode = value),
     );
   }
 
@@ -594,53 +618,159 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
         .toList(growable: includedThrough == null);
   }
 
-  Widget _buildViewSelector(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          '时间视图',
-          style: Theme.of(context).textTheme.labelLarge
-              ?.copyWith(fontWeight: FontWeight.w700),
+  Widget _buildViewSelector(BuildContext context, {double height = 32}) {
+    return FinanceGlassSegmentSelector<_FinanceOverviewView>(
+      keyPrefix: 'finance-overview-view-selector',
+      height: height,
+      borderRadius: 11,
+      trackPadding: 3,
+      fontSize: 12.5,
+      showSelectedCheck: false,
+      segments: const [
+        FinanceGlassSegment(
+          id: 'year',
+          label: '年视图',
+          value: _FinanceOverviewView.year,
         ),
-        const SizedBox(height: 4),
-        FinanceGlassSegmentSelector<_FinanceOverviewView>(
-          keyPrefix: 'finance-overview-view-selector',
-          height: 42,
-          segments: const [
-            FinanceGlassSegment(
-              id: 'year',
-              label: '年视图',
-              value: _FinanceOverviewView.year,
-            ),
-            FinanceGlassSegment(
-              id: 'month',
-              label: '月视图',
-              value: _FinanceOverviewView.month,
-            ),
-            FinanceGlassSegment(
-              id: 'week',
-              label: '周视图',
-              value: _FinanceOverviewView.week,
-            ),
-            FinanceGlassSegment(
-              id: 'day',
-              label: '日视图',
-              value: _FinanceOverviewView.day,
-            ),
-          ],
-          selected: _view,
-          onSelected: (value) {
-            setState(() => _view = value);
-            _refreshCumulativeBalance();
-          },
+        FinanceGlassSegment(
+          id: 'month',
+          label: '月视图',
+          value: _FinanceOverviewView.month,
+        ),
+        FinanceGlassSegment(
+          id: 'week',
+          label: '周视图',
+          value: _FinanceOverviewView.week,
+        ),
+        FinanceGlassSegment(
+          id: 'day',
+          label: '日视图',
+          value: _FinanceOverviewView.day,
         ),
       ],
+      selected: _view,
+      onSelected: (value) {
+        setState(() => _view = value);
+        _refreshCumulativeBalance();
+      },
     );
   }
 
-  Widget _buildPeriodNavigator(BuildContext context) {
+  Widget _buildCompactNavigator(
+    BuildContext context, {
+    required double height,
+    required Key previousKey,
+    required String previousTooltip,
+    required VoidCallback? onPrevious,
+    required Key pickerKey,
+    required String title,
+    required VoidCallback onPick,
+    required Key nextKey,
+    required String nextTooltip,
+    required VoidCallback? onNext,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
+    final buttonStyle = IconButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: const Size(30, 30),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+    return Container(
+      height: height,
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+          width: 0.8,
+        ),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: Row(
+        children: [
+          IconButton(
+            key: previousKey,
+            tooltip: previousTooltip,
+            style: buttonStyle,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+            onPressed: onPrevious,
+            icon: const Icon(Icons.chevron_left_rounded, size: 18),
+          ),
+          Expanded(
+            child: InkWell(
+              key: pickerKey,
+              borderRadius: BorderRadius.circular(10),
+              onTap: onPick,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 2),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.center,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.1,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          IconButton(
+            key: nextKey,
+            tooltip: nextTooltip,
+            style: buttonStyle,
+            constraints: const BoxConstraints.tightFor(width: 30, height: 30),
+            onPressed: onNext,
+            icon: const Icon(Icons.chevron_right_rounded, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalendarMonthNavigator(
+    BuildContext context, {
+    double height = 36,
+  }) {
+    final firstMonth = DateTime(2000);
+    final lastDate = clock().add(const Duration(days: 3650));
+    final lastMonth = DateTime(lastDate.year, lastDate.month);
+    final previous = DateTime(month.year, month.month - 1);
+    final next = DateTime(month.year, month.month + 1);
+    return _buildCompactNavigator(
+      context,
+      height: height,
+      previousKey: const ValueKey('finance-calendar-month-previous'),
+      previousTooltip: '上个月',
+      onPrevious: previous.isBefore(firstMonth)
+          ? null
+          : () => onMonthChanged?.call(previous),
+      pickerKey: const ValueKey('finance-calendar-month-picker'),
+      title: '${month.year}年${month.month}月',
+      onPick: _pickMonth,
+      nextKey: const ValueKey('finance-calendar-month-next'),
+      nextTooltip: '下个月',
+      onNext: next.isAfter(lastMonth) ? null : () => onMonthChanged?.call(next),
+    );
+  }
+
+  Widget _buildPeriodNavigator(BuildContext context, {double height = 36}) {
     final period = _periodRange;
     final canShiftPrevious = _canShiftFocusedPeriod(-1);
     final canShiftNext = _canShiftFocusedPeriod(1);
@@ -663,112 +793,39 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
     final title = switch (_view) {
       _FinanceOverviewView.year => '${month.year}年',
       _FinanceOverviewView.month => '${month.year}年${month.month}月',
-      _FinanceOverviewView.week => _formatFinanceDateRange(
+      _FinanceOverviewView.week => _formatFinanceWeekLabel(
         period.from,
-        period.to,
+        clock(),
       ),
       _FinanceOverviewView.day => _formatFinanceDayLabel(dateKey(_focusedDate)),
     };
-    final subtitle = switch (_view) {
-      _FinanceOverviewView.year => '按自然年',
-      _FinanceOverviewView.month => '选择月份',
-      _FinanceOverviewView.week => '周一至周日',
-      _FinanceOverviewView.day => '选择具体日期',
-    };
-    return Container(
-      height: 42,
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-          width: 0.8,
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      child: Row(
-        children: [
-          IconButton(
-            key: const ValueKey('finance-overview-period-previous'),
-            tooltip: _previousPeriodTooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.5,
-              ),
-              padding: const EdgeInsets.all(6),
-            ),
-            onPressed: previousAction,
-            icon: const Icon(Icons.chevron_left_rounded, size: 22),
-          ),
-          Expanded(
-            child: InkWell(
-              key: const ValueKey('finance-overview-period-picker'),
-              borderRadius: BorderRadius.circular(12),
-              onTap: _pickPeriod,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.3,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.primary.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        subtitle,
-                        style: TextStyle(
-                          color: colorScheme.primary,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          IconButton(
-            key: const ValueKey('finance-overview-period-next'),
-            tooltip: _nextPeriodTooltip,
-            style: IconButton.styleFrom(
-              backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.5,
-              ),
-              padding: const EdgeInsets.all(6),
-            ),
-            onPressed: nextAction,
-            icon: const Icon(Icons.chevron_right_rounded, size: 22),
-          ),
-        ],
-      ),
+    return _buildCompactNavigator(
+      context,
+      height: height,
+      previousKey: const ValueKey('finance-overview-period-previous'),
+      previousTooltip: _previousPeriodTooltip,
+      onPrevious: previousAction,
+      pickerKey: const ValueKey('finance-overview-period-picker'),
+      title: title,
+      onPick: _pickPeriod,
+      nextKey: const ValueKey('finance-overview-period-next'),
+      nextTooltip: _nextPeriodTooltip,
+      onNext: nextAction,
     );
+  }
+
+  String _formatFinanceWeekLabel(DateTime weekStart, DateTime now) {
+    final thursday = financeCalendarDayOffset(weekStart, 3);
+    final thursdayUtc = DateTime.utc(
+      thursday.year,
+      thursday.month,
+      thursday.day,
+    );
+    final firstJanUtc = DateTime.utc(thursday.year, 1, 1);
+    final weekNumber = (thursdayUtc.difference(firstJanUtc).inDays ~/ 7) + 1;
+    return thursday.year == now.year
+        ? '第$weekNumber周'
+        : '${thursday.year}年第$weekNumber周';
   }
 
   String get _previousPeriodTooltip => switch (_view) {

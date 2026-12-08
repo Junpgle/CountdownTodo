@@ -1,11 +1,20 @@
+import 'dart:convert';
+
 import 'package:countdown_todo/services/api_service.dart';
+import 'package:countdown_todo/services/secure_storage_service.dart';
 import 'package:countdown_todo/services/storage/user_session_storage.dart';
 import 'package:countdown_todo/storage_service.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() async {
+    FlutterSecureStorage.setMockInitialValues({});
+    await SecureStorageService.delete(StorageService.keyAuthToken);
+  });
 
   test('切换活动会话时同时更新认证令牌和用户 ID', () {
     final previousToken = ApiService.getToken();
@@ -158,5 +167,67 @@ void main() {
       UserSessionStorage.ensureCurrentSession(snapshot),
       throwsA(isA<StateError>()),
     );
+  });
+
+  test('saveLoginSession stores auth token in secure storage without plaintext prefs', () async {
+    SharedPreferences.setMockInitialValues({
+      StorageService.keyAuthToken: 'legacy-token',
+    });
+    await UserSessionStorage.saveLoginSession('alice', token: 'secure-token');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(StorageService.keyAuthToken), isNull);
+    expect(
+      await SecureStorageService.read(StorageService.keyAuthToken),
+      'secure-token',
+    );
+    expect(ApiService.getToken(), 'secure-token');
+  });
+
+  test('restoreAuthToken migrates legacy SharedPreferences token into secure storage', () async {
+    SharedPreferences.setMockInitialValues({
+      'current_login_user': 'alice',
+      StorageService.keyAuthToken: 'legacy-token',
+      'current_user_id': 7,
+    });
+
+    final restored = await UserSessionStorage.restoreAuthToken();
+    final prefs = await SharedPreferences.getInstance();
+
+    expect(restored, 'legacy-token');
+    expect(ApiService.getToken(), 'legacy-token');
+    expect(
+      await SecureStorageService.read(StorageService.keyAuthToken),
+      'legacy-token',
+    );
+    expect(prefs.getString(StorageService.keyAuthToken), isNull);
+  });
+
+  test('register hashes local passwords with salt and login upgrades legacy plaintext', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await UserSessionStorage.register('alice', 'secret-pass'), isTrue);
+
+    final prefs = await SharedPreferences.getInstance();
+    final usersAfterRegister =
+        jsonDecode(prefs.getString('users_data')!) as Map<String, dynamic>;
+    final aliceStored = usersAfterRegister['alice'] as String;
+    expect(aliceStored, startsWith('sha256\$'));
+    expect(aliceStored, isNot(contains('secret-pass')));
+
+    expect(await UserSessionStorage.login('alice', 'wrong-pass'), isFalse);
+    expect(await UserSessionStorage.login('alice', 'secret-pass'), isTrue);
+
+    // Legacy plaintext record is verified once and upgraded to salted hash.
+    await prefs.setString(
+      'users_data',
+      jsonEncode({'legacy': 'old-plaintext'}),
+    );
+    expect(await UserSessionStorage.login('legacy', 'old-plaintext'), isTrue);
+    final upgradedUsers =
+        jsonDecode(prefs.getString('users_data')!) as Map<String, dynamic>;
+    final upgradedStored = upgradedUsers['legacy'] as String;
+    expect(upgradedStored, startsWith('sha256\$'));
+    expect(upgradedStored, isNot('old-plaintext'));
+    expect(await UserSessionStorage.login('legacy', 'old-plaintext'), isTrue);
   });
 }

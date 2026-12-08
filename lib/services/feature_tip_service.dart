@@ -127,6 +127,10 @@ class FeatureTipService {
     ),
     ('HistoricalTodosScreen', ['tip_recycle_bin_multi_restore']),
     ('HomeLayoutSettingsPage', ['tip_customize_home_and_drawer']),
+    (
+      'HomeDisplayCustomizationPage',
+      ['tip_home_minimal_display_customization'],
+    ),
     ('SidebarMenuSettingsPage', ['tip_customize_home_and_drawer']),
     (
       'ThemeColorSettingsPage',

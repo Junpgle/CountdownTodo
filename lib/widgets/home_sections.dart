@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'dart:math' as math;
 
+import '../models/home_section_display_options.dart';
 import '../utils/android_energy_policy.dart';
 import '../utils/app_image_filters.dart';
 import '../utils/time_utils.dart';
@@ -202,6 +203,7 @@ class ScreenTimeCard extends StatefulWidget {
   final DateTime? lastSyncTime;
   final VoidCallback onOpenSettings;
   final VoidCallback onViewDetail;
+  final ScreenTimeDisplayOptions displayOptions;
 
   const ScreenTimeCard({
     super.key,
@@ -212,6 +214,7 @@ class ScreenTimeCard extends StatefulWidget {
     this.lastSyncTime,
     required this.onOpenSettings,
     required this.onViewDetail,
+    this.displayOptions = ScreenTimeDisplayOptions.standard,
   });
 
   @override
@@ -608,7 +611,8 @@ class _ScreenTimeCardState extends State<ScreenTimeCard>
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  if (widget.lastSyncTime != null)
+                                  if (widget.displayOptions.showSyncTime &&
+                                      widget.lastSyncTime != null)
                                     Text(
                                       "更新: ${AppTimeFormats.dateFormatter('HH:mm').format(widget.lastSyncTime!)}",
                                       style: TextStyle(
@@ -630,64 +634,69 @@ class _ScreenTimeCardState extends State<ScreenTimeCard>
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Divider(
-                            height: 1,
-                            color: secondaryColor.withValues(alpha: 0.28),
-                          ),
-                          const SizedBox(height: 16),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      height: isTablet ? 160 : 100,
-                                      child: RepaintBoundary(
-                                        child: CustomPaint(
-                                          painter: chartData.devicePainter,
+                          if (widget.displayOptions.showDeviceChart ||
+                              widget.displayOptions.showAppChart) ...[
+                            const SizedBox(height: 12),
+                            Divider(
+                              height: 1,
+                              color: secondaryColor.withValues(alpha: 0.28),
+                            ),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                if (widget.displayOptions.showDeviceChart)
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: isTablet ? 160 : 100,
+                                          child: RepaintBoundary(
+                                            child: CustomPaint(
+                                              painter: chartData.devicePainter,
+                                            ),
+                                          ),
                                         ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      "设备分布",
-                                      style: TextStyle(
-                                        fontSize: isTablet ? 13 : 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: foregroundColor,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  children: [
-                                    SizedBox(
-                                      width: double.infinity,
-                                      height: isTablet ? 160 : 100,
-                                      child: RepaintBoundary(
-                                        child: CustomPaint(
-                                          painter: chartData.appPainter,
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          "设备分布",
+                                          style: TextStyle(
+                                            fontSize: isTablet ? 13 : 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: foregroundColor,
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      "Top 应用",
-                                      style: TextStyle(
-                                        fontSize: isTablet ? 13 : 11,
-                                        fontWeight: FontWeight.w600,
-                                        color: foregroundColor,
-                                      ),
+                                  ),
+                                if (widget.displayOptions.showAppChart)
+                                  Expanded(
+                                    child: Column(
+                                      children: [
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: isTablet ? 160 : 100,
+                                          child: RepaintBoundary(
+                                            child: CustomPaint(
+                                              painter: chartData.appPainter,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                          "Top 应用",
+                                          style: TextStyle(
+                                            fontSize: isTablet ? 13 : 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: foregroundColor,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -898,11 +907,13 @@ class MathStatsCard extends StatelessWidget {
   final Map<String, dynamic> stats;
   final bool isLight;
   final VoidCallback onTap;
+  final MathDisplayOptions displayOptions;
   const MathStatsCard({
     super.key,
     required this.stats,
     this.isLight = false,
     required this.onTap,
+    this.displayOptions = MathDisplayOptions.standard,
   });
 
   @override
@@ -987,27 +998,37 @@ class MathStatsCard extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: todayCount > 0
-                                      ? Colors.green.withValues(alpha: 0.12)
-                                      : Colors.orangeAccent.withValues(
-                                          alpha: 0.12,
-                                        ),
-                                  shape: BoxShape.circle,
+                              if (displayOptions.showStatusIcon) ...[
+                                Container(
+                                  padding: const EdgeInsets.all(6),
+                                  decoration: BoxDecoration(
+                                    color: displayOptions.useMutedColors
+                                        ? colorScheme.primary.withValues(
+                                            alpha: 0.12,
+                                          )
+                                        : (todayCount > 0
+                                              ? Colors.green.withValues(
+                                                  alpha: 0.12,
+                                                )
+                                              : Colors.orangeAccent.withValues(
+                                                  alpha: 0.12,
+                                                )),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    todayCount > 0
+                                        ? Icons.check_circle
+                                        : Icons.error_outline,
+                                    color: displayOptions.useMutedColors
+                                        ? colorScheme.primary
+                                        : (todayCount > 0
+                                              ? Colors.green
+                                              : Colors.orangeAccent),
+                                    size: isTablet ? 26 : 22,
+                                  ),
                                 ),
-                                child: Icon(
-                                  todayCount > 0
-                                      ? Icons.check_circle
-                                      : Icons.error_outline,
-                                  color: todayCount > 0
-                                      ? Colors.green
-                                      : Colors.orangeAccent,
-                                  size: isTablet ? 26 : 22,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
+                                const SizedBox(width: 12),
+                              ],
                               Expanded(
                                 child: todayCount <= 0
                                     ? Text("今日还未完成测验", style: todayCountStyle)
@@ -1035,91 +1056,102 @@ class MathStatsCard extends StatelessWidget {
                               ),
                             ],
                           ),
-                          Divider(
-                            height: isTablet ? 32 : 24,
-                            color: secondaryColor.withValues(alpha: 0.28),
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "最佳战绩",
-                                      style: TextStyle(
-                                        color: secondaryColor,
-                                        fontSize: isTablet ? 13 : 12,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    bestTimeVal <= 0
-                                        ? Text("--", style: bestTimeStyle)
-                                        : TweenAnimationBuilder<int>(
-                                            duration: const Duration(
-                                              milliseconds: 800,
-                                            ),
-                                            curve: Curves.easeOutCubic,
-                                            tween: IntTween(
-                                              begin: 0,
-                                              end: bestTimeVal,
-                                            ),
-                                            builder: (context, value, child) {
-                                              return Text(
-                                                "$value秒",
-                                                style: bestTimeStyle,
-                                              );
-                                            },
+                          if (displayOptions.showBestTime ||
+                              displayOptions.showAccuracy) ...[
+                            Divider(
+                              height: isTablet ? 32 : 24,
+                              color: secondaryColor.withValues(alpha: 0.28),
+                            ),
+                            Row(
+                              children: [
+                                if (displayOptions.showBestTime)
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          "最佳战绩",
+                                          style: TextStyle(
+                                            color: secondaryColor,
+                                            fontSize: isTablet ? 13 : 12,
                                           ),
-                                  ],
-                                ),
-                              ),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      "总正确率",
-                                      style: TextStyle(
-                                        color: secondaryColor,
-                                        fontSize: isTablet ? 13 : 12,
-                                      ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        bestTimeVal <= 0
+                                            ? Text("--", style: bestTimeStyle)
+                                            : TweenAnimationBuilder<int>(
+                                                duration: const Duration(
+                                                  milliseconds: 800,
+                                                ),
+                                                curve: Curves.easeOutCubic,
+                                                tween: IntTween(
+                                                  begin: 0,
+                                                  end: bestTimeVal,
+                                                ),
+                                                builder:
+                                                    (context, value, child) {
+                                                      return Text(
+                                                        "$value秒",
+                                                        style: bestTimeStyle,
+                                                      );
+                                                    },
+                                              ),
+                                      ],
                                     ),
-                                    const SizedBox(height: 4),
-                                    accuracyInt <= 0
-                                        ? Text("0.0%", style: accuracyStyle)
-                                        : TweenAnimationBuilder<int>(
-                                            duration: const Duration(
-                                              milliseconds: 800,
-                                            ),
-                                            curve: Curves.easeOutCubic,
-                                            tween: IntTween(
-                                              begin: 0,
-                                              end: accuracyInt,
-                                            ),
-                                            builder: (context, value, child) {
-                                              return Text(
-                                                "$value.0%",
-                                                style: accuracyStyle,
-                                              );
-                                            },
+                                  ),
+                                if (displayOptions.showAccuracy)
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          "总正确率",
+                                          style: TextStyle(
+                                            color: secondaryColor,
+                                            fontSize: isTablet ? 13 : 12,
                                           ),
-                                    const SizedBox(height: 6),
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(8),
-                                      child: LinearProgressIndicator(
-                                        value: accuracy,
-                                        minHeight: 4,
-                                        backgroundColor: secondaryColor
-                                            .withValues(alpha: 0.18),
-                                        color: colorScheme.primary,
-                                      ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        accuracyInt <= 0
+                                            ? Text("0.0%", style: accuracyStyle)
+                                            : TweenAnimationBuilder<int>(
+                                                duration: const Duration(
+                                                  milliseconds: 800,
+                                                ),
+                                                curve: Curves.easeOutCubic,
+                                                tween: IntTween(
+                                                  begin: 0,
+                                                  end: accuracyInt,
+                                                ),
+                                                builder:
+                                                    (context, value, child) {
+                                                      return Text(
+                                                        "$value.0%",
+                                                        style: accuracyStyle,
+                                                      );
+                                                    },
+                                              ),
+                                        const SizedBox(height: 6),
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          child: LinearProgressIndicator(
+                                            value: accuracy,
+                                            minHeight: 4,
+                                            backgroundColor: secondaryColor
+                                                .withValues(alpha: 0.18),
+                                            color: colorScheme.primary,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),

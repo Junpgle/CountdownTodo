@@ -258,29 +258,29 @@ class _BatchTagPageState extends State<BatchTagPage>
         context,
         standalone: !widget.isEmbedded,
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: widget.isEmbedded ? 12 : topBarHeight + 12,
-                itemCount: 6,
-                itemHeight: 68,
-              )
-            : Padding(
-                padding: EdgeInsets.only(
-                  top: widget.isEmbedded ? 0 : topBarHeight,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: widget.isEmbedded ? 12 : topBarHeight + 12,
+            itemCount: 6,
+            itemHeight: 68,
+          ),
+          childBuilder: (_) => Padding(
+            padding: EdgeInsets.only(top: widget.isEmbedded ? 0 : topBarHeight),
+            child: Column(
+              children: [
+                _buildFilterBar(),
+                _buildTagSelector(),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [_buildPomodoroList(), _buildTimeLogList()],
+                  ),
                 ),
-                child: Column(
-                  children: [
-                    _buildFilterBar(),
-                    _buildTagSelector(),
-                    Expanded(
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [_buildPomodoroList(), _buildTimeLogList()],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              ],
+            ),
+          ),
+        ),
       ),
       bottomNavigationBar: _buildBottomBar(),
     );

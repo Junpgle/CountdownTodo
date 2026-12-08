@@ -432,51 +432,53 @@ void main() {
       }
 
       test('$transport 接收每月改每年的新进度，不被旧月度标记覆盖', () async {
+        final targetYear = DateTime.now().year + 1;
+        final prevYear = '${targetYear - 1}';
         final old = FinanceRecurringRule(
           uuid: 'monthly-to-yearly',
           name: '订阅',
           amountMinor: 10000,
           startDate: '2020-01-01',
-          lastGeneratedPeriod: '2026-09',
-          updatedAt: DateTime(2026, 9, 2).millisecondsSinceEpoch,
+          lastGeneratedPeriod: '$targetYear-09',
+          updatedAt: DateTime(targetYear, 9, 2).millisecondsSinceEpoch,
         );
         await db.insert('finance_recurring_rules', old.toMap());
         final incoming = FinanceRecurringRule.fromMap(old.toMap())
           ..frequency = FinanceRecurringFrequency.yearly
           ..monthOfYear = 12
-          ..lastGeneratedPeriod = '2025'
-          ..updatedAt = DateTime(2026, 10, 1, 12).millisecondsSinceEpoch;
+          ..lastGeneratedPeriod = prevYear
+          ..updatedAt = DateTime(targetYear, 10, 1, 12).millisecondsSinceEpoch;
         await apply(incoming);
         final stored = (await FinanceStorage.getRecurringRule(old.uuid))!;
-        expect(stored.lastGeneratedPeriod, '2025');
+        expect(stored.lastGeneratedPeriod, prevYear);
         expect(
           await FinanceStorage.materializeRecurringRule(
             old,
-            dueAt: DateTime(2026, 10, 1, 9),
-            periodKey: '2026-10',
+            dueAt: DateTime(targetYear, 10, 1, 9),
+            periodKey: '$targetYear-10',
           ),
           false,
         );
         expect(
           await FinanceAutomationService.reconcileCurrentPeriod(
-            now: DateTime(2026, 10, 2),
+            now: DateTime(targetYear, 10, 2),
           ),
           0,
         );
         expect(
           await FinanceAutomationService.reconcileCurrentPeriod(
-            now: DateTime(2026, 12, 2),
+            now: DateTime(targetYear, 12, 2),
           ),
           1,
         );
         expect(
           (await FinanceStorage.getTransactions()).single.transactionDate,
-          '2026-12-01',
+          '$targetYear-12-01',
         );
         expect(
           (await FinanceStorage.getRecurringRule(old.uuid))!
               .lastGeneratedPeriod,
-          '2026',
+          '$targetYear',
         );
       });
 
@@ -668,6 +670,8 @@ void main() {
     }
 
     test('年度到期月份修改后拒绝旧调度，并在新月份正常生成', () async {
+      final targetYear = DateTime.now().year + 1;
+      final prevYear = '${targetYear - 1}';
       final old = FinanceRecurringRule(
         uuid: 'stale-yearly-schedule',
         name: '年费',
@@ -675,7 +679,7 @@ void main() {
         frequency: FinanceRecurringFrequency.yearly,
         monthOfYear: 1,
         startDate: '2020-01-01',
-        lastGeneratedPeriod: '2025',
+        lastGeneratedPeriod: prevYear,
       );
       await FinanceStorage.saveRecurringRule(old);
       final current = FinanceRecurringRule.fromMap(old.toMap())
@@ -685,20 +689,20 @@ void main() {
       expect(
         await FinanceStorage.materializeRecurringRule(
           old,
-          dueAt: DateTime(2026, 1, 1, 9),
-          periodKey: '2026',
+          dueAt: DateTime(targetYear, 1, 1, 9),
+          periodKey: '$targetYear',
         ),
         false,
       );
       expect(
         await FinanceAutomationService.reconcileCurrentPeriod(
-          now: DateTime(2026, 12, 2),
+          now: DateTime(targetYear, 12, 2),
         ),
         1,
       );
       expect(
         (await FinanceStorage.getTransactions()).single.transactionDate,
-        '2026-12-01',
+        '$targetYear-12-01',
       );
     });
 

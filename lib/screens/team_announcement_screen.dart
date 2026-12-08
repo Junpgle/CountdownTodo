@@ -74,216 +74,13 @@ class _TeamAnnouncementScreenState extends State<TeamAnnouncementScreen> {
   }
 
   void _showCreateAnnouncementDialog() {
-    final titleController = TextEditingController();
-    final contentController = TextEditingController();
-    bool isPosting = false;
-    bool isPriority = false;
-    int? selectedExpiryHours; // null means never
-
     showAppModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setModalState) => Container(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
-            top: 12,
-            left: 24,
-            right: 24,
-          ),
-          decoration: BoxDecoration(
-            color: Theme.of(context).scaffoldBackgroundColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const AppSheetDragHandle(margin: EdgeInsets.only(bottom: 20)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.secondary
-                              .withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.campaign_rounded,
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        '发布新公告',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Text(
-                        '重要置顶',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Theme.of(context).colorScheme.secondary,
-                        ),
-                      ),
-                      LiquidGlassSwitch(
-                        value: isPriority,
-                        activeColor: Theme.of(context).colorScheme.secondary,
-                        onChanged: (val) =>
-                            setModalState(() => isPriority = val),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              const Text(
-                '有效期设置',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: [
-                  ChoiceChip(
-                    label: const Text('永久'),
-                    selected: selectedExpiryHours == null,
-                    onSelected: (s) =>
-                        setModalState(() => selectedExpiryHours = null),
-                  ),
-                  ChoiceChip(
-                    label: const Text('1天'),
-                    selected: selectedExpiryHours == 24,
-                    onSelected: (s) =>
-                        setModalState(() => selectedExpiryHours = 24),
-                  ),
-                  ChoiceChip(
-                    label: const Text('3天'),
-                    selected: selectedExpiryHours == 72,
-                    onSelected: (s) =>
-                        setModalState(() => selectedExpiryHours = 72),
-                  ),
-                  ChoiceChip(
-                    label: const Text('7天'),
-                    selected: selectedExpiryHours == 168,
-                    onSelected: (s) =>
-                        setModalState(() => selectedExpiryHours = 168),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 24),
-              TextField(
-                controller: titleController,
-                decoration: InputDecoration(
-                  labelText: '公告标题',
-                  hintText: '输入一个吸引人的标题...',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey.withValues(alpha: 0.05),
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: contentController,
-                maxLines: 5,
-                decoration: InputDecoration(
-                  labelText: '公告内容',
-                  hintText: '详细描述公告信息...',
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  filled: true,
-                  fillColor: Colors.grey.withValues(alpha: 0.05),
-                ),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isPriority
-                        ? Colors.orange
-                        : Theme.of(context).colorScheme.secondary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    elevation: 0,
-                  ),
-                  onPressed: isPosting
-                      ? null
-                      : () async {
-                          if (titleController.text.isEmpty ||
-                              contentController.text.isEmpty) {
-                            AppSnackBars.showSnackBar(
-                              context,
-                              const SnackBar(content: Text('标题和内容不能为空')),
-                            );
-                            return;
-                          }
-                          setModalState(() => isPosting = true);
-                          int? expiresAt;
-                          if (selectedExpiryHours != null) {
-                            expiresAt = DateTime.now()
-                                .add(Duration(hours: selectedExpiryHours!))
-                                .millisecondsSinceEpoch;
-                          }
-                          final res = await ApiService.createTeamAnnouncement(
-                            widget.team.uuid,
-                            titleController.text,
-                            contentController.text,
-                            isPriority: isPriority,
-                            expiresAt: expiresAt,
-                          );
-                          if (!mounted || !context.mounted) return;
-                          if (res['success'] == true) {
-                            final messenger = ScaffoldMessenger.of(context);
-                            Navigator.pop(context);
-                            _loadAnnouncements();
-                            AppSnackBars.showSnackBarFromMessenger(
-                              messenger,
-                              const SnackBar(
-                                content: Text('公告已发布 🚀'),
-                                backgroundColor: Colors.green,
-                              ),
-                            );
-                          } else {
-                            AppSnackBars.showSnackBar(
-                              context,
-                              SnackBar(content: Text(res['error'] ?? '发布失败')),
-                            );
-                            setModalState(() => isPosting = false);
-                          }
-                        },
-                  child: isPosting
-                      ? const CircularProgressIndicator(color: Colors.white)
-                      : Text(
-                          isPriority ? '发布重要公告' : '立即发布',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => _CreateTeamAnnouncementSheet(
+        teamUuid: widget.team.uuid,
+        onPublished: _loadAnnouncements,
       ),
     );
   }
@@ -446,36 +243,38 @@ class _TeamAnnouncementScreenState extends State<TeamAnnouncementScreen> {
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 4,
-                itemHeight: 108,
-              )
-            : _announcements.isEmpty
-            ? _buildEmptyState(isDark)
-            : RefreshIndicator(
-                onRefresh: _loadAnnouncements,
-                child: ListView.builder(
-                  padding: EdgeInsets.fromLTRB(16, topBarHeight + 12, 16, 12),
-                  findChildIndexCallback: (Key key) {
-                    if (key is ValueKey<String>) {
-                      final uuid = key.value;
-                      final index = _announcements.indexWhere(
-                        (a) => a.uuid == uuid,
-                      );
-                      return index != -1 ? index : null;
-                    }
-                    return null;
-                  },
-                  itemCount: _announcements.length,
-                  itemBuilder: (context, index) => _buildAnnouncementCard(
-                    _announcements[index],
-                    isDark,
-                    isAdmin,
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 4,
+            itemHeight: 108,
+          ),
+          childBuilder: (_) => _announcements.isEmpty
+              ? _buildEmptyState(isDark)
+              : RefreshIndicator(
+                  onRefresh: _loadAnnouncements,
+                  child: ListView.builder(
+                    padding: EdgeInsets.fromLTRB(16, topBarHeight + 12, 16, 12),
+                    findChildIndexCallback: (Key key) {
+                      if (key is ValueKey<String>) {
+                        final uuid = key.value;
+                        final index = _announcements.indexWhere(
+                          (a) => a.uuid == uuid,
+                        );
+                        return index != -1 ? index : null;
+                      }
+                      return null;
+                    },
+                    itemCount: _announcements.length,
+                    itemBuilder: (context, index) => _buildAnnouncementCard(
+                      _announcements[index],
+                      isDark,
+                      isAdmin,
+                    ),
                   ),
                 ),
-              ),
+        ),
       ),
       floatingActionButton: isAdmin
           ? FloatingGlassActionButton.extended(
@@ -729,6 +528,231 @@ class _TeamAnnouncementScreenState extends State<TeamAnnouncementScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _CreateTeamAnnouncementSheet extends StatefulWidget {
+  final String teamUuid;
+  final VoidCallback onPublished;
+
+  const _CreateTeamAnnouncementSheet({
+    required this.teamUuid,
+    required this.onPublished,
+  });
+
+  @override
+  State<_CreateTeamAnnouncementSheet> createState() =>
+      _CreateTeamAnnouncementSheetState();
+}
+
+class _CreateTeamAnnouncementSheetState
+    extends State<_CreateTeamAnnouncementSheet> {
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _contentController = TextEditingController();
+  bool _isPosting = false;
+  bool _isPriority = false;
+  int? _selectedExpiryHours; // null means never
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _contentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+        top: 12,
+        left: 24,
+        right: 24,
+      ),
+      decoration: BoxDecoration(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const AppSheetDragHandle(margin: EdgeInsets.only(bottom: 20)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.secondary
+                          .withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.campaign_rounded,
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Text(
+                    '发布新公告',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              Row(
+                children: [
+                  Text(
+                    '重要置顶',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Theme.of(context).colorScheme.secondary,
+                    ),
+                  ),
+                  LiquidGlassSwitch(
+                    value: _isPriority,
+                    activeColor: Theme.of(context).colorScheme.secondary,
+                    onChanged: (val) => setState(() => _isPriority = val),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            '有效期设置',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              ChoiceChip(
+                label: const Text('永久'),
+                selected: _selectedExpiryHours == null,
+                onSelected: (_) => setState(() => _selectedExpiryHours = null),
+              ),
+              ChoiceChip(
+                label: const Text('1天'),
+                selected: _selectedExpiryHours == 24,
+                onSelected: (_) => setState(() => _selectedExpiryHours = 24),
+              ),
+              ChoiceChip(
+                label: const Text('3天'),
+                selected: _selectedExpiryHours == 72,
+                onSelected: (_) => setState(() => _selectedExpiryHours = 72),
+              ),
+              ChoiceChip(
+                label: const Text('7天'),
+                selected: _selectedExpiryHours == 168,
+                onSelected: (_) => setState(() => _selectedExpiryHours = 168),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          TextField(
+            controller: _titleController,
+            decoration: InputDecoration(
+              labelText: '公告标题',
+              hintText: '输入一个吸引人的标题...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              filled: true,
+              fillColor: Colors.grey.withValues(alpha: 0.05),
+            ),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _contentController,
+            maxLines: 5,
+            decoration: InputDecoration(
+              labelText: '公告内容',
+              hintText: '详细描述公告信息...',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              filled: true,
+              fillColor: Colors.grey.withValues(alpha: 0.05),
+            ),
+          ),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _isPriority
+                    ? Colors.orange
+                    : Theme.of(context).colorScheme.secondary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 0,
+              ),
+              onPressed: _isPosting
+                  ? null
+                  : () async {
+                      if (_titleController.text.isEmpty ||
+                          _contentController.text.isEmpty) {
+                        AppSnackBars.showSnackBar(
+                          context,
+                          const SnackBar(content: Text('标题和内容不能为空')),
+                        );
+                        return;
+                      }
+                      setState(() => _isPosting = true);
+                      int? expiresAt;
+                      if (_selectedExpiryHours != null) {
+                        expiresAt = DateTime.now()
+                            .add(Duration(hours: _selectedExpiryHours!))
+                            .millisecondsSinceEpoch;
+                      }
+                      final res = await ApiService.createTeamAnnouncement(
+                        widget.teamUuid,
+                        _titleController.text,
+                        _contentController.text,
+                        isPriority: _isPriority,
+                        expiresAt: expiresAt,
+                      );
+                      if (!mounted || !context.mounted) return;
+                      if (res['success'] == true) {
+                        final messenger = ScaffoldMessenger.of(context);
+                        Navigator.pop(context);
+                        widget.onPublished();
+                        AppSnackBars.showSnackBarFromMessenger(
+                          messenger,
+                          const SnackBar(
+                            content: Text('公告已发布 🚀'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      } else {
+                        AppSnackBars.showSnackBar(
+                          context,
+                          SnackBar(content: Text(res['error'] ?? '发布失败')),
+                        );
+                        setState(() => _isPosting = false);
+                      }
+                    },
+              child: _isPosting
+                  ? const CircularProgressIndicator(color: Colors.white)
+                  : Text(
+                      _isPriority ? '发布重要公告' : '立即发布',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+            ),
+          ),
+        ],
       ),
     );
   }

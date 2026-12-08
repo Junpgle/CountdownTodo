@@ -358,91 +358,119 @@ class _HabitDrinkPickerSheetState extends State<HabitDrinkPickerSheet> {
               ],
             ),
             const SizedBox(height: 12),
-            if (_loading)
-              const AppSkeletonSheetList(
-                itemCount: 4,
-                itemHeight: 54,
-                shrinkWrap: true,
-                padding: EdgeInsets.symmetric(vertical: 8),
-              )
-            else ...[
-              if (!_manageMode) ...[
-                _buildNoDrinkSuccessBanner(colorScheme, isToday: isToday),
-                const SizedBox(height: 14),
-              ],
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _manageMode ? '常用饮品图标（轻点编辑或删除）' : '破戒了？选择喝了什么（记为打卡失败）',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  if (_manageMode)
-                    TextButton(
-                      onPressed: _resetToDefaults,
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      child: const Text('恢复默认', style: TextStyle(fontSize: 12)),
-                    )
-                  else ...[
-                    if (selectedList.isNotEmpty)
-                      TextButton(
-                        onPressed: _clearing ? null : _clearAll,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colorScheme.error,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: const Size(0, 28),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          visualDensity: VisualDensity.compact,
+            Flexible(
+              child: AppSkeletonSwitcher(
+                isLoading: _loading,
+                expand: false,
+                slideOffset: 6.0,
+                skeletonBuilder: (_) => const AppSkeletonSheetList(
+                  itemCount: 4,
+                  itemHeight: 54,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                ),
+                childBuilder: (_) => Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!_manageMode) ...[
+                      _buildNoDrinkSuccessBanner(colorScheme, isToday: isToday),
+                      const SizedBox(height: 14),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _manageMode
+                                ? '常用饮品图标（轻点编辑或删除）'
+                                : '破戒了？选择喝了什么（记为打卡失败）',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
-                        child: const Text('清空', style: TextStyle(fontSize: 12)),
-                      ),
-                    TextButton.icon(
-                      onPressed: () => setState(() => _manageMode = true),
-                      icon: const Icon(Icons.tune_rounded, size: 14),
-                      label: const Text('管理', style: TextStyle(fontSize: 12)),
-                      style: TextButton.styleFrom(
-                        foregroundColor: colorScheme.onSurfaceVariant,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        minimumSize: const Size(0, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
+                        if (_manageMode)
+                          TextButton(
+                            onPressed: _resetToDefaults,
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 28),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            child: const Text(
+                              '恢复默认',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          )
+                        else ...[
+                          if (selectedList.isNotEmpty)
+                            TextButton(
+                              onPressed: _clearing ? null : _clearAll,
+                              style: TextButton.styleFrom(
+                                foregroundColor: colorScheme.error,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                                minimumSize: const Size(0, 28),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text(
+                                '清空',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          TextButton.icon(
+                            onPressed: () => setState(() => _manageMode = true),
+                            icon: const Icon(Icons.tune_rounded, size: 14),
+                            label: const Text(
+                              '管理',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                            style: TextButton.styleFrom(
+                              foregroundColor: colorScheme.onSurfaceVariant,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                              ),
+                              minimumSize: const Size(0, 28),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Flexible(
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        itemCount: _options.length + 1,
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                              maxCrossAxisExtent: 124,
+                              mainAxisExtent: 90,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                            ),
+                        itemBuilder: (context, index) {
+                          if (index == _options.length) {
+                            return _buildAddTile(colorScheme);
+                          }
+                          return _buildOptionTile(_options[index], colorScheme);
+                        },
                       ),
                     ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 10),
-              Flexible(
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  itemCount: _options.length + 1,
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 124,
-                    mainAxisExtent: 90,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                  ),
-                  itemBuilder: (context, index) {
-                    if (index == _options.length) {
-                      return _buildAddTile(colorScheme);
-                    }
-                    return _buildOptionTile(_options[index], colorScheme);
-                  },
                 ),
               ),
-            ],
+            ),
           ],
         ),
       ),

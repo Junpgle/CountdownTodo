@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +14,7 @@ import 'package:uuid/uuid.dart';
 import '../api_service.dart';
 import '../background_notification_service.dart';
 import '../database_helper.dart';
+import '../secure_storage_service.dart';
 import '../../utils/app_platform.dart';
 import 'storage_key_scope.dart';
 import '../focus_do_not_disturb_service.dart';
@@ -37,6 +40,7 @@ class UserSessionStorage {
   const UserSessionStorage._();
 
   static const String _users = "users_data";
+  static const String _passwordHashPrefix = 'sha256\$';
   static const String _currentUser = "current_login_user";
   static const String _authToken = "auth_session_token";
   static const String _deviceId = "app_device_uuid";
@@ -61,13 +65,57 @@ class UserSessionStorage {
     return prefs.getString(_currentUser);
   }
 
+  static String _generateSaltHex() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  static String _hashPasswordWithSalt(String password, String saltHex) {
+    return sha256.convert(utf8.encode('$saltHex:$password')).toString();
+  }
+
+  static String _createSaltedPasswordHash(String password) {
+    final saltHex = _generateSaltHex();
+    final digestHex = _hashPasswordWithSalt(password, saltHex);
+    return '$_passwordHashPrefix$saltHex\$$digestHex';
+  }
+
+  static bool _constantTimeEquals(String a, String b) {
+    if (a.length != b.length) return false;
+    var diff = 0;
+    for (var i = 0; i < a.length; i++) {
+      diff |= a.codeUnitAt(i) ^ b.codeUnitAt(i);
+    }
+    return diff == 0;
+  }
+
+  static ({bool verified, bool needsRehash}) _verifyPassword(
+    String password,
+    String storedValue,
+  ) {
+    if (storedValue.startsWith(_passwordHashPrefix)) {
+      final parts = storedValue.split('\$');
+      if (parts.length != 3 || parts[1].isEmpty || parts[2].isEmpty) {
+        return (verified: false, needsRehash: false);
+      }
+      final digestHex = _hashPasswordWithSalt(password, parts[1]);
+      return (
+        verified: _constantTimeEquals(digestHex, parts[2]),
+        needsRehash: false,
+      );
+    }
+    final matched = storedValue == password;
+    return (verified: matched, needsRehash: matched);
+  }
+
   static Future<bool> register(String username, String password) async {
     final prefs = await _prefs;
     Map<String, dynamic> users = {};
     final usersJson = prefs.getString(_users);
     if (usersJson != null) users = jsonDecode(usersJson);
     if (users.containsKey(username)) return false;
-    users[username] = password;
+    users[username] = _createSaltedPasswordHash(password);
     await prefs.setString(_users, jsonEncode(users));
     return true;
   }
@@ -77,7 +125,15 @@ class UserSessionStorage {
     final usersJson = prefs.getString(_users);
     if (usersJson == null) return false;
     final Map<String, dynamic> users = jsonDecode(usersJson);
-    return users.containsKey(username) && users[username] == password;
+    final storedValue = users[username];
+    if (storedValue is! String) return false;
+    final verification = _verifyPassword(password, storedValue);
+    if (!verification.verified) return false;
+    if (verification.needsRehash) {
+      users[username] = _createSaltedPasswordHash(password);
+      await prefs.setString(_users, jsonEncode(users));
+    }
+    return true;
   }
 
   static Future<void> saveLoginSession(String username, {String? token}) async {
@@ -85,11 +141,15 @@ class UserSessionStorage {
     final prefs = await _prefs;
     await prefs.setString(_currentUser, username);
     if (token != null && token.isNotEmpty) {
-      await prefs.setString(_authToken, token);
+      final persisted = await SecureStorageService.write(_authToken, token);
+      if (persisted) {
+        await prefs.remove(_authToken);
+      }
       ApiService.setToken(token);
       final deviceId = await getDeviceIdForUser(username);
       ApiService.setDeviceId(deviceId);
     } else {
+      await SecureStorageService.delete(_authToken);
       await prefs.remove(_authToken);
       ApiService.setToken('');
       ApiService.setDeviceId(null);
@@ -105,7 +165,20 @@ class UserSessionStorage {
 
   static Future<String?> restoreAuthToken({SharedPreferences? prefs}) async {
     final storage = prefs ?? await _prefs;
-    final token = storage.getString(_authToken);
+    var token = await SecureStorageService.read(_authToken);
+    if (token == null || token.isEmpty) {
+      final legacyToken = storage.getString(_authToken);
+      if (legacyToken != null && legacyToken.isNotEmpty) {
+        token = legacyToken;
+        final persisted = await SecureStorageService.write(
+          _authToken,
+          legacyToken,
+        );
+        if (persisted) {
+          await storage.remove(_authToken);
+        }
+      }
+    }
     ApiService.setToken(token ?? '');
     final username = storage.getString(_currentUser)?.trim();
     final storedUserId = storage.getInt('current_user_id');
@@ -141,6 +214,7 @@ class UserSessionStorage {
     await prefs.remove(_scopedKey(_screenTimeCache, username));
     await prefs.remove(_scopedKey(_screenTimeHistory, username));
     await prefs.remove(_scopedKey(_localScreenTime, username));
+    await SecureStorageService.delete(_authToken);
     await prefs.remove(_authToken);
     ApiService.setToken('');
     ApiService.setDeviceId(null);

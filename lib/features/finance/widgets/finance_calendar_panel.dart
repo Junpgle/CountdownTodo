@@ -30,6 +30,7 @@ class FinanceCalendarPanel extends StatefulWidget {
   )?
   onOpenTransaction;
   final bool showModeSelector;
+  final bool showMonthNavigator;
 
   const FinanceCalendarPanel({
     super.key,
@@ -47,6 +48,7 @@ class FinanceCalendarPanel extends StatefulWidget {
     this.onAdd,
     this.onOpenTransaction,
     this.showModeSelector = true,
+    this.showMonthNavigator = true,
   });
 
   @override
@@ -100,7 +102,7 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             16,
-            widget.showModeSelector ? widget.topPadding + 12 : 0,
+            widget.showModeSelector ? widget.topPadding + 12 : 4,
             16,
             floatingBottomNavigationContentPaddingFor(context),
           ),
@@ -110,7 +112,7 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
               const SizedBox(height: 12),
             ],
             _buildFilterAndMetricSelectors(colorScheme),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             _buildCalendarCard(context),
             const SizedBox(height: 12),
             _buildMonthlySummary(context),
@@ -283,98 +285,96 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
             ? 0
             : 1) +
         (_selectedCategoryUuids.isEmpty ? 0 : 1);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    final metricTooltip = _metric == _FinanceCalendarMetric.balance
+        ? '结余按全账本口径'
+        : '颜色越深，金额越高';
+    final filterBg = activeFilterCount > 0
+        ? colorScheme.primaryContainer
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.45);
+    final filterFg = activeFilterCount > 0
+        ? colorScheme.primary
+        : colorScheme.onSurfaceVariant;
+    final filterBorder = activeFilterCount > 0
+        ? colorScheme.primary.withValues(alpha: 0.35)
+        : colorScheme.outlineVariant.withValues(alpha: 0.35);
+
+    return Row(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          child: Row(
-            children: [
-              Material(
-                color: activeFilterCount > 0
-                    ? colorScheme.primaryContainer
-                    : colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.6,
-                      ),
-                borderRadius: BorderRadius.circular(10),
-                child: InkWell(
-                  key: const ValueKey('finance-calendar-filter'),
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: _showFilters,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.tune_rounded,
-                          size: 16,
-                          color: activeFilterCount > 0
-                              ? colorScheme.onPrimaryContainer
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                        const SizedBox(width: 5),
-                        Text(
-                          activeFilterCount == 0
-                              ? '筛选'
-                              : '筛选 $activeFilterCount',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: activeFilterCount > 0
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+        Expanded(
+          child: Tooltip(
+            message: metricTooltip,
+            child: FinanceGlassSegmentSelector<_FinanceCalendarMetric>(
+              keyPrefix: 'finance-calendar-metric-selector',
+              height: 36,
+              borderRadius: 12,
+              trackPadding: 3,
+              fontSize: 12.5,
+              showSelectedCheck: true,
+              segments: const [
+                FinanceGlassSegment(
+                  id: 'expense',
+                  label: '支出',
+                  value: _FinanceCalendarMetric.expense,
                 ),
-              ),
-              const Spacer(),
-              Text(
-                _metric == _FinanceCalendarMetric.balance
-                    ? '结余按全账本口径'
-                    : '颜色越深，金额越高',
-                style: TextStyle(
-                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.8),
-                  fontSize: 12,
+                FinanceGlassSegment(
+                  id: 'income',
+                  label: '收入',
+                  value: _FinanceCalendarMetric.income,
                 ),
-              ),
-            ],
+                FinanceGlassSegment(
+                  id: 'cashflow',
+                  label: '收支',
+                  value: _FinanceCalendarMetric.cashflow,
+                ),
+                FinanceGlassSegment(
+                  id: 'balance',
+                  label: '结余',
+                  value: _FinanceCalendarMetric.balance,
+                ),
+              ],
+              selected: _metric,
+              onSelected: (value) => setState(() => _metric = value),
+            ),
           ),
         ),
-        const SizedBox(height: 6),
-        FinanceGlassSegmentSelector<_FinanceCalendarMetric>(
-          keyPrefix: 'finance-calendar-metric-selector',
-          height: 48,
-          segments: const [
-            FinanceGlassSegment(
-              id: 'expense',
-              label: '支出',
-              value: _FinanceCalendarMetric.expense,
+        const SizedBox(width: 6),
+        Tooltip(
+          message: activeFilterCount == 0 ? '筛选' : '筛选 ($activeFilterCount)',
+          child: Material(
+            color: filterBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: filterBorder, width: 0.8),
             ),
-            FinanceGlassSegment(
-              id: 'income',
-              label: '收入',
-              value: _FinanceCalendarMetric.income,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const ValueKey('finance-calendar-filter'),
+              onTap: _showFilters,
+              child: SizedBox(
+                width: 36,
+                height: 36,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Icon(Icons.tune_rounded, size: 18, color: filterFg),
+                    if (activeFilterCount > 0)
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: colorScheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
-            FinanceGlassSegment(
-              id: 'cashflow',
-              label: '收支',
-              value: _FinanceCalendarMetric.cashflow,
-            ),
-            FinanceGlassSegment(
-              id: 'balance',
-              label: '结余',
-              value: _FinanceCalendarMetric.balance,
-            ),
-          ],
-          selected: _metric,
-          onSelected: (value) => setState(() => _metric = value),
+          ),
         ),
       ],
     );
@@ -384,7 +384,7 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
     final initialTypes = Set<FinanceTransactionType>.of(_selectedTypes);
     final initialCategories = Set<String>.of(_selectedCategoryUuids);
     final result =
-        await showModalBottomSheet<
+        await showAppModalBottomSheet<
           ({Set<FinanceTransactionType> types, Set<String> categories})
         >(
           context: context,
@@ -565,8 +565,10 @@ class _FinanceCalendarPanelState extends State<FinanceCalendarPanel> {
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 12),
       child: Column(
         children: [
-          _buildMonthNavigatorInCard(),
-          const SizedBox(height: 2),
+          if (widget.showMonthNavigator) ...[
+            _buildMonthNavigatorInCard(),
+            const SizedBox(height: 2),
+          ],
           _buildWeekdayHeader(colorScheme),
           const SizedBox(height: 6),
           for (var weekStart = 0; weekStart < allDates.length; weekStart += 7)

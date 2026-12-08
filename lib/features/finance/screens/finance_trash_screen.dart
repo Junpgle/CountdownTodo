@@ -317,32 +317,34 @@ class _FinanceTrashScreenState extends State<FinanceTrashScreen>
       ),
       body: FloatingGlassTopBarContentFade(
         topBarHeight: topBarHeight,
-        child: _isLoading
-            ? AppSkeletonListPage(
-                topPadding: topBarHeight + 8,
-                itemCount: 5,
-                itemHeight: 76,
-              )
-            : _loadError != null
-            ? FinancePageList(
-                topPadding: topBarHeight,
-                children: [
-                  FinanceEmptyState(
-                    icon: Icons.error_outline_rounded,
-                    title: '回收站加载失败',
-                    description: '请重新加载后再恢复记录。',
-                    actionLabel: '重新加载',
-                    onAction: _load,
-                  ),
-                ],
-              )
-            : RefreshIndicator(
-                onRefresh: _load,
-                child: FinanceTrashManager(
+        child: AppSkeletonSwitcher(
+          isLoading: _isLoading,
+          skeletonBuilder: (_) => AppSkeletonListPage(
+            topPadding: topBarHeight + 8,
+            itemCount: 5,
+            itemHeight: 76,
+          ),
+          childBuilder: (_) => _loadError != null
+              ? FinancePageList(
                   topPadding: topBarHeight,
-                  entries: _entries,
+                  children: [
+                    FinanceEmptyState(
+                      icon: Icons.error_outline_rounded,
+                      title: '回收站加载失败',
+                      description: '请重新加载后再恢复记录。',
+                      actionLabel: '重新加载',
+                      onAction: _load,
+                    ),
+                  ],
+                )
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  child: FinanceTrashManager(
+                    topPadding: topBarHeight,
+                    entries: _entries,
+                  ),
                 ),
-              ),
+        ),
       ),
     );
   }

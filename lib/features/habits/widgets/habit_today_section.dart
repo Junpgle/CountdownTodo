@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/home_section_display_options.dart';
 import '../../../utils/page_transitions.dart';
 import '../../../services/home_dashboard_section_data_cache.dart';
+import '../../../services/home_display_settings_service.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/optional_liquid_glass_surface.dart';
 import '../models/habit_goal.dart';
@@ -36,6 +38,7 @@ class HabitTodaySection extends StatefulWidget {
 
   /// 时长型习惯「查看记录」回调；为空时使用内置实现（跳转详情页）。
   final VoidCallback? onViewRecords;
+  final HabitDisplayOptions? displayOptionsOverride;
 
   const HabitTodaySection({
     super.key,
@@ -47,6 +50,7 @@ class HabitTodaySection extends StatefulWidget {
     this.onTap,
     this.onStartFocus,
     this.onViewRecords,
+    this.displayOptionsOverride,
   });
 
   @override
@@ -164,140 +168,176 @@ class _HabitTodaySectionState extends State<HabitTodaySection> {
     final subColor = useLightHeader
         ? Colors.white.withValues(alpha: 0.7)
         : colorScheme.onSurfaceVariant;
-    final iconColor = useLightHeader ? Colors.white : colorScheme.tertiary;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ── 标题行 ──
-        InkWell(
-          onTap: widget.onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: MergeSemantics(
-            child: Padding(
-              padding: EdgeInsets.symmetric(vertical: widget.compact ? 4 : 8),
-              child: Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Container(
-                      padding: EdgeInsets.all(widget.compact ? 5 : 6),
-                      decoration: BoxDecoration(
-                        color: widget.isLight
-                            ? Colors.white.withValues(alpha: 0.15)
-                            : colorScheme.tertiary.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(
-                        Icons.repeat_rounded,
-                        size: widget.compact ? 18 : 20,
-                        color: iconColor,
-                      ),
-                    ),
+    return ValueListenableBuilder<HomeSectionDisplayOptions>(
+      valueListenable: HomeDisplaySettingsService.notifier,
+      builder: (context, sectionOptions, _) {
+        final display = widget.displayOptionsOverride ?? sectionOptions.habits;
+        final headerIconColor = useLightHeader
+            ? Colors.white
+            : (display.useMutedColors
+                  ? colorScheme.primary
+                  : colorScheme.tertiary);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── 标题行 ──
+            InkWell(
+              onTap: widget.onTap,
+              borderRadius: BorderRadius.circular(8),
+              child: MergeSemantics(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    vertical: widget.compact ? 4 : 8,
                   ),
-                  SizedBox(width: widget.compact ? 8 : 10),
-                  Text(
-                    '今日习惯',
-                    style: TextStyle(
-                      fontSize: widget.compact ? 16 : 18,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                      color: textColor,
-                    ),
-                  ),
-                  if (!_loading &&
-                      _snapshot != null &&
-                      _snapshot!.goals.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    _buildSummaryBadge(colorScheme),
-                  ],
-                  const Spacer(),
-                  if (widget.onTap != null)
-                    ExcludeSemantics(
-                      child: Icon(
-                        Icons.chevron_right,
-                        size: 20,
-                        color: subColor,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SizedBox(height: widget.compact ? 2 : 4),
-
-        // ── 内容 ──
-        if (_loading && _snapshot == null)
-          AppSkeletonScope(
-            isLightSurface: widget.isLight,
-            child: Column(
-              children: List.generate(
-                2,
-                (index) => Padding(
-                  padding: EdgeInsets.only(bottom: index == 0 ? 8 : 0),
-                  child: AppSkeletonCard(
-                    borderRadius: 16,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: widget.compact ? 12 : 14,
-                      vertical: widget.compact ? 10 : 12,
-                    ),
-                    child: Row(
-                      children: [
-                        AppSkeletonCircle(size: widget.compact ? 32 : 36),
-                        const SizedBox(width: 12),
-                        const Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              FractionallySizedBox(
-                                widthFactor: 0.52,
-                                child: AppSkeletonLine(height: 13),
-                              ),
-                              SizedBox(height: 7),
-                              FractionallySizedBox(
-                                widthFactor: 0.34,
-                                child: AppSkeletonLine(height: 10),
-                              ),
-                            ],
+                  child: Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: Container(
+                          padding: EdgeInsets.all(widget.compact ? 5 : 6),
+                          decoration: BoxDecoration(
+                            color: widget.isLight
+                                ? Colors.white.withValues(alpha: 0.15)
+                                : (display.useMutedColors
+                                      ? colorScheme.primary.withValues(
+                                          alpha: 0.10,
+                                        )
+                                      : colorScheme.tertiary.withValues(
+                                          alpha: 0.15,
+                                        )),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.repeat_rounded,
+                            size: widget.compact ? 18 : 20,
+                            color: headerIconColor,
                           ),
                         ),
-                        const SizedBox(width: 10),
-                        AppSkeletonBox(
-                          width: widget.compact ? 52 : 60,
-                          height: widget.compact ? 26 : 30,
-                          borderRadius: 15,
+                      ),
+                      SizedBox(width: widget.compact ? 8 : 10),
+                      Text(
+                        '今日习惯',
+                        style: TextStyle(
+                          fontSize: widget.compact ? 16 : 18,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                          color: textColor,
                         ),
+                      ),
+                      if (display.showSummaryBadge &&
+                          !_loading &&
+                          _snapshot != null &&
+                          _snapshot!.goals.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        _buildSummaryBadge(colorScheme),
                       ],
-                    ),
+                      const Spacer(),
+                      if (widget.onTap != null)
+                        ExcludeSemantics(
+                          child: Icon(
+                            Icons.chevron_right,
+                            size: 20,
+                            color: subColor,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
             ),
-          )
-        else if (_snapshot == null || _snapshot!.isEmpty)
-          _buildEmpty(subColor)
-        else ...[
-          // 首页仅展示配置数量，超出通过「查看全部」进入习惯中心。
-          ..._snapshot!.goalsForDisplay
-              .take(displayLimit)
-              .map((goal) => _buildCard(goal)),
-          if (_snapshot!.goals.length > displayLimit)
-            Center(
-              child: TextButton.icon(
-                onPressed: widget.onTap,
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                ),
-                icon: Icon(Icons.apps_rounded, size: 16, color: subColor),
-                label: Text(
-                  '查看全部习惯（共 ${_snapshot!.goals.length} 个）',
-                  style: TextStyle(fontSize: 12.5, color: subColor),
+            SizedBox(height: widget.compact ? 2 : 4),
+
+            // ── 内容 ──
+            AppSkeletonSwitcher(
+              isLoading: _loading && _snapshot == null,
+              expand: false,
+              slideOffset: 6.0,
+              skeletonBuilder: (_) => AppSkeletonScope(
+                isLightSurface: widget.isLight,
+                child: Column(
+                  children: List.generate(
+                    2,
+                    (index) => Padding(
+                      padding: EdgeInsets.only(bottom: index == 0 ? 8 : 0),
+                      child: AppSkeletonCard(
+                        borderRadius: 16,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: widget.compact ? 12 : 14,
+                          vertical: widget.compact ? 10 : 12,
+                        ),
+                        child: Row(
+                          children: [
+                            AppSkeletonCircle(size: widget.compact ? 32 : 36),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  FractionallySizedBox(
+                                    widthFactor: 0.52,
+                                    child: AppSkeletonLine(height: 13),
+                                  ),
+                                  SizedBox(height: 7),
+                                  FractionallySizedBox(
+                                    widthFactor: 0.34,
+                                    child: AppSkeletonLine(height: 10),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            AppSkeletonBox(
+                              width: widget.compact ? 52 : 60,
+                              height: widget.compact ? 26 : 30,
+                              borderRadius: 15,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
+              childBuilder: (_) => (_snapshot == null || _snapshot!.isEmpty)
+                  ? _buildEmpty(subColor)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // 首页仅展示配置数量，超出通过「查看全部」进入习惯中心。
+                        ..._snapshot!.goalsForDisplay
+                            .take(displayLimit)
+                            .map((goal) => _buildCard(goal, display)),
+                        if (_snapshot!.goals.length > displayLimit)
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: widget.onTap,
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(0, 36),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              icon: Icon(
+                                Icons.apps_rounded,
+                                size: 16,
+                                color: subColor,
+                              ),
+                              label: Text(
+                                '查看全部习惯（共 ${_snapshot!.goals.length} 个）',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: subColor,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
             ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -411,7 +451,7 @@ class _HabitTodaySectionState extends State<HabitTodaySection> {
     );
   }
 
-  Widget _buildCard(HabitGoal goal) {
+  Widget _buildCard(HabitGoal goal, HabitDisplayOptions display) {
     final progress = _snapshot!.progressOf(goal);
     final rule = _snapshot!.ruleOf(goal);
     final dayProgress = HabitDayProgress(
@@ -437,6 +477,7 @@ class _HabitTodaySectionState extends State<HabitTodaySection> {
           sleepCoachingMetric: _snapshot!.sleepCoachingMetricFor(goal),
           username: widget.username,
           isLight: widget.isLight,
+          displayOptions: display,
           onChanged: _refreshData,
           onStartFocus: widget.onStartFocus ?? _startFocus,
           onViewRecords: widget.onViewRecords ?? () => _viewRecords(goal),

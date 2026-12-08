@@ -23,6 +23,10 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
   final String keyPrefix;
   final List<String> alternateKeyPrefixes;
   final double height;
+  final double borderRadius;
+  final double fontSize;
+  final bool showSelectedCheck;
+  final double trackPadding;
 
   const FinanceGlassSegmentSelector({
     super.key,
@@ -32,7 +36,14 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
     required this.keyPrefix,
     this.alternateKeyPrefixes = const [],
     this.height = 52,
+    this.borderRadius = 18,
+    this.fontSize = 14,
+    this.showSelectedCheck = true,
+    this.trackPadding = 4,
   });
+
+  double get _innerRadius =>
+      (borderRadius - trackPadding).clamp(8.0, borderRadius).toDouble();
 
   @override
   Widget build(BuildContext context) {
@@ -41,9 +52,9 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
       (segment) => segment.value == selected,
     );
     final safeIndex = selectedIndex < 0 ? 0 : selectedIndex;
-    final radius = BorderRadius.circular(18);
+    final radius = BorderRadius.circular(borderRadius);
     final body = SizedBox(
-      height: height - 8,
+      height: height - trackPadding * 2,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final segmentWidth = constraints.maxWidth / segments.length;
@@ -81,15 +92,15 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
       key: ValueKey('$keyPrefix-track'),
       width: double.infinity,
       height: height,
-      padding: const EdgeInsets.all(4),
-      borderRadius: 18,
+      padding: EdgeInsets.all(trackPadding),
+      borderRadius: borderRadius,
       tint: colorScheme.surfaceContainerHighest,
       mode: OptionalLiquidGlassPanelMode.adaptiveRepeated,
       staticMaterialOpacity: isDark ? 0.28 : 0.34,
       fallback: Container(
         width: double.infinity,
         height: height,
-        padding: const EdgeInsets.all(4),
+        padding: EdgeInsets.all(trackPadding),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: radius,
@@ -119,7 +130,7 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
     final isDark = colorScheme.brightness == Brightness.dark;
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(_innerRadius),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -162,6 +173,7 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
     required bool isSelected,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
+    final compact = height <= 36;
     Widget result = Semantics(
       key: ValueKey('$keyPrefix-${segment.id}'),
       button: true,
@@ -170,10 +182,13 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(_innerRadius),
           onTap: () => onSelected(segment.value),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+            padding: EdgeInsets.symmetric(
+              horizontal: 3,
+              vertical: compact ? 2 : 4,
+            ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
@@ -187,18 +202,18 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
                       color: isSelected
                           ? colorScheme.onSecondaryContainer
                           : colorScheme.onSurfaceVariant,
-                      fontSize: 14,
+                      fontSize: fontSize,
                       fontWeight: isSelected
                           ? FontWeight.w700
                           : FontWeight.w500,
                     ),
                   ),
                 ),
-                if (isSelected) ...[
-                  const SizedBox(width: 4),
+                if (isSelected && showSelectedCheck) ...[
+                  SizedBox(width: compact ? 2 : 4),
                   Icon(
                     Icons.check_rounded,
-                    size: 15,
+                    size: compact ? 13 : 15,
                     color: colorScheme.primary,
                   ),
                 ],

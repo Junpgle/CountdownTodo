@@ -255,26 +255,29 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
             ),
             // 右侧详情区 (Detail)
             Expanded(
-              child: _isLoading && _selectedTeam == null && _teams.isEmpty
-                  ? const AppSkeletonDashboardPage(
-                      topPadding: 24,
-                      maxWidth: 960,
-                      showMetricGrid: true,
-                      showChart: false,
-                      listCount: 4,
-                    )
-                  : _selectedTeam == null
-                  ? _buildDetailEmptyState(isDark)
-                  : _TeamDetailView(
-                      team: _selectedTeam!,
-                      onRefresh: _loadTeams,
-                      username: widget.username,
-                      copyInviteText: _copyTeamInviteText,
-                      copyInviteCode: _copyInviteCode,
-                      onDeleteTeam: _confirmDeleteTeam,
-                      onLeaveTeam: _confirmLeaveTeam,
-                      key: ValueKey(_selectedTeam!.uuid), // 强制刷新
-                    ),
+              child: AppSkeletonSwitcher(
+                isLoading:
+                    _isLoading && _selectedTeam == null && _teams.isEmpty,
+                skeletonBuilder: (_) => const AppSkeletonDashboardPage(
+                  topPadding: 24,
+                  maxWidth: 960,
+                  showMetricGrid: true,
+                  showChart: false,
+                  listCount: 4,
+                ),
+                childBuilder: (_) => _selectedTeam == null
+                    ? _buildDetailEmptyState(isDark)
+                    : _TeamDetailView(
+                        team: _selectedTeam!,
+                        onRefresh: _loadTeams,
+                        username: widget.username,
+                        copyInviteText: _copyTeamInviteText,
+                        copyInviteCode: _copyInviteCode,
+                        onDeleteTeam: _confirmDeleteTeam,
+                        onLeaveTeam: _confirmLeaveTeam,
+                        key: ValueKey(_selectedTeam!.uuid), // 强制刷新
+                      ),
+              ),
             ),
           ],
         ),
@@ -302,33 +305,31 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
               _buildQuickActionsSliver(isWide),
               if (_myInvitations.isNotEmpty)
                 SliverToBoxAdapter(child: _buildInvitationsSection()),
-              if (_isLoading && _teams.isEmpty && _myInvitations.isEmpty)
-                _buildInitialLoadingState(isDark)
-              else if (_teams.isEmpty && _myInvitations.isEmpty)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: _buildEmptyState(isDark),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => _buildTeamCard(_teams[index], isDark),
-                      findChildIndexCallback: (Key key) {
-                        if (key is ValueKey<String>) {
-                          final uuid = key.value;
-                          final index = _teams.indexWhere(
-                            (t) => t.uuid == uuid,
-                          );
-                          return index != -1 ? index : null;
-                        }
-                        return null;
-                      },
-                      childCount: _teams.length,
-                    ),
-                  ),
+              SliverToBoxAdapter(
+                child: AppSkeletonSwitcher(
+                  isLoading:
+                      _isLoading && _teams.isEmpty && _myInvitations.isEmpty,
+                  expand: false,
+                  slideOffset: 6.0,
+                  skeletonBuilder: (_) => _buildInitialLoadingState(isDark),
+                  childBuilder: (_) =>
+                      (_teams.isEmpty && _myInvitations.isEmpty)
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 48),
+                          child: _buildEmptyState(isDark),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              for (final team in _teams)
+                                _buildTeamCard(team, isDark),
+                            ],
+                          ),
+                        ),
                 ),
+              ),
             ],
           ),
         ],

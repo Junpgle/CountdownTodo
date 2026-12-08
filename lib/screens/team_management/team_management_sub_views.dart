@@ -266,118 +266,127 @@ class _TeamAnnouncementViewState extends State<_TeamAnnouncementView> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const AppSkeletonListPage(itemCount: 4, itemHeight: 92);
-    }
-    if (_announcements.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.campaign_outlined,
-              size: 64,
-              color: Colors.grey.withValues(alpha: 0.2),
-            ),
-            const SizedBox(height: 16),
-            const Text('暂无团队公告', style: TextStyle(color: Colors.grey)),
-          ],
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.all(24),
-      findChildIndexCallback: (Key key) {
-        if (key is ValueKey<String>) {
-          final id = key.value;
-          final index = _announcements.indexWhere(
-            (a) => (a is Map ? (a['uuid'] ?? a['id']) : null)?.toString() == id,
-          );
-          return index != -1 ? index : null;
-        }
-        return null;
-      },
-      itemCount: _announcements.length,
-      itemBuilder: (context, index) {
-        final ann = _announcements[index];
-        final annKey =
-            (ann is Map ? (ann['uuid'] ?? ann['id']) : null)?.toString() ??
-            '$index';
-        return RepaintBoundary(
-          key: ValueKey<String>(annKey),
-          child: OptionalLiquidGlassCard(
-            key: ValueKey<String>(annKey),
-            margin: const EdgeInsets.only(bottom: 16),
-            borderRadius: 16,
-            highContrast: true,
-            tint: Theme.of(context).colorScheme.primary.withValues(alpha: 0.16),
-            fallbackDecoration: BoxDecoration(
-              color: Theme.of(context).cardColor.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.fromBorderSide(
-                BorderSide(color: Colors.grey.withValues(alpha: 0.1)),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(20),
+    return AppSkeletonSwitcher(
+      isLoading: _loading,
+      skeletonBuilder: (_) =>
+          const AppSkeletonListPage(itemCount: 4, itemHeight: 92),
+      childBuilder: (_) => _announcements.isEmpty
+          ? Center(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.campaign_rounded,
-                        color: Colors.orangeAccent,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          ann['title'] ?? '未命名公告',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                      Builder(
-                        builder: (context) {
-                          DateTime date;
-                          final rawDate = ann['created_at'];
-                          if (rawDate is int) {
-                            date = DateTime.fromMillisecondsSinceEpoch(rawDate);
-                          } else {
-                            date =
-                                DateTime.tryParse(rawDate?.toString() ?? '') ??
-                                DateTime.now();
-                          }
-                          return Text(
-                            AppTimeFormats.dateFormatter('MM-dd HH:mm')
-                                .format(date),
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade500,
-                            ),
-                          );
-                        },
-                      ),
-                    ],
+                  Icon(
+                    Icons.campaign_outlined,
+                    size: 64,
+                    color: Colors.grey.withValues(alpha: 0.2),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(),
-                  ),
-                  Text(
-                    ann['content'] ?? '',
-                    style: const TextStyle(fontSize: 14, height: 1.5),
-                  ),
+                  const SizedBox(height: 16),
+                  const Text('暂无团队公告', style: TextStyle(color: Colors.grey)),
                 ],
               ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.all(24),
+              findChildIndexCallback: (Key key) {
+                if (key is ValueKey<String>) {
+                  final id = key.value;
+                  final index = _announcements.indexWhere(
+                    (a) =>
+                        (a is Map ? (a['uuid'] ?? a['id']) : null)
+                            ?.toString() ==
+                        id,
+                  );
+                  return index != -1 ? index : null;
+                }
+                return null;
+              },
+              itemCount: _announcements.length,
+              itemBuilder: (context, index) {
+                final ann = _announcements[index];
+                final annKey =
+                    (ann is Map ? (ann['uuid'] ?? ann['id']) : null)
+                        ?.toString() ??
+                    '$index';
+                return RepaintBoundary(
+                  key: ValueKey<String>(annKey),
+                  child: OptionalLiquidGlassCard(
+                    key: ValueKey<String>(annKey),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    borderRadius: 16,
+                    highContrast: true,
+                    tint: Theme.of(context).colorScheme.primary
+                        .withValues(alpha: 0.16),
+                    fallbackDecoration: BoxDecoration(
+                      color: Theme.of(context).cardColor.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.fromBorderSide(
+                        BorderSide(color: Colors.grey.withValues(alpha: 0.1)),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.campaign_rounded,
+                                color: Colors.orangeAccent,
+                                size: 20,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  ann['title'] ?? '未命名公告',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ),
+                              Builder(
+                                builder: (context) {
+                                  DateTime date;
+                                  final rawDate = ann['created_at'];
+                                  if (rawDate is int) {
+                                    date = DateTime.fromMillisecondsSinceEpoch(
+                                      rawDate,
+                                    );
+                                  } else {
+                                    date =
+                                        DateTime.tryParse(
+                                          rawDate?.toString() ?? '',
+                                        ) ??
+                                        DateTime.now();
+                                  }
+                                  return Text(
+                                    AppTimeFormats.dateFormatter('MM-dd HH:mm')
+                                        .format(date),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade500,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 12),
+                            child: Divider(),
+                          ),
+                          Text(
+                            ann['content'] ?? '',
+                            style: const TextStyle(fontSize: 14, height: 1.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
-          ),
-        );
-      },
     );
   }
 }
@@ -656,90 +665,90 @@ class __TeamMembersViewState extends State<_TeamMembersView> {
           ),
         ),
         Expanded(
-          child: _loading
-              ? const AppSkeletonListPage(itemCount: 5, itemHeight: 72)
-              : ListView.builder(
-                  controller: widget.scrollController,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  findChildIndexCallback: (Key key) {
-                    if (key is ValueKey<String>) {
-                      final keyVal = key.value;
-                      if (keyVal.startsWith('team-req-')) {
-                        final id = keyVal.substring('team-req-'.length);
-                        final idx = _requests.indexWhere(
-                          (r) => '${r['id'] ?? r['user_id']}' == id,
-                        );
-                        if (idx != -1) return idx + 1;
-                      } else if (keyVal.startsWith('team-mem-')) {
-                        final id = keyVal.substring('team-mem-'.length);
-                        final idx = _members.indexWhere(
-                          (m) => '${m['id'] ?? m['user_id']}' == id,
-                        );
-                        if (idx != -1) return idx + memberStartIndex;
-                      }
-                    }
-                    return null;
-                  },
-                  itemCount: listItemCount,
-                  itemBuilder: (context, index) {
-                    if (hasRequests) {
-                      if (index == 0) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 8,
-                          ),
-                          child: Text(
-                            '待审批申请',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.secondary,
-                            ),
-                          ),
-                        );
-                      }
-                      if (index <= requestCount) {
-                        final req = _requests[index - 1];
-                        return RepaintBoundary(
-                          key: ValueKey<String>(
-                            'team-req-${req['id'] ?? req['user_id']}',
-                          ),
-                          child: _buildRequestItem(req),
-                        );
-                      }
-                      if (index == requestCount + 1) {
-                        return const SizedBox(height: 16);
-                      }
-                      if (index == requestCount + 2) {
-                        return const Divider();
-                      }
-                    }
+          child: AppSkeletonSwitcher(
+            isLoading: _loading,
+            skeletonBuilder: (_) =>
+                const AppSkeletonListPage(itemCount: 5, itemHeight: 72),
+            childBuilder: (_) => ListView.builder(
+              controller: widget.scrollController,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              findChildIndexCallback: (Key key) {
+                if (key is ValueKey<String>) {
+                  final keyVal = key.value;
+                  if (keyVal.startsWith('team-req-')) {
+                    final id = keyVal.substring('team-req-'.length);
+                    final idx = _requests.indexWhere(
+                      (r) => '${r['id'] ?? r['user_id']}' == id,
+                    );
+                    if (idx != -1) return idx + 1;
+                  } else if (keyVal.startsWith('team-mem-')) {
+                    final id = keyVal.substring('team-mem-'.length);
+                    final idx = _members.indexWhere(
+                      (m) => '${m['id'] ?? m['user_id']}' == id,
+                    );
+                    if (idx != -1) return idx + memberStartIndex;
+                  }
+                }
+                return null;
+              },
+              itemCount: listItemCount,
+              itemBuilder: (context, index) {
+                if (hasRequests) {
+                  if (index == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        '待审批申请',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.secondary,
+                        ),
+                      ),
+                    );
+                  }
+                  if (index <= requestCount) {
+                    final req = _requests[index - 1];
+                    return RepaintBoundary(
+                      key: ValueKey<String>(
+                        'team-req-${req['id'] ?? req['user_id']}',
+                      ),
+                      child: _buildRequestItem(req),
+                    );
+                  }
+                  if (index == requestCount + 1) {
+                    return const SizedBox(height: 16);
+                  }
+                  if (index == requestCount + 2) {
+                    return const Divider();
+                  }
+                }
 
-                    if (index == memberHeaderIndex) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          '团队成员',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                      );
-                    }
-                    final memberIndex = index - memberStartIndex;
-                    if (memberIndex < _members.length) {
-                      final mem = _members[memberIndex];
-                      return RepaintBoundary(
-                        key: ValueKey<String>(
-                          'team-mem-${mem['id'] ?? mem['user_id']}',
-                        ),
-                        child: _buildMemberItem(mem),
-                      );
-                    }
-                    return const SizedBox(height: 40);
-                  },
-                ),
+                if (index == memberHeaderIndex) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    child: Text(
+                      '团队成员',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  );
+                }
+                final memberIndex = index - memberStartIndex;
+                if (memberIndex < _members.length) {
+                  final mem = _members[memberIndex];
+                  return RepaintBoundary(
+                    key: ValueKey<String>(
+                      'team-mem-${mem['id'] ?? mem['user_id']}',
+                    ),
+                    child: _buildMemberItem(mem),
+                  );
+                }
+                return const SizedBox(height: 40);
+              },
+            ),
+          ),
         ),
       ],
     );

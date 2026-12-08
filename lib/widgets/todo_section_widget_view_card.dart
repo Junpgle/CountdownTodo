@@ -13,6 +13,9 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final bool isLight = widget.isLight;
+    final display = _effectiveDisplayOptions;
+    final bool showTeamVisual =
+        todo.teamUuid != null && display.showTeamAttribution;
 
     // ── 颜色层 ──
     final Color cardBg = todo.isDone
@@ -41,7 +44,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
       todo.createdDate ?? todo.createdAt,
     );
     double progress = 0.0;
-    if (todo.dueDate != null) {
+    if (!todo.isDone && display.showProgressBar && todo.dueDate != null) {
       final startMicros = cDate.microsecondsSinceEpoch;
       final nowMicros = now.microsecondsSinceEpoch;
       final timeMode = todo.timeModeForStartTime(cDate);
@@ -65,45 +68,70 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
         progress = (elapsedMinutes / totalMinutes).clamp(0.0, 1.0);
       }
     }
-    final Color? progressFillColor = todo.isDone
-        ? null
-        : _getProgressFillColor(progress, isPast);
+    final Color? progressFillColor = (!todo.isDone && display.showProgressBar)
+        ? (display.useMutedColors
+              ? colorScheme.primary
+              : _getProgressFillColor(progress, isPast))
+        : null;
 
     // ── 时间徽章文本 ──
     String badge = "";
     Color badgeColor = colorScheme.primary;
     Color badgeBg = colorScheme.primaryContainer.withValues(alpha: 0.6);
 
-    if (todo.dueDate != null) {
-      final DateTime d = DateTime(
-        todo.dueDate!.year,
-        todo.dueDate!.month,
-        todo.dueDate!.day,
-      );
-      final DateTime today = CalendarDateMath.dateOnly(now);
-      if (isPast) {
-        badge = "已逾期";
-        badgeColor = Colors.redAccent.shade200;
-        badgeBg = Colors.redAccent.withValues(alpha: 0.12);
-      } else if (isFuture) {
-        int days = CalendarDateMath.daysBetween(today, d);
-        badge = "$days天后";
-        badgeColor = colorScheme.secondary;
-        badgeBg = colorScheme.secondaryContainer.withValues(alpha: 0.5);
+    if (display.showStatusBadge) {
+      if (todo.dueDate != null) {
+        final DateTime d = DateTime(
+          todo.dueDate!.year,
+          todo.dueDate!.month,
+          todo.dueDate!.day,
+        );
+        final DateTime today = CalendarDateMath.dateOnly(now);
+        if (isPast) {
+          badge = "已逾期";
+          badgeColor = display.useMutedColors
+              ? colorScheme.onSurfaceVariant
+              : Colors.redAccent.shade200;
+          badgeBg = display.useMutedColors
+              ? colorScheme.onSurface.withValues(alpha: 0.08)
+              : Colors.redAccent.withValues(alpha: 0.12);
+        } else if (isFuture) {
+          int days = CalendarDateMath.daysBetween(today, d);
+          badge = "$days天后";
+          badgeColor = display.useMutedColors
+              ? colorScheme.onSurfaceVariant
+              : colorScheme.secondary;
+          badgeBg = display.useMutedColors
+              ? colorScheme.onSurface.withValues(alpha: 0.06)
+              : colorScheme.secondaryContainer.withValues(alpha: 0.5);
+        } else {
+          badge = "今天截止";
+          badgeColor = display.useMutedColors
+              ? colorScheme.primary
+              : Colors.orange.shade700;
+          badgeBg = display.useMutedColors
+              ? colorScheme.primary.withValues(alpha: 0.1)
+              : Colors.orange.withValues(alpha: 0.12);
+        }
       } else {
-        badge = "今天截止";
-        badgeColor = Colors.orange.shade700;
-        badgeBg = Colors.orange.withValues(alpha: 0.12);
+        badge = AppTimeFormats.dateFormatter('MM/dd').format(cDate);
+        badgeColor = colorScheme.onSurface.withValues(alpha: 0.45);
+        badgeBg = colorScheme.onSurface.withValues(alpha: 0.06);
       }
-    } else {
-      badge = AppTimeFormats.dateFormatter('MM/dd').format(cDate);
-      badgeColor = colorScheme.onSurface.withValues(alpha: 0.45);
-      badgeBg = colorScheme.onSurface.withValues(alpha: 0.06);
     }
 
     // ── 循环图标 ──
+    final bool hasRecurrence =
+        todo.recurrence != RecurrenceType.none ||
+        (todo.recurrenceSeriesId != null &&
+            todo.recurrenceSeriesId!.isNotEmpty);
+    final bool showRecurrence = display.showRecurrenceProgress && hasRecurrence;
+    final bool showRemark =
+        display.showRemark && todo.remark != null && todo.remark!.isNotEmpty;
+    final bool hasSecondaryContent =
+        showTeamVisual || display.showDueDate || showRemark || showRecurrence;
     Widget? recurrenceIcon;
-    if (todo.recurrence != RecurrenceType.none) {
+    if (showRecurrence) {
       recurrenceIcon = Icon(
         Icons.repeat_rounded,
         size: 11,
@@ -199,20 +227,22 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: AiGeneratedTodoWaterBorder(
-                  enabled: _isAiGeneratedTodo(todo),
+                  enabled: display.showAiHighlight && _isAiGeneratedTodo(todo),
                   isLight: isLight,
                   child: OptionalLiquidGlassCard(
                     clipBehavior: Clip.antiAlias,
                     borderRadius: 14,
                     tint:
-                        (todo.teamUuid != null
+                        (showTeamVisual
                                 ? colorScheme.primary
                                 : (isPast && !todo.isDone
-                                      ? colorScheme.error
+                                      ? (display.useMutedColors
+                                            ? colorScheme.onSurfaceVariant
+                                            : colorScheme.error)
                                       : colorScheme.primary))
                             .withValues(alpha: 0.16),
                     fallbackDecoration: BoxDecoration(
-                      color: todo.teamUuid != null
+                      color: showTeamVisual
                           ? (isLight
                                 ? colorScheme.surface.withValues(alpha: 0.92)
                                 : colorScheme.surfaceContainerHighest
@@ -220,14 +250,20 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                           : cardBg,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: todo.teamUuid != null
+                        color: showTeamVisual
                             ? colorScheme.primary.withValues(alpha: 0.2)
                             : (isPast && !todo.isDone
-                                  ? Colors.redAccent.withValues(alpha: 0.25)
+                                  ? (display.useMutedColors
+                                        ? colorScheme.outline.withValues(
+                                            alpha: isLight ? 0.14 : 0.22,
+                                          )
+                                        : Colors.redAccent.withValues(
+                                            alpha: 0.25,
+                                          ))
                                   : colorScheme.outline.withValues(
                                       alpha: isLight ? 0.06 : 0.12,
                                     )),
-                        width: todo.teamUuid != null ? 1.2 : 1,
+                        width: showTeamVisual ? 1.2 : 1,
                       ),
                       boxShadow: (!todo.isDone && isLight)
                           ? [
@@ -317,7 +353,9 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                               ),
                             ),
                           ),
-                        if (!todo.isDone)
+                        if (!todo.isDone &&
+                            display.showProgressBar &&
+                            progressFillColor != null)
                           Positioned.fill(
                             child: TweenAnimationBuilder<double>(
                               duration: const Duration(milliseconds: 600),
@@ -341,7 +379,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     colors: [
-                                      progressFillColor!.withValues(
+                                      progressFillColor.withValues(
                                         alpha: isLight ? 0.32 : 0.18,
                                       ),
                                       progressFillColor.withValues(
@@ -361,13 +399,15 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                             borderRadius: BorderRadius.circular(14),
                             onTap: () => _editTodo(todo, cardCtx),
                             child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 52),
+                              constraints: BoxConstraints(
+                                minHeight: hasSecondaryContent ? 52 : 44,
+                              ),
                               child: Row(
                                 // Stack 中的任务行只有松垂直约束；使用 stretch
                                 // 会让行高退化为 0，显式高度可避免额外 intrinsic pass。
                                 crossAxisAlignment: CrossAxisAlignment.center,
                                 children: [
-                                  if (todo.teamUuid != null)
+                                  if (showTeamVisual)
                                     ExcludeSemantics(
                                       child: Container(
                                         width: 4,
@@ -386,9 +426,9 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                     ),
                                   Expanded(
                                     child: Padding(
-                                      padding: const EdgeInsets.symmetric(
+                                      padding: EdgeInsets.symmetric(
                                         horizontal: 12,
-                                        vertical: 9,
+                                        vertical: hasSecondaryContent ? 9 : 7,
                                       ),
                                       child: Row(
                                         crossAxisAlignment:
@@ -495,13 +535,16 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                               },
                                             ),
                                           ),
-                                          const SizedBox(width: 4),
-                                          dragHandle ??
-                                              _buildTodoDragHandle(
-                                                todo,
-                                                colorScheme.onSurfaceVariant,
-                                              ),
-                                          const SizedBox(width: 6),
+                                          if (display.showDragHandle) ...[
+                                            const SizedBox(width: 4),
+                                            dragHandle ??
+                                                _buildTodoDragHandle(
+                                                  todo,
+                                                  colorScheme.onSurfaceVariant,
+                                                ),
+                                            const SizedBox(width: 6),
+                                          ] else
+                                            const SizedBox(width: 10),
                                           Expanded(
                                             child: Column(
                                               crossAxisAlignment:
@@ -572,48 +615,55 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                           ),
                                                         ),
                                                       ],
-                                                      const SizedBox(width: 6),
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 7,
-                                                              vertical: 2,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: todo.isDone
-                                                              ? colorScheme
-                                                                    .onSurface
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.06,
-                                                                    )
-                                                              : badgeBg,
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                6,
-                                                              ),
+                                                      if (display
+                                                              .showStatusBadge &&
+                                                          badge.isNotEmpty) ...[
+                                                        const SizedBox(
+                                                          width: 6,
                                                         ),
-                                                        child: Text(
-                                                          badge,
-                                                          style: TextStyle(
-                                                            fontSize: 10.5,
-                                                            fontWeight:
-                                                                FontWeight.w600,
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 7,
+                                                                vertical: 2,
+                                                              ),
+                                                          decoration: BoxDecoration(
                                                             color: todo.isDone
                                                                 ? colorScheme
                                                                       .onSurface
                                                                       .withValues(
                                                                         alpha:
-                                                                            0.3,
+                                                                            0.06,
                                                                       )
-                                                                : badgeColor,
+                                                                : badgeBg,
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  6,
+                                                                ),
+                                                          ),
+                                                          child: Text(
+                                                            badge,
+                                                            style: TextStyle(
+                                                              fontSize: 10.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w600,
+                                                              color: todo.isDone
+                                                                  ? colorScheme
+                                                                        .onSurface
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.3,
+                                                                        )
+                                                                  : badgeColor,
+                                                            ),
                                                           ),
                                                         ),
-                                                      ),
+                                                      ],
                                                     ],
                                                   ),
                                                 ),
-                                                if (todo.teamUuid != null) ...[
+                                                if (showTeamVisual) ...[
                                                   const SizedBox(height: 5),
                                                   Row(
                                                     children: [
@@ -749,63 +799,66 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                     ],
                                                   ),
                                                 ],
-                                                const SizedBox(height: 3),
-                                                MergeSemantics(
-                                                  child: Row(
-                                                    children: [
-                                                      ExcludeSemantics(
-                                                        child: Icon(
-                                                          Icons
-                                                              .schedule_rounded,
-                                                          size: 11,
-                                                          color: colorScheme
-                                                              .onSurface
-                                                              .withValues(
-                                                                alpha:
-                                                                    todo.isDone
-                                                                    ? 0.65
-                                                                    : (isPast
-                                                                          ? 0.75
-                                                                          : 0.65),
-                                                              ),
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 3),
-                                                      Expanded(
-                                                        child: Text(
-                                                          _buildTimeLabel(
-                                                            todo,
-                                                            cDate,
-                                                            isPast,
-                                                            isFuture,
-                                                            now,
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            fontSize: 11,
+                                                if (display.showDueDate) ...[
+                                                  const SizedBox(height: 3),
+                                                  MergeSemantics(
+                                                    child: Row(
+                                                      children: [
+                                                        ExcludeSemantics(
+                                                          child: Icon(
+                                                            Icons
+                                                                .schedule_rounded,
+                                                            size: 11,
                                                             color: colorScheme
                                                                 .onSurface
                                                                 .withValues(
                                                                   alpha:
                                                                       todo.isDone
-                                                                      ? 0.4
-                                                                      : isPast
-                                                                      ? 0.75
-                                                                      : 0.65,
+                                                                      ? 0.65
+                                                                      : (isPast &&
+                                                                                !display.useMutedColors
+                                                                            ? 0.75
+                                                                            : 0.65),
                                                                 ),
-                                                            height: 1.2,
                                                           ),
                                                         ),
-                                                      ),
-                                                    ],
+                                                        const SizedBox(
+                                                          width: 3,
+                                                        ),
+                                                        Expanded(
+                                                          child: Text(
+                                                            _buildTimeLabel(
+                                                              todo,
+                                                              cDate,
+                                                              isPast,
+                                                              isFuture,
+                                                              now,
+                                                            ),
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 11,
+                                                              color: colorScheme
+                                                                  .onSurface
+                                                                  .withValues(
+                                                                    alpha:
+                                                                        todo.isDone
+                                                                        ? 0.4
+                                                                        : (isPast && !display.useMutedColors
+                                                                              ? 0.75
+                                                                              : 0.65),
+                                                                  ),
+                                                              height: 1.2,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
                                                   ),
-                                                ),
-                                                if (todo.remark != null &&
-                                                    todo
-                                                        .remark!
-                                                        .isNotEmpty) ...[
+                                                ],
+                                                if (showRemark) ...[
                                                   const SizedBox(height: 2),
                                                   Text(
                                                     todo.remark!,
@@ -825,10 +878,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                     ),
                                                   ),
                                                 ],
-                                                if (todo.recurrence !=
-                                                        RecurrenceType.none ||
-                                                    todo.recurrenceSeriesId !=
-                                                        null) ...[
+                                                if (showRecurrence) ...[
                                                   const SizedBox(height: 6),
                                                   _buildRecurrenceProgress(
                                                     todo,

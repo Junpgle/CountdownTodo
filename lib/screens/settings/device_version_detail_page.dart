@@ -53,41 +53,43 @@ class _DeviceVersionDetailPageState extends State<DeviceVersionDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    final body = _loading
-        ? AppSkeletonSettingsPage(
-            topPadding: floatingGlassSettingsContentTopInset(context),
-            sectionCount: 2,
-            rowsPerSection: 3,
-          )
-        : _error != null
-        ? Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline, size: 48, color: Colors.red),
-                const SizedBox(height: 16),
-                Text('加载失败: $_error'),
-                const SizedBox(height: 16),
-                FilledButton(onPressed: _loadData, child: const Text('重试')),
-              ],
-            ),
-          )
-        : RefreshIndicator(
-            onRefresh: _loadData,
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                floatingGlassSettingsContentTopInset(context),
-                16,
-                16,
+    final body = AppSkeletonSwitcher(
+      isLoading: _loading,
+      skeletonBuilder: (_) => AppSkeletonSettingsPage(
+        topPadding: floatingGlassSettingsContentTopInset(context),
+        sectionCount: 2,
+        rowsPerSection: 3,
+      ),
+      childBuilder: (_) => _error != null
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.error_outline, size: 48, color: Colors.red),
+                  const SizedBox(height: 16),
+                  Text('加载失败: $_error'),
+                  const SizedBox(height: 16),
+                  FilledButton(onPressed: _loadData, child: const Text('重试')),
+                ],
               ),
-              children: [
-                _buildOnlineCard(),
-                const SizedBox(height: 16),
-                _buildVersionCard(),
-              ],
+            )
+          : RefreshIndicator(
+              onRefresh: _loadData,
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  floatingGlassSettingsContentTopInset(context),
+                  16,
+                  16,
+                ),
+                children: [
+                  _buildOnlineCard(),
+                  const SizedBox(height: 16),
+                  _buildVersionCard(),
+                ],
+              ),
             ),
-          );
+    );
 
     return Scaffold(
       extendBodyBehindAppBar: !widget.isEmbedded,
