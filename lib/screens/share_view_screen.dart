@@ -106,25 +106,25 @@ class _ShareViewScreenState extends State<ShareViewScreen> {
 
     // 解析待办
     final rawTodos = (result['todos'] as List?) ?? [];
-    _todos = rawTodos
-        .map(
-          (t) => TodoItem(
-            id: t['uuid']?.toString(),
-            title: t['content']?.toString() ?? '',
-            isDone: t['is_completed'] == 1,
-            dueDate: t['due_date'] != null
-                ? DateTime.fromMillisecondsSinceEpoch(t['due_date'] as int)
-                : null,
-            createdDate: t['created_date'] as int?,
-            createdAt: t['created_at'] as int?,
-            collabType: t['collab_type'] ?? 0,
-            groupId: t['group_id']?.toString(),
-            isAllDay: t['is_all_day'] == 1 || t['isAllDay'] == true,
-            teamUuid: teamUuid,
-            teamName: teamName,
-          ),
-        )
-        .toList();
+    _todos = rawTodos.map((t) {
+      final rawRemark = t['remark']?.toString().trim();
+      return TodoItem(
+        id: t['uuid']?.toString(),
+        title: t['content']?.toString() ?? '',
+        remark: (rawRemark == null || rawRemark.isEmpty) ? null : rawRemark,
+        isDone: t['is_completed'] == 1,
+        dueDate: t['due_date'] != null
+            ? DateTime.fromMillisecondsSinceEpoch(t['due_date'] as int)
+            : null,
+        createdDate: t['created_date'] as int?,
+        createdAt: t['created_at'] as int?,
+        collabType: t['collab_type'] ?? 0,
+        groupId: t['group_id']?.toString(),
+        isAllDay: t['is_all_day'] == 1 || t['isAllDay'] == true,
+        teamUuid: teamUuid,
+        teamName: teamName,
+      );
+    }).toList();
 
     // 解析分组
     final rawGroups = (result['groups'] as List?) ?? [];
