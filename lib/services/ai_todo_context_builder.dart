@@ -63,6 +63,7 @@ class AiTodoContextBuilder {
     bool settingsNavigation = true,
     bool memoryEnabled = false,
     String memoryPromptBlock = '',
+    String activeFocusPromptBlock = '',
     DateTime? now,
   }) => _buildLeanSystemPrompt(
     customPrompt: customPrompt,
@@ -72,6 +73,7 @@ class AiTodoContextBuilder {
     settingsNavigation: settingsNavigation,
     memoryEnabled: memoryEnabled,
     memoryPromptBlock: memoryPromptBlock,
+    activeFocusPromptBlock: activeFocusPromptBlock,
     now: now,
   );
 

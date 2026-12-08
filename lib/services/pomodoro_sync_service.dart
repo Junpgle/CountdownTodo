@@ -228,6 +228,7 @@ class PomodoroSyncService {
   int _stopSequence = 0;
   bool _supportsFocusEndAck = false;
   String? _focusSourceDevice;
+  CrossDevicePomodoroState? _activeRemoteFocus;
   Set<String> _subscribedTeamUuids = <String>{};
   DateTime _lastMessageTime = DateTime.now(); // 记录最后一次收到消息的时间
   bool _isLocalFocusing = false; // 本地是否处于专注/休息计时中
@@ -306,6 +307,7 @@ class PomodoroSyncService {
 
   String? get focusSourceDevice => _focusSourceDevice;
   bool get isFocusSource => isFromCurrentDevice(_focusSourceDevice);
+  CrossDevicePomodoroState? get activeRemoteFocus => _activeRemoteFocus;
   Set<String> get subscribedTeamUuids => Set.unmodifiable(_subscribedTeamUuids);
 
   bool isFromCurrentDevice(String? sourceDevice) =>
@@ -749,18 +751,33 @@ class PomodoroSyncService {
 
       if (signal.action == 'START' ||
           signal.action == 'SYNC_FOCUS' ||
-          signal.action == 'RECONNECT_SYNC') {
+          signal.action == 'RECONNECT_SYNC' ||
+          signal.action == 'SWITCH') {
         if (signal.sourceDevice?.isNotEmpty == true) {
           _focusSourceDevice = signal.sourceDevice;
         }
+        if (signal.teamUuid == null) {
+          _activeRemoteFocus = signal;
+        }
+      } else if (signal.teamUuid == null &&
+          _activeRemoteFocus != null &&
+          (signal.action == 'PAUSE' ||
+              signal.action == 'RESUME' ||
+              signal.action == 'UPDATE_NOTE' ||
+              signal.action == 'UPDATE_TAGS')) {
+        _activeRemoteFocus = _mergeRemoteFocus(_activeRemoteFocus!, signal);
       } else if (signal.action == 'SYNC_RESET') {
         _focusSourceDevice = null;
+        _activeRemoteFocus = null;
       } else if (signal.action == 'STOP' ||
           signal.action == 'INTERRUPT' ||
           signal.action == 'FINISH' ||
           signal.action == 'FOCUS_DISCONNECTED' ||
           signal.action == 'CLEAR_FOCUS') {
         _focusSourceDevice = null;
+        if (signal.teamUuid == null) {
+          _activeRemoteFocus = null;
+        }
       }
 
       if (signal.action == 'SYNC_FOCUS' &&
@@ -779,6 +796,53 @@ class PomodoroSyncService {
     } catch (e) {
       // debugPrint('[PomodoroSync] 消息解析失败: $e');
     }
+  }
+
+  static CrossDevicePomodoroState _mergeRemoteFocus(
+    CrossDevicePomodoroState base,
+    CrossDevicePomodoroState signal,
+  ) {
+    return CrossDevicePomodoroState(
+      action: signal.action,
+      sessionUuid: base.sessionUuid,
+      todoUuid: base.todoUuid,
+      todoTitle: base.todoTitle,
+      planBlockId: base.planBlockId,
+      duration: base.duration,
+      targetEndMs: signal.action == 'RESUME'
+          ? (signal.targetEndMs ?? base.targetEndMs)
+          : base.targetEndMs,
+      sourceDevice: base.sourceDevice,
+      sourceDeviceName: base.sourceDeviceName,
+      timestamp: base.timestamp,
+      tags: signal.action == 'UPDATE_TAGS' ? signal.tags : base.tags,
+      note: signal.action == 'UPDATE_NOTE' ? signal.note : base.note,
+      mode: base.mode,
+      currentCycle: base.currentCycle,
+      totalCycles: base.totalCycles,
+      plannedFocusSeconds: base.plannedFocusSeconds,
+      isPaused: switch (signal.action) {
+        'PAUSE' => true,
+        'RESUME' => false,
+        _ => base.isPaused,
+      },
+      pausedAtMs: switch (signal.action) {
+        'PAUSE' => signal.pausedAtMs ?? base.pausedAtMs,
+        'RESUME' => null,
+        _ => base.pausedAtMs,
+      },
+      accumulatedMs: (signal.action == 'PAUSE' || signal.action == 'RESUME')
+          ? (signal.accumulatedMs ?? base.accumulatedMs)
+          : base.accumulatedMs,
+      pauseStartMs: switch (signal.action) {
+        'PAUSE' => signal.pauseStartMs ?? base.pauseStartMs,
+        'RESUME' => null,
+        _ => base.pauseStartMs,
+      },
+      serverElapsedMs: base.serverElapsedMs,
+      doNotDisturb: base.doNotDisturb,
+      teamUuid: base.teamUuid,
+    );
   }
 
   void _onDisconnected() {

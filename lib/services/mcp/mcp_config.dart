@@ -61,7 +61,12 @@ class McpSettings {
       ]);
     }
     if (allowFocusAndTimeLogs) {
-      domains.addAll(const ['time_logs', 'pomodoro_records', 'pomodoro_tags']);
+      domains.addAll(const [
+        'time_logs',
+        'pomodoro_records',
+        'pomodoro_tags',
+        'active_focus',
+      ]);
     }
     if (allowScreenTime) {
       domains.add('screen_time');

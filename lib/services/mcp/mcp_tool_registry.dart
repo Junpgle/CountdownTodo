@@ -193,6 +193,13 @@ class McpToolRegistry {
 
       if (name == 'mcp_status') {
         final username = await resolveUsername();
+        Map<String, dynamic>? activeFocus;
+        if (settings.allowFocusAndTimeLogs) {
+          final source =
+              queryDataSource ??
+              AiQueryDataSource(resolveUsername: resolveUsername);
+          activeFocus = await source.loadActiveFocus();
+        }
         final payload = {
           'ok': true,
           'mode': 'app-embedded',
@@ -211,6 +218,7 @@ class McpToolRegistry {
             'teamData': settings.allowTeamData,
             'memory': settings.allowMemory,
           },
+          'active_focus': ?activeFocus,
           'toolCount': allowedNames.length,
         };
         return _asResult(payload, 'CountdownTodo MCP 服务运行中（账号: $username）');

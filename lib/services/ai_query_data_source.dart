@@ -13,6 +13,7 @@ import 'ai_query_tool_service.dart';
 import 'course_service.dart';
 import 'database_helper.dart';
 import 'pomodoro_service.dart';
+import 'pomodoro_sync_service.dart';
 
 /// Headless data loader backing [AiQueryToolService] for both the in-app AI
 /// assistant and the desktop MCP server.
@@ -39,6 +40,7 @@ class AiQueryDataSource {
     this.loadHabitRulesOverride,
     this.loadSemestersOverride,
     this.loadActiveSemesterIdOverride,
+    this.loadActiveFocusOverride,
   }) : resolveUsername = resolveUsername ?? defaultResolveUsername;
 
   static Future<String> defaultResolveUsername() async {
@@ -78,6 +80,219 @@ class AiQueryDataSource {
   final Future<List<HabitGoalRuleRevision>> Function()? loadHabitRulesOverride;
   final Future<List<SemesterInfo>> Function()? loadSemestersOverride;
   final Future<String> Function()? loadActiveSemesterIdOverride;
+  final Future<Map<String, dynamic>> Function()? loadActiveFocusOverride;
+
+  Future<Map<String, dynamic>> loadActiveFocus() {
+    if (loadActiveFocusOverride != null) return loadActiveFocusOverride!();
+    return readActiveFocusSnapshot();
+  }
+
+  static Future<Map<String, dynamic>> readActiveFocusSnapshot({
+    PomodoroRunState? localState,
+    CrossDevicePomodoroState? remoteState,
+    bool readSystemState = true,
+    DateTime? now,
+  }) async {
+    final nowDate = now ?? DateTime.now();
+    final nowMs = nowDate.millisecondsSinceEpoch;
+    var resolvedLocal = localState;
+    if (resolvedLocal == null && readSystemState) {
+      try {
+        resolvedLocal = await PomodoroService.loadRunState();
+      } catch (_) {
+        resolvedLocal = null;
+      }
+    }
+    if (resolvedLocal != null && resolvedLocal.phase != PomodoroPhase.idle) {
+      final isPaused = resolvedLocal.isPaused;
+      final refMs = isPaused
+          ? (resolvedLocal.pauseStartMs > 0
+                ? resolvedLocal.pauseStartMs
+                : (resolvedLocal.pausedAtMs > 0
+                      ? resolvedLocal.pausedAtMs
+                      : nowMs))
+          : nowMs;
+      final elapsedSeconds = resolvedLocal.sessionStartMs > 0
+          ? PomodoroRunState.computeActualSeconds(
+              resolvedLocal.sessionStartMs,
+              resolvedLocal.accumulatedMs,
+              endMs: refMs,
+            )
+          : 0;
+      final isCountUp = resolvedLocal.mode == TimerMode.countUp;
+      final isBreaking = resolvedLocal.phase == PomodoroPhase.breaking;
+      final plannedSeconds = isBreaking
+          ? resolvedLocal.breakSeconds
+          : (isCountUp ? 0 : resolvedLocal.plannedFocusSeconds);
+      final remainingSeconds = !isCountUp && resolvedLocal.targetEndMs > 0
+          ? math.max(0, ((resolvedLocal.targetEndMs - refMs) / 1000).ceil())
+          : null;
+      final todoTitle = resolvedLocal.todoTitle?.trim();
+      final fallbackTitle = isBreaking ? '番茄休息' : '自由专注';
+      final title = (todoTitle != null && todoTitle.isNotEmpty)
+          ? todoTitle
+          : fallbackTitle;
+      final note = resolvedLocal.note?.trim();
+      return {
+        'active': true,
+        'source': 'local',
+        'phase': resolvedLocal.phase.name,
+        'status': isPaused ? 'paused' : 'running',
+        'is_paused': isPaused,
+        'mode': resolvedLocal.mode.name,
+        'session_uuid': resolvedLocal.sessionUuid,
+        if (resolvedLocal.todoUuid?.trim().isNotEmpty == true)
+          'todo_uuid': resolvedLocal.todoUuid,
+        if (todoTitle?.isNotEmpty == true) 'todo_title': todoTitle,
+        'title': title,
+        if (resolvedLocal.planBlockId?.trim().isNotEmpty == true)
+          'plan_block_id': resolvedLocal.planBlockId,
+        if (resolvedLocal.habitUuid?.trim().isNotEmpty == true)
+          'habit_uuid': resolvedLocal.habitUuid,
+        'tags': List<String>.from(resolvedLocal.tagNames),
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (resolvedLocal.sessionStartMs > 0)
+          'started_at': DateTime.fromMillisecondsSinceEpoch(
+            resolvedLocal.sessionStartMs,
+          ).toIso8601String(),
+        if (!isCountUp && resolvedLocal.targetEndMs > 0)
+          'target_end_at': DateTime.fromMillisecondsSinceEpoch(
+            resolvedLocal.targetEndMs,
+          ).toIso8601String(),
+        'elapsed_seconds': elapsedSeconds,
+        'elapsed_minutes': elapsedSeconds ~/ 60,
+        'elapsed_display': PomodoroService.formatDuration(elapsedSeconds),
+        'planned_seconds': plannedSeconds,
+        'remaining_seconds': ?remainingSeconds,
+        'current_cycle': resolvedLocal.currentCycle,
+        'total_cycles': resolvedLocal.totalCycles,
+      };
+    }
+
+    var resolvedRemote = remoteState;
+    if (resolvedRemote == null && readSystemState) {
+      try {
+        resolvedRemote = PomodoroSyncService.instance.activeRemoteFocus;
+      } catch (_) {
+        resolvedRemote = null;
+      }
+    }
+    if (resolvedRemote != null) {
+      final isPaused = resolvedRemote.isPaused == true;
+      final refMs = isPaused
+          ? ((resolvedRemote.pauseStartMs ?? 0) > 0
+                ? resolvedRemote.pauseStartMs!
+                : ((resolvedRemote.pausedAtMs ?? 0) > 0
+                      ? resolvedRemote.pausedAtMs!
+                      : nowMs))
+          : nowMs;
+      final startedMs = resolvedRemote.timestamp ?? 0;
+      final accumulatedMs = math.max(0, resolvedRemote.accumulatedMs ?? 0);
+      final elapsedSeconds = startedMs > 0
+          ? PomodoroRunState.computeActualSeconds(
+              startedMs,
+              accumulatedMs,
+              endMs: refMs,
+            )
+          : 0;
+      final isCountUp = resolvedRemote.mode == 1;
+      final plannedSeconds = math.max(
+        0,
+        resolvedRemote.plannedFocusSeconds ?? resolvedRemote.duration ?? 0,
+      );
+      final targetEndMs = resolvedRemote.targetEndMs ?? 0;
+      final remainingSeconds = !isCountUp && targetEndMs > 0
+          ? math.max(0, ((targetEndMs - refMs) / 1000).ceil())
+          : null;
+      final todoTitle = resolvedRemote.todoTitle?.trim();
+      final note = resolvedRemote.note?.trim();
+      final deviceName = resolvedRemote.sourceDeviceName?.trim();
+      return {
+        'active': true,
+        'source': 'remote',
+        'phase': 'focusing',
+        'status': isPaused ? 'paused' : 'running',
+        'is_paused': isPaused,
+        'mode': isCountUp ? 'countUp' : 'countdown',
+        if (resolvedRemote.sessionUuid?.trim().isNotEmpty == true)
+          'session_uuid': resolvedRemote.sessionUuid,
+        if (resolvedRemote.todoUuid?.trim().isNotEmpty == true)
+          'todo_uuid': resolvedRemote.todoUuid,
+        if (todoTitle?.isNotEmpty == true) 'todo_title': todoTitle,
+        'title': (todoTitle != null && todoTitle.isNotEmpty)
+            ? todoTitle
+            : '自由专注',
+        if (resolvedRemote.planBlockId?.trim().isNotEmpty == true)
+          'plan_block_id': resolvedRemote.planBlockId,
+        'tags': List<String>.from(resolvedRemote.tags),
+        if (note != null && note.isNotEmpty) 'note': note,
+        if (startedMs > 0)
+          'started_at': DateTime.fromMillisecondsSinceEpoch(startedMs)
+              .toIso8601String(),
+        if (!isCountUp && targetEndMs > 0)
+          'target_end_at': DateTime.fromMillisecondsSinceEpoch(targetEndMs)
+              .toIso8601String(),
+        'elapsed_seconds': elapsedSeconds,
+        'elapsed_minutes': elapsedSeconds ~/ 60,
+        'elapsed_display': PomodoroService.formatDuration(elapsedSeconds),
+        'planned_seconds': plannedSeconds,
+        'remaining_seconds': ?remainingSeconds,
+        if (resolvedRemote.currentCycle != null)
+          'current_cycle': resolvedRemote.currentCycle,
+        if (resolvedRemote.totalCycles != null)
+          'total_cycles': resolvedRemote.totalCycles,
+        if (deviceName != null && deviceName.isNotEmpty)
+          'source_device_name': deviceName,
+      };
+    }
+
+    return const {'active': false, 'status': 'idle'};
+  }
+
+  static String formatActiveFocusPromptBlock(Map<String, dynamic> snapshot) {
+    if (snapshot['active'] != true) return '';
+    final phase = snapshot['phase']?.toString() ?? 'focusing';
+    final title = snapshot['title']?.toString().trim();
+    final isPaused = snapshot['is_paused'] == true;
+    final mode = snapshot['mode']?.toString() == 'countUp' ? '正计时' : '倒计时';
+    final elapsedSeconds = (snapshot['elapsed_seconds'] as num?)?.toInt() ?? 0;
+    final elapsedText =
+        snapshot['elapsed_display']?.toString().trim().isNotEmpty == true
+        ? snapshot['elapsed_display'].toString().trim()
+        : PomodoroService.formatDuration(elapsedSeconds);
+    final plannedSeconds = (snapshot['planned_seconds'] as num?)?.toInt() ?? 0;
+    final remainingSeconds = (snapshot['remaining_seconds'] as num?)?.toInt();
+    final tags = (snapshot['tags'] as List?)
+        ?.map((e) => e.toString().trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    final note = snapshot['note']?.toString().trim();
+    final deviceName = snapshot['source_device_name']?.toString().trim();
+    final startedAtRaw = snapshot['started_at']?.toString();
+    final startedAt = startedAtRaw == null
+        ? null
+        : DateTime.tryParse(startedAtRaw)?.toLocal();
+
+    final subject = phase == 'breaking'
+        ? (title != null && title.isNotEmpty && title != '番茄休息'
+              ? '当前处于番茄休息（关联：$title）'
+              : '当前处于番茄休息')
+        : '正在专注「${(title != null && title.isNotEmpty) ? title : '自由专注'}」';
+    final parts = <String>[
+      subject,
+      '状态：${isPaused ? '已暂停' : '进行中'}（$mode）',
+      '已进行：$elapsedText（${elapsedSeconds ~/ 60}分钟）',
+      if (plannedSeconds > 0)
+        '计划：${PomodoroService.formatDuration(plannedSeconds)}',
+      if (remainingSeconds != null)
+        '剩余：${PomodoroService.formatDuration(remainingSeconds)}',
+      if (startedAt != null) '开始于：${AppTimeFormats.fullDateTime(startedAt)}',
+      if (tags != null && tags.isNotEmpty) '标签：${tags.join('、')}',
+      if (note != null && note.isNotEmpty) '备注：$note',
+      if (deviceName != null && deviceName.isNotEmpty) '设备：$deviceName',
+    ];
+    return '【当前正在进行的专注】${parts.join('，')}。';
+  }
 
   Future<({List<SemesterInfo> semesters, String activeSemesterId})>
   loadCourseSemesters() async {
@@ -108,6 +323,7 @@ class AiQueryDataSource {
       loadScreenTimeData: loadScreenTimeData,
       loadHabitData: loadHabitData,
       loadCourseSemesters: loadCourseSemesters,
+      loadActiveFocus: loadActiveFocus,
       loadDeviceContext: ({required includeLocation}) =>
           AiDeviceContextService.readDeviceContext(
             includeLocation: includeLocation,

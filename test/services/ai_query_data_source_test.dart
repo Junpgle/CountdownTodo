@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/ai_chat_service.dart';
 import 'package:countdown_todo/services/ai_query_data_source.dart';
+import 'package:countdown_todo/services/ai_todo_context_builder.dart';
 import 'package:countdown_todo/services/pomodoro_service.dart';
+import 'package:countdown_todo/services/pomodoro_sync_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -182,5 +184,93 @@ void main() {
     );
     expect(result['total_count'], 1);
     expect((result['items'] as List).single['uuid'], 'cur-course');
+  });
+
+  test('AiQueryDataSource 正确读取运行中/暂停/跨端/空闲专注状态并格式化系统提示词', () async {
+    final baseNow = DateTime(2026, 12, 8, 13, 0, 0);
+    final nowMs = baseNow.millisecondsSinceEpoch;
+
+    // 1. Running local countdown focus.
+    final runningSnapshot = await AiQueryDataSource.readActiveFocusSnapshot(
+      localState: PomodoroRunState(
+        phase: PomodoroPhase.focusing,
+        todoTitle: '修MCP专注感知',
+        tagNames: ['开发'],
+        note: '先修后端再修客户端',
+        sessionStartMs: nowMs - 10 * 60 * 1000,
+        targetEndMs: nowMs + 15 * 60 * 1000,
+        plannedFocusSeconds: 25 * 60,
+        mode: TimerMode.countdown,
+      ),
+      readSystemState: false,
+      now: baseNow,
+    );
+    expect(runningSnapshot['active'], isTrue);
+    expect(runningSnapshot['status'], 'running');
+    expect(runningSnapshot['title'], '修MCP专注感知');
+    expect(runningSnapshot['elapsed_seconds'], 600);
+    expect(runningSnapshot['remaining_seconds'], 900);
+
+    final promptBlock = AiQueryDataSource.formatActiveFocusPromptBlock(
+      runningSnapshot,
+    );
+    expect(promptBlock, contains('【当前正在进行的专注】'));
+    expect(promptBlock, contains('修MCP专注感知'));
+    expect(promptBlock, contains('10分钟'));
+
+    final systemPrompt = AiTodoContextBuilder.buildLeanSystemPrompt(
+      customPrompt: '',
+      promptEnabled: false,
+      activeFocusPromptBlock: promptBlock,
+      now: baseNow,
+    );
+    expect(systemPrompt, contains(promptBlock));
+
+    // 2. Paused local focus freezes elapsed duration at pauseStartMs minus accumulatedMs.
+    final pausedSnapshot = await AiQueryDataSource.readActiveFocusSnapshot(
+      localState: PomodoroRunState(
+        phase: PomodoroPhase.focusing,
+        todoTitle: '代码审查',
+        sessionStartMs: nowMs - 20 * 60 * 1000,
+        accumulatedMs: 2 * 60 * 1000,
+        isPaused: true,
+        pauseStartMs: nowMs - 5 * 60 * 1000,
+        mode: TimerMode.countUp,
+      ),
+      readSystemState: false,
+      now: baseNow,
+    );
+    expect(pausedSnapshot['status'], 'paused');
+    expect(pausedSnapshot['elapsed_seconds'], 780);
+    expect(pausedSnapshot.containsKey('remaining_seconds'), isFalse);
+
+    // 3. Remote fallback when no local active state exists.
+    final remoteSnapshot = await AiQueryDataSource.readActiveFocusSnapshot(
+      remoteState: CrossDevicePomodoroState(
+        action: 'START',
+        sessionUuid: 'remote-1',
+        todoTitle: 'iPad 刷题',
+        duration: 1800,
+        plannedFocusSeconds: 1800,
+        mode: 0,
+        sourceDeviceName: 'iPad Air',
+        timestamp: nowMs - 6 * 60 * 1000,
+        targetEndMs: nowMs + 24 * 60 * 1000,
+      ),
+      readSystemState: false,
+      now: baseNow,
+    );
+    expect(remoteSnapshot['source'], 'remote');
+    expect(remoteSnapshot['title'], 'iPad 刷题');
+    expect(remoteSnapshot['elapsed_seconds'], 360);
+    expect(remoteSnapshot['source_device_name'], 'iPad Air');
+
+    // 4. Idle returns active=false and empty prompt block.
+    final idleSnapshot = await AiQueryDataSource.readActiveFocusSnapshot(
+      readSystemState: false,
+      now: baseNow,
+    );
+    expect(idleSnapshot['active'], isFalse);
+    expect(AiQueryDataSource.formatActiveFocusPromptBlock(idleSnapshot), '');
   });
 }

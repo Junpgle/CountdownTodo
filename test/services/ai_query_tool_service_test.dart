@@ -874,4 +874,50 @@ void main() {
     expect(invalidSemester['ok'], isFalse);
     expect(invalidSemester['error'], 'semester仅适用于课程');
   });
+
+  test('支持查询正在进行的专注(active_focus)并在pomodoro_records附带当前专注状态', () async {
+    final activeService = AiQueryToolService(
+      loadAppData: (_) async => [
+        {
+          'id': 'rec-1',
+          'todo_title': '已完成专注',
+          'start_time': '2026-12-08T09:00:00',
+          'duration_seconds': 1500,
+          'status': 'completed',
+        },
+      ],
+      loadHabitData: (_, _, _) async => const [],
+      loadActiveFocus: () async => {
+        'active': true,
+        'title': '架构设计',
+        'status': 'running',
+        'elapsed_seconds': 720,
+        'elapsed_minutes': 12,
+      },
+    );
+
+    final activeRes = await activeService.execute(
+      query('query_app_data', {'domain': 'active_focus'}),
+    );
+    expect(activeRes['total_count'], 1);
+    expect((activeRes['active_focus'] as Map)['title'], '架构设计');
+    expect((activeRes['summary'] as Map)['elapsed_seconds'], 720);
+
+    final recordsRes = await activeService.execute(
+      query('query_app_data', {
+        'domain': 'pomodoro_records',
+        'view': 'summary',
+      }),
+    );
+    expect((recordsRes['active_focus'] as Map)['title'], '架构设计');
+
+    final badDateRes = await activeService.execute(
+      query('query_app_data', {
+        'domain': 'active_focus',
+        'start_date': '2026-12-08',
+        'end_date_exclusive': '2026-12-09',
+      }),
+    );
+    expect(badDateRes['ok'], isFalse);
+  });
 }
