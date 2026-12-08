@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:countdown_todo/services/pomodoro_sync_service.dart';
@@ -16,6 +17,7 @@ import 'services/band_sync_service.dart';
 import 'services/pomodoro_service.dart';
 import 'services/reminder_schedule_service.dart';
 import 'services/database_helper.dart'; // 🚀 引入 Uni-Sync 新引擎
+import 'services/memory_pressure_registry.dart';
 import 'services/sync_capability_service.dart';
 import 'services/sync_oplog_policy.dart';
 import 'services/todo_lww_service.dart';
@@ -759,6 +761,24 @@ class StorageService {
     limit: limit,
     offset: offset,
   );
+
+  /// Returns an unmodifiable snapshot view of todos, reusing the revision-keyed
+  /// in-memory read cache without deep-cloning every [TodoItem].
+  static Future<List<TodoItem>> getTodosReadOnly(
+    String username, {
+    bool includeDeleted = false,
+    int? limit,
+    int offset = 0,
+  }) => _storage.getTodosReadOnly(
+    username,
+    includeDeleted: includeDeleted,
+    limit: limit,
+    offset: offset,
+  );
+
+  @visibleForTesting
+  static void invalidateTodoReadCacheForTesting() =>
+      _storage.invalidateTodoReadCacheForTesting();
 
   /// Strict relationship lookup for fixed-schedule details and editors.
   /// Unlike the general todo list's legacy fallback, database errors propagate

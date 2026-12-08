@@ -899,6 +899,9 @@ mixin _StorageSettings on _StorageServiceBase {
     } catch (_) {}
 
     await batch.commit(noResult: true);
+    if (table == 'todos') {
+      _invalidateTodoReadCache();
+    }
     _inflightTodoRequests.clear();
     _inflightTodoSearchDateRequests.clear();
     _inflightTimelineTodoRequests.clear();

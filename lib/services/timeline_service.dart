@@ -32,8 +32,26 @@ class TimelineService {
     r'的|了|和|是|就|都|而|及|与|着|或|个|项|次',
   );
 
-  static const String _todoEffectiveCompletedAtSql =
-      'COALESCE(completed_at, CASE WHEN recurrence_series_id IS NOT NULL AND TRIM(recurrence_series_id) != \'\' THEN COALESCE(created_date, due_date, created_at, updated_at) ELSE updated_at END)';
+  static const String _todoLegacyEffectiveCompletedAtSql =
+      'CASE WHEN recurrence_series_id IS NOT NULL AND TRIM(recurrence_series_id) != \'\' THEN COALESCE(created_date, due_date, created_at, updated_at) ELSE updated_at END';
+
+  /// 构造可直接命中 `idx_todos_completed_at` 复合索引的完成待办范围查询（B-Tree seek + NULL 回退分支）。
+  @visibleForTesting
+  static String completedTodosRangeUnionSql({
+    required String selectCompletedExpr,
+    required String selectLegacyExpr,
+    String extraWhere = '',
+  }) {
+    final suffix = extraWhere.isEmpty ? '' : ' AND $extraWhere';
+    return 'SELECT $selectCompletedExpr FROM todos '
+        'WHERE is_deleted = 0 AND is_completed = 1 '
+        'AND completed_at >= ? AND completed_at < ?$suffix '
+        'UNION ALL '
+        'SELECT $selectLegacyExpr FROM todos '
+        'WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL '
+        'AND $_todoLegacyEffectiveCompletedAtSql >= ? '
+        'AND $_todoLegacyEffectiveCompletedAtSql < ?$suffix';
+  }
 
   TimelineService._();
 
@@ -105,12 +123,13 @@ class TimelineService {
       }
 
       final completedTodos = await db.rawQuery(
-        'SELECT uuid, content, updated_at, recurrence_series_id, '
-        '$_todoEffectiveCompletedAtSql AS effective_completed_at '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND '
-        '$_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        [startOfDayMs, endOfDayMs],
+        completedTodosRangeUnionSql(
+          selectCompletedExpr:
+              'uuid, content, updated_at, recurrence_series_id, completed_at AS effective_completed_at',
+          selectLegacyExpr:
+              'uuid, content, updated_at, recurrence_series_id, $_todoLegacyEffectiveCompletedAtSql AS effective_completed_at',
+        ),
+        [startOfDayMs, endOfDayMs, startOfDayMs, endOfDayMs],
       );
       for (var row in completedTodos) {
         final title = row['content'] as String? ?? '';
@@ -569,11 +588,10 @@ class TimelineService {
 
       // 4b. Task Quality (Overdue vs Early)
       final taskQualityStats = await db.rawQuery(
-        'SELECT '
-        'SUM(CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - $_todoEffectiveCompletedAtSql) >= 86400000 THEN 1 ELSE 0 END) as early '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        [startMs, endMs],
+        'SELECT COALESCE(SUM(early), 0) as early FROM ('
+        '${completedTodosRangeUnionSql(selectCompletedExpr: 'CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - completed_at) >= 86400000 THEN 1 ELSE 0 END AS early', selectLegacyExpr: 'CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - $_todoLegacyEffectiveCompletedAtSql) >= 86400000 THEN 1 ELSE 0 END AS early')}'
+        ')',
+        [startMs, endMs, startMs, endMs],
       );
       final int earlyCount = taskQualityStats.first['early'] as int? ?? 0;
 
@@ -603,11 +621,11 @@ class TimelineService {
 
       // 5. Highlights - Latest Wall-clock Completion (Handles over-midnight/all-nighters)
       final latestTodoStats = await db.rawQuery(
-        'SELECT content, $_todoEffectiveCompletedAtSql as completed_time, strftime(\'%H:%M\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as wall_time '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
-        'ORDER BY $_todoEffectiveCompletedAtSql DESC LIMIT 5',
-        [startMs, endMs],
+        'SELECT content, completed_time, strftime(\'%H:%M\', datetime(completed_time / 1000, \'unixepoch\', \'localtime\')) as wall_time '
+        'FROM ('
+        '${completedTodosRangeUnionSql(selectCompletedExpr: 'content, completed_at as completed_time', selectLegacyExpr: 'content, $_todoLegacyEffectiveCompletedAtSql as completed_time')}'
+        ') ORDER BY completed_time DESC LIMIT 5',
+        [startMs, endMs, startMs, endMs],
       );
       hasTodo = latestTodoStats.isNotEmpty;
       final topCompleted = latestTodoStats
@@ -656,9 +674,11 @@ class TimelineService {
             1,
           ).millisecondsSinceEpoch;
           final dayCompletions = await db.rawQuery(
-            'SELECT (SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?) + '
+            'SELECT '
+            '(SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND completed_at >= ? AND completed_at < ?) + '
+            '(SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ?) + '
             '(SELECT COUNT(*) FROM countdowns WHERE is_deleted=0 AND is_completed=1 AND updated_at >= ? AND updated_at < ?) as c',
-            [dayStart, dayEnd, dayStart, dayEnd],
+            [dayStart, dayEnd, dayStart, dayEnd, dayStart, dayEnd],
           );
           bestDayCompleted = dayCompletions.first['c'] as int? ?? 0;
         }
@@ -667,11 +687,11 @@ class TimelineService {
       final hourData = await db.rawQuery(
         'SELECT strftime(\'%H\', datetime(ts / 1000, \'unixepoch\', \'localtime\')) as hr, COUNT(*) as c '
         'FROM ('
-        'SELECT $_todoEffectiveCompletedAtSql as ts FROM todos WHERE $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? AND is_completed = 1 '
+        '${completedTodosRangeUnionSql(selectCompletedExpr: 'completed_at as ts', selectLegacyExpr: '$_todoLegacyEffectiveCompletedAtSql as ts')} '
         'UNION ALL SELECT start_time as ts FROM pomodoro_records WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
         'UNION ALL SELECT start_time as ts FROM time_logs WHERE start_time >= ? AND start_time < ? AND is_deleted = 0'
         ') GROUP BY hr',
-        [startMs, endMs, startMs, endMs, startMs, endMs],
+        [startMs, endMs, startMs, endMs, startMs, endMs, startMs, endMs],
       );
 
       List<int> hourlyDist = List.filled(24, 0);
@@ -691,12 +711,12 @@ class TimelineService {
       // 9. Task & Subject Distribution (Combine Todos & Pomodoros for better signal)
       final List<String> allTitles = [];
 
-      final todoRows = await db.query(
-        'todos',
-        columns: ['content'],
-        where:
-            'is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        whereArgs: [startMs, endMs],
+      final todoRows = await db.rawQuery(
+        completedTodosRangeUnionSql(
+          selectCompletedExpr: 'content',
+          selectLegacyExpr: 'content',
+        ),
+        [startMs, endMs, startMs, endMs],
       );
       allTitles.addAll(todoRows.map((r) => (r['content'] as String? ?? '')));
 
@@ -1081,12 +1101,15 @@ class TimelineService {
       final monthRows = await db.rawQuery(
         'SELECT COUNT(DISTINCT day) as cnt FROM ('
         'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at >= ? AND created_at < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at >= ? AND completed_at < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp >= ? AND timestamp < ?'
         ') WHERE day IS NOT NULL',
         [
+          monthStartMs,
+          monthEndMs,
           monthStartMs,
           monthEndMs,
           monthStartMs,
@@ -1359,12 +1382,13 @@ class TimelineService {
       final rows = await db.rawQuery(
         'SELECT DISTINCT day FROM ('
         'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp < ?'
         ') WHERE day IS NOT NULL',
-        [cutoff, cutoff, cutoff, cutoff, cutoff],
+        [cutoff, cutoff, cutoff, cutoff, cutoff, cutoff],
       );
 
       final activeDays = rows.map((r) => r['day']?.toString()).toSet();
@@ -1391,12 +1415,15 @@ class TimelineService {
     final rows = await db.rawQuery(
       'SELECT DISTINCT day FROM ('
       'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at >= ? AND created_at < ? '
-      'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
+      'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at >= ? AND completed_at < ? '
+      'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp >= ? AND timestamp < ?'
       ') WHERE day IS NOT NULL',
       [
+        rangeStartMs,
+        rangeEndMs,
         rangeStartMs,
         rangeEndMs,
         rangeStartMs,

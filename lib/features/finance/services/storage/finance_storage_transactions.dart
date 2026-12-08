@@ -8,6 +8,7 @@ Future<List<FinanceTransaction>> _getTransactions({
   String? categoryUuid,
   FinanceTransactionType? type,
   int? limit,
+  int offset = 0,
 }) async {
   await FinanceStorage.ensureReady();
   final db = await _database;
@@ -49,6 +50,7 @@ Future<List<FinanceTransaction>> _getTransactions({
     whereArgs: args,
     orderBy: 'transaction_date DESC, occurred_at DESC, updated_at DESC',
     limit: limit,
+    offset: offset > 0 ? offset : null,
   );
   return rows.map(FinanceTransaction.fromMap).toList();
 }
@@ -684,6 +686,115 @@ Future<FinanceSummary> _getSummary({
   required DateTime from,
   required DateTime to,
 }) async {
-  final transactions = await FinanceStorage.getTransactions(from: from, to: to);
-  return FinanceSummary.fromTransactions(transactions);
+  await FinanceStorage.ensureReady();
+  final db = await _database;
+  final rows = await db.rawQuery(
+    '''
+    SELECT
+      type,
+      COALESCE(category_uuid, '') AS category_uuid,
+      transaction_date,
+      COALESCE(SUM(amount_minor), 0) AS total_minor,
+      COUNT(*) AS row_count
+    FROM finance_transactions
+    WHERE is_deleted = 0 AND transaction_date >= ? AND transaction_date < ?
+    GROUP BY type, COALESCE(category_uuid, ''), transaction_date
+    ''',
+    [dateKey(from), dateKey(to)],
+  );
+
+  var income = 0;
+  var expense = 0;
+  var refund = 0;
+  var transactionCount = 0;
+  final expenseByCategory = <String, int>{};
+  final incomeByCategory = <String, int>{};
+  final expenseByDate = <String, int>{};
+
+  for (final row in rows) {
+    final totalMinor = (row['total_minor'] as num?)?.toInt() ?? 0;
+    final rowCount = (row['row_count'] as num?)?.toInt() ?? 0;
+    final typeName = row['type']?.toString() ?? '';
+    final categoryUuid = row['category_uuid']?.toString() ?? '';
+    final txDate = row['transaction_date']?.toString() ?? '';
+    transactionCount += rowCount;
+
+    switch (typeName) {
+      case 'income':
+        income += totalMinor;
+        incomeByCategory[categoryUuid] =
+            (incomeByCategory[categoryUuid] ?? 0) + totalMinor;
+      case 'expense':
+        expense += totalMinor;
+        expenseByCategory[categoryUuid] =
+            (expenseByCategory[categoryUuid] ?? 0) + totalMinor;
+        expenseByDate[txDate] = (expenseByDate[txDate] ?? 0) + totalMinor;
+      case 'refund':
+        refund += totalMinor;
+        expenseByCategory[categoryUuid] =
+            (expenseByCategory[categoryUuid] ?? 0) - totalMinor;
+        expenseByDate[txDate] = (expenseByDate[txDate] ?? 0) - totalMinor;
+      case 'transfer':
+        break;
+    }
+  }
+
+  return FinanceSummary(
+    incomeMinor: income,
+    expenseMinor: expense,
+    refundMinor: refund,
+    transactionCount: transactionCount,
+    expenseByCategory: expenseByCategory,
+    incomeByCategory: incomeByCategory,
+    expenseByDate: expenseByDate,
+  );
+}
+
+Future<List<FinanceCumulativeBalanceEvent>> _getCumulativeBalanceEvents({
+  required DateTime before,
+}) async {
+  await FinanceStorage.ensureReady();
+  final db = await _database;
+  final rows = await db.query(
+    'finance_transactions',
+    columns: const [
+      'type',
+      'amount_minor',
+      'transaction_date',
+      'occurred_at',
+      'created_at',
+      'timezone_offset_minutes',
+    ],
+    where: "is_deleted = 0 AND type != 'transfer' AND transaction_date < ?",
+    whereArgs: [dateKey(before)],
+  );
+
+  final events = rows
+      .map((row) {
+        final typeName = row['type']?.toString() ?? '';
+        final amountMinor = (row['amount_minor'] as num?)?.toInt() ?? 0;
+        final txDate = row['transaction_date']?.toString() ?? '';
+        final occurredAt = (row['occurred_at'] as num?)?.toInt();
+        final createdAt = (row['created_at'] as num?)?.toInt() ?? 0;
+        final tzOffset =
+            (row['timezone_offset_minutes'] as num?)?.toInt() ?? 0;
+        final changeMinor = switch (typeName) {
+          'income' || 'refund' => amountMinor,
+          'expense' => -amountMinor,
+          _ => 0,
+        };
+        return FinanceCumulativeBalanceEvent(
+          transactionDate: txDate,
+          eventAt: FinanceTransaction.computeBalanceEventAt(
+            transactionDate: txDate,
+            occurredAt: occurredAt,
+            createdAt: createdAt,
+            timezoneOffsetMinutes: tzOffset,
+          ),
+          changeMinor: changeMinor,
+        );
+      })
+      .toList(growable: false)
+    ..sort((left, right) => left.eventAt.compareTo(right.eventAt));
+  return events;
 }

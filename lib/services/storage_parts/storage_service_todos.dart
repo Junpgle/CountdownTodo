@@ -643,7 +643,9 @@ mixin _StorageTodos on _StorageServiceBase {
       await batch.commit(noResult: true);
     });
     await _clearTodoPrefsMirror(username);
+    _cleanedTodoPrefsMirrorUsers.add(username);
     if (writtenIds.isNotEmpty) {
+      _invalidateTodoReadCache();
       _inflightTodoRequests.clear();
       _inflightTodoSearchDateRequests.clear();
       _inflightTimelineTodoRequests.clear();

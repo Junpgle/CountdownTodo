@@ -40,6 +40,7 @@ abstract final class FinanceStorage {
     String? categoryUuid,
     FinanceTransactionType? type,
     int? limit,
+    int offset = 0,
   }) => _getTransactions(
     includeDeleted: includeDeleted,
     from: from,
@@ -48,6 +49,7 @@ abstract final class FinanceStorage {
     categoryUuid: categoryUuid,
     type: type,
     limit: limit,
+    offset: offset,
   );
 
   static Future<List<FinanceTransaction>> getBalanceTransactions({
@@ -321,6 +323,10 @@ abstract final class FinanceStorage {
     required DateTime from,
     required DateTime to,
   }) => _getSummary(from: from, to: to);
+
+  static Future<List<FinanceCumulativeBalanceEvent>>
+  getCumulativeBalanceEvents({required DateTime before}) =>
+      _getCumulativeBalanceEvents(before: before);
 
   static Future<Map<String, dynamic>> getExportBundle() => _getExportBundle();
 
