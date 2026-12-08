@@ -37,6 +37,8 @@ class AiQueryDataSource {
     this.loadScreenTimeHistoryOverride,
     this.loadHabitGoalsOverride,
     this.loadHabitRulesOverride,
+    this.loadSemestersOverride,
+    this.loadActiveSemesterIdOverride,
   }) : resolveUsername = resolveUsername ?? defaultResolveUsername;
 
   static Future<String> defaultResolveUsername() async {
@@ -74,6 +76,29 @@ class AiQueryDataSource {
   loadScreenTimeHistoryOverride;
   final Future<List<HabitGoal>> Function()? loadHabitGoalsOverride;
   final Future<List<HabitGoalRuleRevision>> Function()? loadHabitRulesOverride;
+  final Future<List<SemesterInfo>> Function()? loadSemestersOverride;
+  final Future<String> Function()? loadActiveSemesterIdOverride;
+
+  Future<({List<SemesterInfo> semesters, String activeSemesterId})>
+  loadCourseSemesters() async {
+    var semesters = const <SemesterInfo>[];
+    var activeSemesterId = 'default';
+    try {
+      semesters =
+          await (loadSemestersOverride?.call() ??
+              StorageService.getSemesters());
+    } catch (_) {
+      semesters = const <SemesterInfo>[];
+    }
+    try {
+      activeSemesterId =
+          await (loadActiveSemesterIdOverride?.call() ??
+              StorageService.getActiveSemesterId());
+    } catch (_) {
+      activeSemesterId = 'default';
+    }
+    return (semesters: semesters, activeSemesterId: activeSemesterId);
+  }
 
   AiQueryToolService createQueryToolService({
     bool allowLocationPrompt = false,
@@ -82,6 +107,7 @@ class AiQueryDataSource {
       loadAppData: loadAppData,
       loadScreenTimeData: loadScreenTimeData,
       loadHabitData: loadHabitData,
+      loadCourseSemesters: loadCourseSemesters,
       loadDeviceContext: ({required includeLocation}) =>
           AiDeviceContextService.readDeviceContext(
             includeLocation: includeLocation,

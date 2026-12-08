@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:countdown_todo/models.dart';
+import 'package:countdown_todo/services/ai_chat_service.dart';
 import 'package:countdown_todo/services/ai_query_data_source.dart';
 import 'package:countdown_todo/services/pomodoro_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,5 +122,65 @@ void main() {
     expect(rows, hasLength(1));
     expect(rows.single['app_name'], 'IDE');
     expect(rows.single['duration_seconds'], 900);
+  });
+
+  test('AiQueryDataSource.createQueryToolService 自动按当前学期隔离课程', () async {
+    final source = AiQueryDataSource(
+      resolveUsername: () async => 'alice',
+      loadCoursesOverride: (_) async => [
+        CourseItem(
+          uuid: 'old-course',
+          courseName: '上学期课程',
+          teacherName: '李老师',
+          date: '2026-03-03',
+          weekday: 2,
+          startTime: 800,
+          endTime: 940,
+          weekIndex: 1,
+          roomName: 'A101',
+          semesterId: '2026-spring',
+        ),
+        CourseItem(
+          uuid: 'cur-course',
+          courseName: '本学期课程',
+          teacherName: '王老师',
+          date: '2026-12-08',
+          weekday: 2,
+          startTime: 1000,
+          endTime: 1140,
+          weekIndex: 14,
+          roomName: 'B202',
+          semesterId: '2026-fall',
+        ),
+      ],
+      loadSemestersOverride: () async => [
+        SemesterInfo(
+          id: '2026-spring',
+          name: '2026春季',
+          startDate: DateTime(2026, 3, 2),
+          endDate: DateTime(2026, 7, 5),
+          isCurrent: false,
+        ),
+        SemesterInfo(
+          id: '2026-fall',
+          name: '2026秋季',
+          startDate: DateTime(2026, 9, 7),
+          endDate: DateTime(2027, 1, 15),
+          isCurrent: true,
+        ),
+      ],
+      loadActiveSemesterIdOverride: () async => '2026-fall',
+    );
+
+    final toolService = source.createQueryToolService();
+    final result = await toolService.execute(
+      AiChatFunctionCall(
+        id: 'call-courses',
+        name: 'query_app_data',
+        arguments: jsonEncode({'domain': 'courses'}),
+      ),
+    );
+    expect(result['total_count'], 1);
+    expect((result['items'] as List).single['uuid'], 'cur-course');
   });
 }

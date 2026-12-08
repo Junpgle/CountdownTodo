@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:countdown_todo/features/finance/models/finance_models.dart';
+import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/ai_chat_service.dart';
 import 'package:countdown_todo/services/ai_query_tool_service.dart';
 import 'package:countdown_todo/services/pomodoro_service.dart';
@@ -770,5 +771,107 @@ void main() {
     );
     expect((detail['items'] as List).single, contains('rules'));
     expect((detail['items'] as List).single['id'], 'habit-1');
+  });
+
+  test('课程查询默认只返回当前学期，不泄露上学期课表，同时支持指定学期与历史日期回查', () async {
+    final semesters = [
+      SemesterInfo(
+        id: '2026-spring',
+        name: '2026春季学期',
+        startDate: DateTime(2026, 3, 2),
+        endDate: null, // 旧学期未填结束时间也应被当前学期隔离
+        isCurrent: false,
+      ),
+      SemesterInfo(
+        id: '2026-fall',
+        name: '2026秋季学期',
+        startDate: DateTime(2026, 9, 7),
+        endDate: DateTime(2027, 1, 15),
+        isCurrent: true,
+      ),
+    ];
+    final courseRows = [
+      {
+        'id': 'spring-1',
+        'uuid': 'spring-1',
+        'semester_id': '2026-spring',
+        'courseName': '线性代数',
+        'date': '2026-03-03',
+        'start_time': '2026-03-03T08:00:00',
+        'end_time': '2026-03-03T09:40:00',
+        'weekIndex': 1,
+        'weekday': 2,
+      },
+      {
+        'id': 'fall-1',
+        'uuid': 'fall-1',
+        'semester_id': '2026-fall',
+        'courseName': '编译原理',
+        'date': '2026-12-08',
+        'start_time': '2026-12-08T10:00:00',
+        'end_time': '2026-12-08T11:40:00',
+        'weekIndex': 14,
+        'weekday': 2,
+      },
+    ];
+
+    final semesterAwareService = AiQueryToolService(
+      loadAppData: (_) async => courseRows,
+      loadHabitData: (_, _, _) async => const [],
+      loadCourseSemesters: () async =>
+          (semesters: semesters, activeSemesterId: '2026-fall'),
+      now: () => DateTime(2026, 12, 8, 12),
+    );
+
+    final defaultRes = await semesterAwareService.execute(
+      query('query_app_data', {'domain': 'courses'}),
+    );
+    expect(defaultRes['total_count'], 1);
+    expect((defaultRes['items'] as List).single['id'], 'fall-1');
+    expect((defaultRes['items'] as List).single['semester_name'], '2026秋季学期');
+    expect(
+      (defaultRes['semester_context'] as Map)['active_semester'],
+      containsPair('id', '2026-fall'),
+    );
+
+    // 查询历史日期区间时允许命中对应历史学期。
+    final springRangeRes = await semesterAwareService.execute(
+      query('query_app_data', {
+        'domain': 'courses',
+        'start_date': '2026-03-02',
+        'end_date_exclusive': '2026-03-09',
+      }),
+    );
+    expect(springRangeRes['total_count'], 1);
+    expect((springRangeRes['items'] as List).single['id'], 'spring-1');
+
+    // 显式指定 semester 或 all。
+    final springByName = await semesterAwareService.execute(
+      query('query_app_data', {'domain': 'courses', 'semester': '2026春季学期'}),
+    );
+    expect(springByName['total_count'], 1);
+    expect((springByName['items'] as List).single['id'], 'spring-1');
+
+    final allSemesters = await semesterAwareService.execute(
+      query('query_app_data', {'domain': 'courses', 'semester': 'all'}),
+    );
+    expect(allSemesters['total_count'], 2);
+
+    // 按 id 查详情跨学期仍可用。
+    final detailRes = await semesterAwareService.execute(
+      query('query_app_data', {
+        'domain': 'courses',
+        'view': 'detail',
+        'id': 'spring-1',
+      }),
+    );
+    expect((detailRes['items'] as List).single['id'], 'spring-1');
+
+    // 非 courses 域传 semester 应返回参数错误。
+    final invalidSemester = await semesterAwareService.execute(
+      query('query_app_data', {'domain': 'todos', 'semester': '2026-fall'}),
+    );
+    expect(invalidSemester['ok'], isFalse);
+    expect(invalidSemester['error'], 'semester仅适用于课程');
   });
 }
