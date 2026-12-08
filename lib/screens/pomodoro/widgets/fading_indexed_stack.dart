@@ -41,7 +41,7 @@ class _FadingIndexedStackState extends State<FadingIndexedStack>
       begin: const Offset(0.15, 0.0),
       end: Offset.zero,
     ).animate(curved);
-    _ctrl.forward();
+    _ctrl.value = 1.0;
   }
 
   @override

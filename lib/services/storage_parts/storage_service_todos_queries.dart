@@ -263,7 +263,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     return '${now.year}-${now.month}-${now.day}';
   }
 
-  Future<List<TodoItem>> _getTodosSnapshotCached(
+  Future<({List<TodoItem> items, bool needsClone})> _getTodosSnapshotCached(
     String username, {
     required bool includeDeleted,
     required int? limit,
@@ -285,7 +285,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
       // Move to MRU position.
       _todoQuerySnapshotCache.remove(requestKey);
       _todoQuerySnapshotCache[requestKey] = cached;
-      return cached.items;
+      return (items: cached.items, needsClone: true);
     }
 
     final startRevision = _todosCacheRevision;
@@ -333,7 +333,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
         items: snapshot,
       );
     }
-    return result;
+    return (items: result, needsClone: false);
   }
 
   Future<List<TodoItem>> getTodos(
@@ -342,29 +342,13 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     int? limit,
     int offset = 0,
   }) async {
-    final requestKey = _todoRequestKey(
+    final res = await _getTodosSnapshotCached(
       username,
       includeDeleted: includeDeleted,
       limit: limit,
       offset: offset,
     );
-    final dayKey = _currentTodoCacheDayKey();
-    final cached = _todoQuerySnapshotCache[requestKey];
-    if (cached != null &&
-        cached.revision == _todosCacheRevision &&
-        cached.openGeneration == DatabaseHelper.openGeneration &&
-        cached.dayKey == dayKey) {
-      _todoQuerySnapshotCache.remove(requestKey);
-      _todoQuerySnapshotCache[requestKey] = cached;
-      return _cloneTodoItems(cached.items);
-    }
-    final result = await _getTodosSnapshotCached(
-      username,
-      includeDeleted: includeDeleted,
-      limit: limit,
-      offset: offset,
-    );
-    return _cloneTodoItems(result);
+    return res.needsClone ? _cloneTodoItems(res.items) : res.items;
   }
 
   @override
@@ -374,13 +358,13 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     int? limit,
     int offset = 0,
   }) async {
-    final snapshot = await _getTodosSnapshotCached(
+    final res = await _getTodosSnapshotCached(
       username,
       includeDeleted: includeDeleted,
       limit: limit,
       offset: offset,
     );
-    return UnmodifiableListView<TodoItem>(snapshot);
+    return UnmodifiableListView<TodoItem>(res.items);
   }
 
   /// Preserve the legacy preference migration performed by the normal read

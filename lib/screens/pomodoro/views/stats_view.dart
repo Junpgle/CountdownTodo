@@ -161,7 +161,7 @@ class PomodoroStatsState extends State<PomodoroStats> {
 
     final results = await Future.wait([
       PomodoroService.getTags(),
-      StorageService.getTodos(widget.username),
+      StorageService.getTodosReadOnly(widget.username),
       StorageService.getTodoGroups(widget.username),
       isYearly
           ? PomodoroService.getSessionSummariesInRange(

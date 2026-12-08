@@ -1095,7 +1095,10 @@ extension _PomodoroWorkbenchSessionExt on PomodoroWorkbenchState {
       });
       final localIdx = _todos.indexWhere((t) => t.id == _boundTodo!.id);
       if (localIdx != -1 && mounted) {
-        _mutateState(() => _todos[localIdx].isDone = true);
+        _mutateState(
+          () => _todos[localIdx] = _todos[localIdx].detachedCopy()
+            ..isDone = true,
+        );
       }
       if (mounted) {
         AppSnackBars.showSnackBar(
