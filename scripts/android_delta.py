@@ -50,9 +50,22 @@ def read_chunks(path: Path) -> list[bytes]:
     return chunks
 
 
+def _split_oversized_data_operations(
+    operations: list[tuple[int, int, bytes | int]],
+):
+    for op_type, length, value in operations:
+        if op_type == DATA and length > MAX_DATA_OPERATION_SIZE:
+            assert isinstance(value, bytes)
+            for start in range(0, length, MAX_DATA_OPERATION_SIZE):
+                chunk = value[start : start + MAX_DATA_OPERATION_SIZE]
+                yield (DATA, len(chunk), chunk)
+        else:
+            yield (op_type, length, value)
+
+
 def merge_operations(operations: list[tuple[int, int, bytes | int]]) -> list[tuple[int, int, bytes | int]]:
     merged: list[tuple[int, int, bytes | int]] = []
-    for operation in operations:
+    for operation in _split_oversized_data_operations(operations):
         op_type, length, value = operation
         if not merged:
             merged.append(operation)
@@ -218,6 +231,14 @@ def write_patch(path: Path, old_size: int, new_size: int, operations: list[tuple
         target.write(MAGIC)
         target.write(struct.pack("<IQQII", FORMAT_VERSION, old_size, new_size, CHUNK_SIZE, len(operations)))
         for op_type, length, value in operations:
+            if op_type == DATA:
+                assert isinstance(value, bytes)
+                if length != len(value):
+                    raise ValueError(f"DATA operation length mismatch: {length} != {len(value)}")
+                if length > MAX_DATA_OPERATION_SIZE:
+                    raise ValueError(
+                        f"DATA operation exceeds maximum size ({length} > {MAX_DATA_OPERATION_SIZE})"
+                    )
             target.write(struct.pack("<BQI", op_type, value if op_type == COPY else 0, length))
             if op_type == DATA:
                 assert isinstance(value, bytes)
