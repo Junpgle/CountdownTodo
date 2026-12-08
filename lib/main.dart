@@ -15,7 +15,9 @@ import 'update_service.dart';
 import 'utils/page_transitions.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_scroll_behavior.dart';
+import 'services/app_error_boundary.dart';
 import 'services/app_memory_monitor.dart';
+import 'services/memory_pressure_registry.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_dashboard.dart';
 import 'screens/team_management_screen.dart';
@@ -247,32 +249,20 @@ String? _detectInitialShareCode() {
   return null;
 }
 
-void _configureRuntimeCaches({bool powerSaveMode = false}) {
-  final imageCache = PaintingBinding.instance.imageCache;
-  if (AppPlatform.isWeb) {
-    imageCache.maximumSize = 120;
-    imageCache.maximumSizeBytes = 80 << 20; // 80MB
-    return;
-  }
-
-  if (AppPlatform.isMobile) {
-    final useMobilePowerSaveCache = powerSaveMode;
-    imageCache.maximumSize = useMobilePowerSaveCache ? 64 : 100;
-    imageCache.maximumSizeBytes = (useMobilePowerSaveCache ? 64 : 96) << 20;
-  } else {
-    imageCache.maximumSize = 180;
-    imageCache.maximumSizeBytes = 192 << 20; // Desktop 192MB
-  }
-
-  // 启动时清理一次悬挂的 live image 引用，降低冷启动内存峰值。
-  imageCache.clearLiveImages();
-}
-
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppErrorBoundary.install();
   SessionRevocationService.initialize();
   AppPerformanceMonitor.install();
   unawaited(AppPerformanceMonitor.loadSettings());
+  MemoryPressureRegistry.register(
+    'app_image_filters',
+    (_) => AppImageFilters.clearFilterCache(),
+  );
+  MemoryPressureRegistry.register(
+    'liquid_glass_filters',
+    (_) => LiquidGlassEffectConfiguration.clearFilterCache(),
+  );
   unawaited(AppMemoryMonitor.init());
 
   await AppSystemUiStyle.enableEdgeToEdge(
@@ -287,7 +277,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  _configureRuntimeCaches();
+  AppMemoryMonitor.applyInitialRuntimeCaches();
   await WindowsRenderCachePolicy.configure();
 
   final platformReady = _initializePlatformBeforeHome(args);
@@ -452,8 +442,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
         PaintingBinding.instance.imageCache.clearLiveImages();
-        LiquidGlassEffectConfiguration.clearFilterCache();
-        AppImageFilters.clearFilterCache();
+        MemoryPressureRegistry.trim(MemoryTrimLevel.background);
       }
     }
   }
@@ -466,15 +455,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();
     imageCache.clearLiveImages();
-    LiquidGlassEffectConfiguration.clearFilterCache();
-    AppImageFilters.clearFilterCache();
+    MemoryPressureRegistry.trim(MemoryTrimLevel.pressure);
   }
 
   void _handlePowerSaveModeChanged() {
     final enabled = PowerSaveModeService.isEnabled;
     PageTransitions.setPowerSaveMode(enabled);
     unawaited(LiquidGlassEffectService.setPowerSaveMode(enabled));
-    _configureRuntimeCaches(powerSaveMode: enabled);
+    AppMemoryMonitor.setPowerSaveMode(enabled);
   }
 
   void _scheduleSystemUiRestore() {
