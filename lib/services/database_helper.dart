@@ -58,6 +58,10 @@ class DatabaseHelper extends _DatabaseHelperBase
   static String? _activeUsername;
   static int _openGeneration = 0;
 
+  /// Monotonically incremented whenever the database connection is closed or
+  /// switched, allowing in-memory read caches to invalidate without SQL I/O.
+  static int get openGeneration => _openGeneration;
+
   DatabaseHelper._init();
 
   @visibleForTesting
@@ -239,6 +243,8 @@ class DatabaseHelper extends _DatabaseHelperBase
   static Future<void> ensureTeamsSchema(Database db) => _ensureTeamsSchema(db);
   static Future<void> ensureScreenTimeSchema(Database db) =>
       _ensureScreenTimeSchema(db);
+  static Future<void> ensureLocalStorageTablesSchema(Database db) =>
+      _ensureLocalStorageTablesSchema(db);
   static Future<void> ensureMissingIndexes(Database db) =>
       _ensureMissingIndexes(db);
 }

@@ -72,6 +72,40 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
     }
   }
 
+  Future<void> _configureRuntimePragmas(Database db) async {
+    if (kIsWeb) return;
+    if (AppPlatform.isAndroid || AppPlatform.isIOS) {
+      try {
+        await db.rawQuery('PRAGMA journal_mode = WAL');
+      } catch (_) {}
+    }
+    const pragmaQueries = <String>[
+      'PRAGMA busy_timeout = 5000',
+      'PRAGMA synchronous = NORMAL',
+      'PRAGMA temp_store = MEMORY',
+      'PRAGMA cache_size = -8000',
+    ];
+    for (final sql in pragmaQueries) {
+      try {
+        await db.rawQuery(sql);
+      } catch (_) {}
+    }
+  }
+
+  /// 清理已成功同步且超过保留期的历史操作日志，避免 `op_logs` 无限膨胀。
+  Future<int> pruneSyncedOpLogs({
+    Database? databaseOverride,
+    Duration retention = const Duration(days: 7),
+  }) async {
+    final db = databaseOverride ?? await database;
+    final cutoffMs = DateTime.now().subtract(retention).millisecondsSinceEpoch;
+    return db.delete(
+      'op_logs',
+      where: 'is_synced = 1 AND timestamp < ?',
+      whereArgs: [cutoffMs],
+    );
+  }
+
   Future<Database> _initDB(String filePath) async {
     // 🚀 桌面端 SQL 引擎初始化已由 main.dart 统一处理
 
@@ -81,6 +115,7 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
     final path = await _resolveDatabasePath(targetName);
 
     for (int attempt = 0; attempt < 5; attempt++) {
+      var ranSchemaLifecycle = false;
       try {
         return await openDatabase(
           path,
@@ -106,8 +141,12 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
               }
             }
           },
-          onCreate: _createDB,
+          onCreate: (db, version) async {
+            ranSchemaLifecycle = true;
+            await _createDB(db, version);
+          },
           onUpgrade: (db, oldVersion, newVersion) async {
+            ranSchemaLifecycle = true;
             if (oldVersion < 3) {
               // 🚀 Uni-Sync 安全升级：为核心业务表补全协作元数据
               final tables = ['todos', 'countdowns', 'todo_groups'];
@@ -617,9 +656,31 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
             if (oldVersion < 61) {
               await _ensureTodoCompletionTimestampSchema(db);
             }
+
+            if (oldVersion < 63) {
+              await _ensureLocalStorageTablesSchema(db);
+            }
           },
           onOpen: (db) async {
+            await _configureRuntimePragmas(db);
             if (_verifiedSchemaPaths.contains(db.path)) return;
+
+            final canUsePersistedMarker =
+                !ranSchemaLifecycle && db.path != inMemoryDatabasePath;
+            final markerKey =
+                'db_schema_verified_v${DatabaseSchemaHistory.currentVersion}_${db.path.hashCode}';
+            SharedPreferences? prefs;
+            if (db.path != inMemoryDatabasePath) {
+              try {
+                prefs = await SharedPreferences.getInstance();
+                if (canUsePersistedMarker &&
+                    (prefs.getBool(markerKey) ?? false)) {
+                  _verifiedSchemaPaths.add(db.path);
+                  return;
+                }
+              } catch (_) {}
+            }
+
             await _ensureTodoCompletionTimestampSchema(db);
             await _ensurePlanEditorDraftSchema(db);
             await _ensureCourseTableSchema(db);
@@ -634,8 +695,14 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
             await _ensureJournalSchema(db);
             await _ensureFinanceSchema(db);
             await _ensureAiUsageSchema(db);
+            await _ensureLocalStorageTablesSchema(db);
             await _ensureMissingIndexes(db);
             _verifiedSchemaPaths.add(db.path);
+            if (prefs != null) {
+              try {
+                await prefs.setBool(markerKey, true);
+              } catch (_) {}
+            }
           },
         );
       } catch (e) {
@@ -1184,6 +1251,7 @@ mixin _DatabaseHelperInitMixin on _DatabaseHelperBase {
     // 21. 创建性能索引
     await _ensureCourseTableSchema(db);
     await _ensurePlanEditorDraftSchema(db);
+    await _ensureLocalStorageTablesSchema(db);
     await _ensureMissingIndexes(db);
   }
 }

@@ -2,6 +2,20 @@ part of '../../storage_service.dart';
 
 // ignore_for_file: unused_element, unused_element_parameter, annotate_overrides
 
+int _lastOpLogPruneMs = 0;
+const int _opLogPruneIntervalMs = 30 * 60 * 1000;
+
+void _maybePruneSyncedOpLogs(Database db) {
+  final now = DateTime.now().millisecondsSinceEpoch;
+  if (now - _lastOpLogPruneMs < _opLogPruneIntervalMs) return;
+  _lastOpLogPruneMs = now;
+  unawaited(
+    DatabaseHelper.instance
+        .pruneSyncedOpLogs(databaseOverride: db)
+        .catchError((_) => 0),
+  );
+}
+
 mixin _StorageSyncNetwork on _StorageServiceBase {
   @override
   Future<void> _executeSyncNetworkRound(_SyncRunContext ctx) async {
@@ -400,6 +414,7 @@ mixin _StorageSyncNetwork on _StorageServiceBase {
         'is_synced': 1,
         'sync_error': '',
       });
+      _maybePruneSyncedOpLogs(db);
       await _updateOplogRowsByIds(db, oplogResolution.blockedIds, {
         'is_synced': 0,
         'sync_error': 'server_conflict',

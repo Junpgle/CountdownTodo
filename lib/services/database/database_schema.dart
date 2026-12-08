@@ -988,10 +988,53 @@ Future<void> _ensureScreenTimeSchema(Database db) async {
   }
 }
 
+Future<void> _ensureLocalStorageTablesSchema(Database db) async {
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ai_chat_sessions (
+      user_scope TEXT NOT NULL,
+      id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (user_scope, id)
+    )
+  ''');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_ai_chat_sessions_scope_updated '
+    'ON ai_chat_sessions(user_scope, updated_at DESC)',
+  );
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS ai_chat_messages (
+      user_scope TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      message_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (user_scope, session_id, seq)
+    )
+  ''');
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_ai_chat_messages_scope_session '
+    'ON ai_chat_messages(user_scope, session_id, seq)',
+  );
+  await db.execute('''
+    CREATE TABLE IF NOT EXISTS thirty_day_challenges (
+      user_scope TEXT PRIMARY KEY,
+      state_json TEXT NOT NULL,
+      corrupt_backup TEXT,
+      updated_at INTEGER NOT NULL
+    )
+  ''');
+}
+
 Future<void> _ensureMissingIndexes(Database db) async {
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_op_logs_pending_timestamp '
     'ON op_logs(timestamp) WHERE is_synced = 0',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_op_logs_synced_timestamp '
+    'ON op_logs(is_synced, timestamp)',
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_plan_blocks_day ON todo_plan_blocks(is_deleted, start_time)',
@@ -1010,6 +1053,9 @@ Future<void> _ensureMissingIndexes(Database db) async {
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_todos_completed_updated ON todos(is_deleted, is_completed, updated_at)',
+  );
+  await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_todos_completed_at ON todos(is_deleted, is_completed, completed_at)',
   );
   await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_todos_due_date ON todos(is_deleted, due_date)',
