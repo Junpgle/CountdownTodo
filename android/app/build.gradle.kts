@@ -105,6 +105,30 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("zh", "en")
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native .so libraries in direct-distribution APKs (~28 MB smaller).
+            useLegacyPackaging = true
+            // Exclude desktop-only native libraries (tray_manager/nativeapi & sqflite_common_ffi).
+            excludes += setOf(
+                "**/libcnativeapi.so",
+                "**/libsqlite3.so",
+            )
+        }
+        resources {
+            excludes += setOf(
+                "META-INF/*.kotlin_module",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "kotlin/**",
+            )
+        }
+    }
+
     // 按 CPU 架构拆分 APK 以减小体积（仅 Release 启用，Debug 跳过以加快构建）
     splits {
         abi {
