@@ -3,8 +3,10 @@ library;
 
 import 'dart:io';
 
+import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/app_error_boundary.dart';
 import 'package:countdown_todo/services/database_helper.dart';
+import 'package:countdown_todo/storage_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -146,6 +148,61 @@ void main() {
       'err-${AppErrorBoundary.maxRecordedErrors + 24}',
     );
   });
+
+  test(
+    'deleteTimeLogGlobally soft-deletes only target row and increments version',
+    () async {
+      const username = 'stage1-timelog-delete';
+      SharedPreferences.setMockInitialValues({'current_login_user': username});
+
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final itemA = TimeLogItem(
+        id: 'tl-delete-a',
+        title: '专注 A',
+        startTime: nowMs - 600000,
+        endTime: nowMs - 300000,
+        version: 3,
+        updatedAt: nowMs - 10000,
+      );
+      final itemB = TimeLogItem(
+        id: 'tl-keep-b',
+        title: '专注 B',
+        startTime: nowMs - 200000,
+        endTime: nowMs - 100000,
+        version: 2,
+        updatedAt: nowMs - 5000,
+      );
+      await StorageService.saveTimeLogs(username, [itemA, itemB], sync: false);
+
+      final deletedFirst = await StorageService.deleteTimeLogGlobally(
+        username,
+        itemA.id,
+      );
+      expect(deletedFirst, isTrue);
+
+      final db = await DatabaseHelper.instance.databaseForUser(username);
+      final rows = await db.query('time_logs', orderBy: 'uuid ASC');
+      expect(rows, hasLength(2));
+
+      final rowA = rows.firstWhere((r) => r['uuid'] == itemA.id);
+      expect(rowA['is_deleted'], 1);
+      expect(rowA['version'], 4);
+      expect((rowA['updated_at'] as int) >= itemA.updatedAt, isTrue);
+
+      final rowB = rows.firstWhere((r) => r['uuid'] == itemB.id);
+      expect(rowB['is_deleted'], 0);
+      expect(rowB['version'], 2);
+
+      expect(
+        await StorageService.deleteTimeLogGlobally(username, itemA.id),
+        isFalse,
+      );
+      expect(
+        await StorageService.deleteTimeLogGlobally(username, 'missing-uuid'),
+        isFalse,
+      );
+    },
+  );
 
   test(
     'DatabaseHelper.trimMemory safely no-ops when closed and runs when open',
