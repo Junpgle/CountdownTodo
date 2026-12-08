@@ -6,19 +6,26 @@ part of '../finance_storage.dart';
 /// child appears first in a backup or sync response.
 Future<Set<String>> _invalidCategoryHierarchyUuids(
   DatabaseExecutor db,
-  Iterable<FinanceCategory> candidates,
-) async {
+  Iterable<FinanceCategory> candidates, {
+  Map<String, FinanceCategory>? existingByUuid,
+}) async {
   final candidateByUuid = <String, FinanceCategory>{
     for (final item in candidates)
       if (!item.isSystem && !_isSystemUuid(item.uuid)) item.uuid: item,
   };
   if (candidateByUuid.isEmpty) return <String>{};
 
-  final rows = await db.query('finance_categories');
-  final currentByUuid = <String, FinanceCategory>{
-    for (final row in rows)
-      FinanceCategory.fromMap(row).uuid: FinanceCategory.fromMap(row),
-  };
+  final Map<String, FinanceCategory> currentByUuid;
+  if (existingByUuid != null) {
+    currentByUuid = existingByUuid;
+  } else {
+    final rows = await db.query('finance_categories');
+    currentByUuid = <String, FinanceCategory>{};
+    for (final row in rows) {
+      final category = FinanceCategory.fromMap(row);
+      currentByUuid[category.uuid] = category;
+    }
+  }
   final structuralCandidates = <String>{};
   for (final entry in candidateByUuid.entries) {
     final current = currentByUuid[entry.key];
@@ -133,14 +140,22 @@ Future<int> _mergeCategories(
   List<FinanceCategory> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
+
+  final existingRows = await db.query('finance_categories');
+  final existingByUuid = <String, FinanceCategory>{};
+  for (final row in existingRows) {
+    final category = FinanceCategory.fromMap(row);
+    existingByUuid[category.uuid] = category;
+  }
+
   final hierarchyCandidates = <FinanceCategory>[];
   for (final item in items.where((item) => !item.isSystem)) {
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing == null) {
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
       hierarchyCandidates.add(item);
       continue;
     }
-    final current = FinanceCategory.fromMap(existing);
     if (forceRemoteKeys.contains('categories:${item.uuid}') ||
         _isIncomingWinner(
           item.updatedAt,
@@ -154,6 +169,7 @@ Future<int> _mergeCategories(
   final invalidCategoryUuids = await _invalidCategoryHierarchyUuids(
     db,
     hierarchyCandidates,
+    existingByUuid: existingByUuid,
   );
 
   var changed = 0;
@@ -161,13 +177,14 @@ Future<int> _mergeCategories(
     if (!item.isSystem && invalidCategoryUuids.contains(item.uuid)) {
       continue;
     }
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing == null) {
-      await db.insert('finance_categories', _remoteValues(item.toMap()));
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
+      final values = _remoteValues(item.toMap());
+      await db.insert('finance_categories', values);
+      existingByUuid[item.uuid] = FinanceCategory.fromMap(values);
       changed++;
       continue;
     }
-    final current = FinanceCategory.fromMap(existing);
     final isSystemOverride =
         item.isSystem &&
         _isSystemCategoryUuid(item.uuid) &&
@@ -203,12 +220,14 @@ Future<int> _mergeCategories(
         )) {
       continue;
     }
+    final values = _remoteValues(item.toMap());
     await db.update(
       'finance_categories',
-      _remoteValues(item.toMap()),
+      values,
       where: 'uuid = ?',
       whereArgs: [item.uuid],
     );
+    existingByUuid[item.uuid] = FinanceCategory.fromMap(values);
     changed++;
   }
   return changed;
