@@ -74,7 +74,7 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
     // 🚀 核心优化：并行加载所有基础数据，消除重复调用
     final results = await Future.wait([
       CourseService.getAllCourses(widget.username),
-      StorageService.getTodos(widget.username),
+      StorageService.getTodosReadOnly(widget.username),
       StorageService.getTimeLogs(widget.username),
       PomodoroService.getRecords(),
       PomodoroService.getTags(),

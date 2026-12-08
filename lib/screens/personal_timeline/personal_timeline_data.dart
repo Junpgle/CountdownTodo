@@ -479,7 +479,7 @@ extension _PersonalTimelineDataExt on _PersonalTimelineScreenState {
           toDate: allTimeScreenTimeDateFormat.format(end),
         ),
         StorageService.getAppMappings(),
-        StorageService.getTodos(widget.username),
+        StorageService.getTodosReadOnly(widget.username),
         CourseService.getAllCourses(widget.username),
       ]);
       if (!mounted) return;

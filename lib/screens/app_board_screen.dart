@@ -206,10 +206,16 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final todos = await StorageService.getTodos(widget.username, limit: 500);
-      final countdowns = await StorageService.getCountdowns(widget.username);
-      final courses = await CourseService.getAllCourses(widget.username);
-      final semesterStart = await StorageService.getSemesterStart();
+      final results = await Future.wait([
+        StorageService.getTodosReadOnly(widget.username, limit: 500),
+        StorageService.getCountdowns(widget.username),
+        CourseService.getAllCourses(widget.username),
+        StorageService.getSemesterStart(),
+      ]);
+      final todos = results[0] as List<TodoItem>;
+      final countdowns = results[1] as List<CountdownItem>;
+      final courses = results[2] as List<CourseItem>;
+      final semesterStart = results[3] as DateTime?;
 
       if (mounted) {
         // De-duplicate courses to prevent multi-week loading issues

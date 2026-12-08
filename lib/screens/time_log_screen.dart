@@ -424,7 +424,7 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
         PomodoroService.getTags(),
         StorageService.getTimeLogs(widget.username),
         PomodoroService.getRecords(),
-        StorageService.getTodos(widget.username),
+        StorageService.getTodosReadOnly(widget.username),
         StorageService.getPlanBlocks(widget.username),
         StorageService.getTodoGroups(widget.username),
         CourseService.getAllCourses(widget.username),

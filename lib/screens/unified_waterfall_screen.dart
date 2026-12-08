@@ -58,7 +58,7 @@ class _UnifiedWaterfallScreenState extends State<UnifiedWaterfallScreen> {
 
   Future<void> _loadAllTeamData() async {
     final loadGeneration = ++_loadGeneration;
-    final todos = await StorageService.getTodos(widget.username);
+    final todos = await StorageService.getTodosReadOnly(widget.username);
     // 过滤并排序：仅显示未完成且未删除的，按截止时间（优先）或更新时间升序排列（时间轴顺序）
     final filtered = <TodoItem>[];
     var teamLinkedTodoCount = 0;

@@ -398,7 +398,7 @@ class _TodoPlanScreenState extends State<TodoPlanScreen>
       }
       results = await Future.wait([
         StorageService.getPlanBlocksByDay(widget.username, focusedDate),
-        _planningTodosRead ??= StorageService.getTodos(widget.username),
+        _planningTodosRead ??= StorageService.getTodosReadOnly(widget.username),
         _planningGroupsRead ??= StorageService.getTodoGroups(widget.username),
         _planningCoursesRead ??= CourseService.getAllCourses(widget.username),
         _planningTagsRead ??= PomodoroService.getTags(),
