@@ -1147,6 +1147,11 @@ class ApiService {
           'quota': data['quota'] is Map
               ? Map<String, dynamic>.from(data['quota'] as Map)
               : null,
+          'recentLogs': List<Map<String, dynamic>>.from(
+            (data['recentLogs'] as List? ?? const []).map(
+              (e) => Map<String, dynamic>.from(e as Map),
+            ),
+          ),
         };
       }
       return {'ok': false, 'error': data['error'] ?? '获取云端 MCP Token 失败'};
@@ -1233,6 +1238,32 @@ class ApiService {
         return {'ok': true};
       }
       return {'ok': false, 'error': data['error'] ?? '吊销云端 MCP Token 失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> fetchCloudMcpLogs({
+    int limit = 15,
+  }) async {
+    try {
+      final response = await _request(
+        'GET',
+        '/api/mcp/logs?limit=$limit',
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return {
+          'ok': true,
+          'logs': List<Map<String, dynamic>>.from(
+            (data['logs'] as List? ?? const []).map(
+              (e) => Map<String, dynamic>.from(e as Map),
+            ),
+          ),
+        };
+      }
+      return {'ok': false, 'error': data['error'] ?? '获取云端 MCP 操作记录失败'};
     } catch (e) {
       return {'ok': false, 'error': '网络错误: $e'};
     }
