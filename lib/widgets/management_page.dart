@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../services/app_memory_monitor.dart';
 import '../services/liquid_glass_effect_service.dart';
 
 /// Theme-aware card surface. Content and actions remain caller-owned.
@@ -240,6 +242,9 @@ class ManagementPage extends StatelessWidget {
           return CustomScrollView(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const AlwaysScrollableScrollPhysics(),
+            scrollCacheExtent: ScrollCacheExtent.pixels(
+              AppMemoryMonitor.listCacheExtent,
+            ),
             slivers: [
               SliverToBoxAdapter(child: SizedBox(height: topPadding + 16)),
               for (final sliver in pageSlivers)
@@ -254,6 +259,9 @@ class ManagementPage extends StatelessWidget {
           return ListView.builder(
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             physics: const AlwaysScrollableScrollPhysics(),
+            scrollCacheExtent: ScrollCacheExtent.pixels(
+              AppMemoryMonitor.listCacheExtent,
+            ),
             padding: padding,
             itemCount: itemCount!,
             itemBuilder: builder,
@@ -263,6 +271,9 @@ class ManagementPage extends StatelessWidget {
         return ListView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           physics: const AlwaysScrollableScrollPhysics(),
+          scrollCacheExtent: ScrollCacheExtent.pixels(
+            AppMemoryMonitor.listCacheExtent,
+          ),
           padding: padding,
           children: children,
         );

@@ -151,6 +151,19 @@ class AppMemoryMonitor {
   /// 当前最新内存快照
   static MemorySnapshot get currentSnapshot => _snapshotNotifier.value;
 
+  /// 根据当前内存策略模式与省电状态动态返回长列表预渲染缓冲区大小（逻辑像素）。
+  static double get listCacheExtent {
+    if (_powerSaveMode) return 120.0;
+    switch (_policyModeNotifier.value) {
+      case MemoryPolicyMode.eco:
+        return 120.0;
+      case MemoryPolicyMode.balanced:
+        return 250.0;
+      case MemoryPolicyMode.performance:
+        return 480.0;
+    }
+  }
+
   /// 初始化服务并读取存储的策略
   static Future<void> init() async {
     if (_isInitialized) return;

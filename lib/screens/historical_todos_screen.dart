@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../storage_service.dart';
+import '../services/memory_pressure_registry.dart';
 import '../services/todo_recurrence_restore_service.dart';
 import '../services/todo_recurrence_series_edit_service.dart';
 import '../services/todo_trash_multi_restore_service.dart';
@@ -167,6 +168,8 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
   int _nextTodoOffset = 0;
   int _lastTabIndex = 0;
   final Map<int, _HistoricalTodoListProjection> _listProjections = {};
+  late final String _memoryTrimId =
+      'historical_todos_projections_${identityHashCode(this)}';
   final Expando<_HistoricalTodoSearchFields> _searchFields =
       Expando<_HistoricalTodoSearchFields>('historical todo search fields');
   final Expando<_HistoricalTodoDateLabel> _dateLabels =
@@ -177,6 +180,9 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _listProjections.clear();
+    });
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(_handleTabChanged);
     _loadData();
@@ -200,6 +206,7 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
     _searchController.dispose();

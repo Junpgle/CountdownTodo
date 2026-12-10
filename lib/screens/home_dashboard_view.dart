@@ -757,7 +757,10 @@ mixin _HomeDashboardViewMixin
                                               ? const ScrollCacheExtent.viewport(
                                                   0.5,
                                                 )
-                                              : ScrollCacheExtent.pixels(600),
+                                              : ScrollCacheExtent.pixels(
+                                                  AppMemoryMonitor
+                                                      .listCacheExtent,
+                                                ),
                                           padding: EdgeInsets.fromLTRB(
                                             16,
                                             homeDashboardPhoneScrollTopPadding(
@@ -1244,7 +1247,7 @@ mixin _HomeDashboardViewMixin
                                       parent: AlwaysScrollableScrollPhysics(),
                                     ),
                                     scrollCacheExtent: ScrollCacheExtent.pixels(
-                                      400,
+                                      AppMemoryMonitor.listCacheExtent,
                                     ),
                                     slivers: [
                                       SliverToBoxAdapter(

@@ -93,5 +93,24 @@ void main() {
       AppMemoryMonitor.setAutoRefresh(false);
       expect(AppMemoryMonitor.isAutoRefreshing.value, isFalse);
     });
+
+    test('listCacheExtent adapts to policyMode and powerSaveMode', () async {
+      AppMemoryMonitor.setPowerSaveMode(false);
+
+      await AppMemoryMonitor.setPolicyMode(MemoryPolicyMode.eco);
+      expect(AppMemoryMonitor.listCacheExtent, 120.0);
+
+      await AppMemoryMonitor.setPolicyMode(MemoryPolicyMode.balanced);
+      expect(AppMemoryMonitor.listCacheExtent, 250.0);
+
+      await AppMemoryMonitor.setPolicyMode(MemoryPolicyMode.performance);
+      expect(AppMemoryMonitor.listCacheExtent, 480.0);
+
+      AppMemoryMonitor.setPowerSaveMode(true);
+      expect(AppMemoryMonitor.listCacheExtent, 120.0);
+
+      AppMemoryMonitor.setPowerSaveMode(false);
+      await AppMemoryMonitor.setPolicyMode(MemoryPolicyMode.balanced);
+    });
   });
 }

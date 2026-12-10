@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../services/memory_pressure_registry.dart';
 import '../../../utils/app_dialogs.dart';
 import '../../../utils/page_transitions.dart';
 import '../../../utils/time_utils.dart';
@@ -74,6 +75,8 @@ class _HabitCalendarTabState extends State<HabitCalendarTab> {
   final Map<String, ({_DayAggregate status, double ratio})> _aggregateCache =
       {};
   String? _aggregateCacheTodayKey;
+  late final String _memoryTrimId =
+      'habit_calendar_aggregate_cache_${identityHashCode(this)}';
   bool _loading = true;
   int _loadGeneration = 0;
 
@@ -85,8 +88,18 @@ class _HabitCalendarTabState extends State<HabitCalendarTab> {
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _aggregateCache.clear();
+      _aggregateCacheTodayKey = null;
+    });
     _selectedHabitUuid = widget.initialHabitUuid;
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
+    super.dispose();
   }
 
   @override

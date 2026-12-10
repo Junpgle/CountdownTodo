@@ -37,6 +37,7 @@ import '../models/chat_message.dart';
 import '../storage_service.dart';
 import '../update_service.dart';
 import '../services/api_service.dart';
+import '../services/app_memory_monitor.dart';
 import '../services/home_display_settings_service.dart';
 import '../services/lan_sync_service.dart';
 import '../services/github_resource_service.dart';

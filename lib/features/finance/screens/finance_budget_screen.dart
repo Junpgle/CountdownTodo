@@ -8,6 +8,7 @@ import '../services/finance_repository.dart';
 import '../services/finance_sync_service.dart';
 import '../widgets/finance_management_widgets.dart';
 import '../widgets/finance_revision_refresh_mixin.dart';
+import '../../../services/memory_pressure_registry.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/floating_glass_control.dart';
 import 'finance_budget_entry_screen.dart';
@@ -55,10 +56,20 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
   String? _loadError;
   int _loadGeneration = 0;
   Timer? _balanceRefreshTimer;
+  late final String _memoryTrimId =
+      'finance_budget_cache_${identityHashCode(this)}';
 
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _categoryCacheSource = null;
+      _categoryMapCache = const {};
+      _categoryDisplayNames.clear();
+      _paymentMethodCacheSource = null;
+      _paymentMethodMapCache = const {};
+      _paymentMethodDisplayNames.clear();
+    });
     final initial = widget.initialMonth ?? widget.clock();
     _month = DateTime(initial.year, initial.month);
     startListeningToFinanceRevision();
@@ -67,6 +78,7 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _balanceRefreshTimer?.cancel();
     super.dispose();
   }

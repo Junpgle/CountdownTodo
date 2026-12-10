@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
+import '../../../services/app_memory_monitor.dart';
+import '../../../services/memory_pressure_registry.dart';
 import '../../../utils/app_platform.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/floating_bottom_bar.dart';
