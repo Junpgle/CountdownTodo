@@ -132,6 +132,36 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+      'single-day local-midnight all-day event overlaps only its own day',
+      () {
+        final start = DateTime(2026, 12, 10);
+        final end = DateTime(2026, 12, 11);
+        final event = DeviceCalendarEvent.fromPlatformMap({
+          'id': 'all-day-single',
+          'calendarId': 'calendar_1',
+          'title': '全天日程',
+          'startMs': start.millisecondsSinceEpoch,
+          'endMs': end.millisecondsSinceEpoch,
+          'allDay': true,
+        });
+
+        expect(event.allDay, isTrue);
+        expect(
+          event.overlaps(DateTime(2026, 12, 9), DateTime(2026, 12, 10)),
+          isFalse,
+        );
+        expect(
+          event.overlaps(DateTime(2026, 12, 10), DateTime(2026, 12, 11)),
+          isTrue,
+        );
+        expect(
+          event.overlaps(DateTime(2026, 12, 11), DateTime(2026, 12, 12)),
+          isFalse,
+        );
+      },
+    );
   });
 
   test('builds a complete visible month-grid range for shared reads', () {

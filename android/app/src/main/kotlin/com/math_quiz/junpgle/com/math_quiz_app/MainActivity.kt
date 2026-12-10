@@ -1283,9 +1283,13 @@ class MainActivity: FlutterActivity(), Shizuku.OnRequestPermissionResultListener
             .toSet()
         if (readableIds.isEmpty()) return emptyList()
 
+        val (queryStartMs, queryEndMs) = DeviceCalendarAllDayNormalizer.expandedQueryWindow(
+            startMs,
+            endMs
+        )
         val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
-        ContentUris.appendId(uriBuilder, startMs)
-        ContentUris.appendId(uriBuilder, endMs)
+        ContentUris.appendId(uriBuilder, queryStartMs)
+        ContentUris.appendId(uriBuilder, queryEndMs)
         val projection = arrayOf(
             CalendarContract.Instances.EVENT_ID,
             CalendarContract.Instances.CALENDAR_ID,
@@ -1310,6 +1314,18 @@ class MainActivity: FlutterActivity(), Shizuku.OnRequestPermissionResultListener
                 val begin = cursor.getLong(3)
                 val end = cursor.getLong(4)
                 if (end < begin) continue
+                val allDay = cursor.getInt(5) == 1
+                val (normalizedStart, normalizedEnd) =
+                    DeviceCalendarAllDayNormalizer.normalizeEventRange(begin, end, allDay)
+                if (!DeviceCalendarAllDayNormalizer.overlapsQueryRange(
+                        normalizedStart,
+                        normalizedEnd,
+                        startMs,
+                        endMs
+                    )
+                ) {
+                    continue
+                }
                 val eventId = cursor.getLong(0)
                 events.add(
                     mapOf(
@@ -1317,9 +1333,9 @@ class MainActivity: FlutterActivity(), Shizuku.OnRequestPermissionResultListener
                         "id" to "${eventId}_${begin}",
                         "calendarId" to calendarId,
                         "title" to (cursor.getString(2) ?: "未命名日程"),
-                        "startMs" to begin,
-                        "endMs" to end,
-                        "allDay" to (cursor.getInt(5) == 1),
+                        "startMs" to normalizedStart,
+                        "endMs" to normalizedEnd,
+                        "allDay" to allDay,
                         "location" to (cursor.getString(6) ?: ""),
                         "color" to cursor.getInt(7)
                     )
