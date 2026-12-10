@@ -24,6 +24,7 @@ enum TodoMapsOrdering { updatedAtDescending, fixedScheduleRelations }
 abstract class _DatabaseHelperBase {
   final Set<String> _verifiedSchemaPaths = <String>{};
   bool? _todoFtsAvailable;
+  bool _todoFtsIsTrigram = false;
   Database? _todoFtsDatabase;
   Future<bool>? _todoFtsAvailabilityFuture;
 
@@ -231,6 +232,7 @@ class DatabaseHelper extends _DatabaseHelperBase
     }
     _activeUsername = null;
     _todoFtsAvailable = null;
+    _todoFtsIsTrigram = false;
     _todoFtsDatabase = null;
     _todoFtsAvailabilityFuture = null;
   }

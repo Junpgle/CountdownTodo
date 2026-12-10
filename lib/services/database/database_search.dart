@@ -1,9 +1,25 @@
 part of '../database_helper.dart';
 
 mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
-  /// 🚀 初始化 FTS 搜索引擎，支持 FTS5 -> FTS4 -> LIKE 逐级降级 (带主动探测)
+  static final RegExp _searchWhitespacePattern = RegExp(r'\s+');
+
+  String? _buildTrigramFtsQuery(String query) {
+    final tokens = query
+        .trim()
+        .split(_searchWhitespacePattern)
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
+    if (tokens.isEmpty) return null;
+    for (final token in tokens) {
+      if (token.runes.length < 3) return null;
+    }
+    return tokens.map((token) => '"${token.replaceAll('"', '""')}"').join(' ');
+  }
+
+  /// 🚀 初始化 FTS 搜索引擎，支持 FTS5(trigram) -> FTS5(unicode61) -> FTS4 -> LIKE 逐级降级 (带主动探测)
   @override
   Future<void> _setupFts(Database db) async {
+    _todoFtsIsTrigram = false;
     // 0. 清理阶段：强制移除所有虚表和触发器，确保状态干净
     final cleanups = [
       'DROP TRIGGER IF EXISTS todos_after_insert',
@@ -20,7 +36,34 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       } catch (_) {}
     }
 
-    // 1. 尝试 FTS5 (主动探测模块是否存在)
+    // 1. 优先尝试 FTS5 trigram（原生支持中英文子串精确匹配，无需再扫全表 LIKE）
+    bool useFts5Trigram = false;
+    try {
+      await db.execute(
+        "CREATE VIRTUAL TABLE _fts5_trigram_test USING fts5(c, tokenize='trigram')",
+      );
+      await db.execute('DROP TABLE _fts5_trigram_test');
+      useFts5Trigram = true;
+    } catch (_) {}
+
+    if (useFts5Trigram) {
+      try {
+        await db.execute('''
+          CREATE VIRTUAL TABLE todos_fts USING fts5(
+            uuid UNINDEXED, content, remark, team_name, tokenize='trigram'
+          )
+        ''');
+        await db.execute('''
+          INSERT INTO todos_fts(uuid, content, remark, team_name)
+          SELECT uuid, content, remark, team_name FROM todos WHERE is_deleted = 0
+        ''');
+        await _createFtsTriggers(db);
+        _todoFtsIsTrigram = true;
+        return;
+      } catch (_) {}
+    }
+
+    // 2. 回退 FTS5 unicode61 (主动探测模块是否存在)
     bool useFts5 = false;
     try {
       await db.execute('CREATE VIRTUAL TABLE _fts5_test USING fts5(c)');
@@ -119,58 +162,100 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
     ''');
   }
 
-  Future<List<Map<String, dynamic>>> searchTodos(String query) async {
+  Future<List<Map<String, dynamic>>> searchTodos(
+    String query, {
+    int limit = 200,
+  }) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty || limit <= 0) return [];
+
     final db = await DatabaseHelper.instance.database;
     final Map<String, int> resultScores = {};
+    var usedTrigramExclusive = false;
 
-    // 1. 尝试 FTS 搜索引擎 (高性能前缀匹配)
+    // 1. 尝试 FTS 搜索引擎
     if (await _canUseTodoFts(db)) {
-      try {
-        final ftsQuery = query
-            .split(' ')
-            .where((s) => s.isNotEmpty)
-            .map((s) => '$s*')
-            .join(' ');
-        final ftsResults = await db.rawQuery(
-          '''
-          SELECT t.uuid, t.updated_at FROM todos t
-          JOIN todos_fts f ON t.uuid = f.uuid
-          WHERE todos_fts MATCH ?
-          AND t.is_deleted = 0
-        ''',
-          [ftsQuery],
-        );
+      if (_todoFtsIsTrigram) {
+        final trigramQuery = _buildTrigramFtsQuery(trimmed);
+        if (trigramQuery != null) {
+          try {
+            final ftsResults = await db.rawQuery(
+              '''
+              SELECT t.uuid, t.updated_at FROM todos t
+              JOIN todos_fts f ON t.uuid = f.uuid
+              WHERE todos_fts MATCH ?
+                AND t.is_deleted = 0
+              ORDER BY t.updated_at DESC
+              LIMIT ?
+            ''',
+              [trigramQuery, limit],
+            );
 
-        for (var r in ftsResults) {
-          resultScores[r['uuid'].toString()] = (r['updated_at'] as int?) ?? 0;
+            for (final r in ftsResults) {
+              resultScores[r['uuid'].toString()] =
+                  (r['updated_at'] as num?)?.toInt() ?? 0;
+            }
+            usedTrigramExclusive = true;
+          } catch (_) {}
         }
-      } catch (e) {
-        //         debugPrint("FTS error: $e");
+      } else {
+        try {
+          final ftsQuery = trimmed
+              .split(_searchWhitespacePattern)
+              .where((s) => s.isNotEmpty)
+              .map((s) => '$s*')
+              .join(' ');
+          if (ftsQuery.isNotEmpty) {
+            final ftsResults = await db.rawQuery(
+              '''
+              SELECT t.uuid, t.updated_at FROM todos t
+              JOIN todos_fts f ON t.uuid = f.uuid
+              WHERE todos_fts MATCH ?
+                AND t.is_deleted = 0
+              ORDER BY t.updated_at DESC
+              LIMIT ?
+            ''',
+              [ftsQuery, limit],
+            );
+
+            for (final r in ftsResults) {
+              resultScores[r['uuid'].toString()] =
+                  (r['updated_at'] as num?)?.toInt() ?? 0;
+            }
+          }
+        } catch (_) {}
       }
     }
 
-    // 2. LIKE 补全中间词和团队名，不能因为 FTS 已命中部分记录
-    // 就跳过其余匹配项。
-    final likeResults = await db.rawQuery(
-      '''
-        SELECT uuid, updated_at FROM todos 
-        WHERE is_deleted = 0 
-        AND (content LIKE ? OR remark LIKE ? OR team_name LIKE ?)
-        ORDER BY updated_at DESC
-      ''',
-      ['%$query%', '%$query%', '%$query%'],
-    );
+    // 2. 非 trigram 索引、短词（< 3 字符）或 FTS 异常时，使用带 LIMIT 的 LIKE 补全
+    if (!usedTrigramExclusive) {
+      final likePattern = '%$trimmed%';
+      final likeResults = await db.rawQuery(
+        '''
+          SELECT uuid, updated_at FROM todos
+          WHERE is_deleted = 0
+            AND (content LIKE ? OR remark LIKE ? OR team_name LIKE ?)
+          ORDER BY updated_at DESC
+          LIMIT ?
+        ''',
+        [likePattern, likePattern, likePattern, limit],
+      );
 
-    for (var r in likeResults) {
-      resultScores[r['uuid'].toString()] = (r['updated_at'] as int?) ?? 0;
+      for (final r in likeResults) {
+        resultScores[r['uuid'].toString()] =
+            (r['updated_at'] as num?)?.toInt() ?? 0;
+      }
     }
 
     if (resultScores.isEmpty) return [];
 
-    final finalResults = await _getSearchTodoMaps(
-      db,
-      resultScores.keys.toList(),
-    );
+    final sortedEntries = resultScores.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    final topUuids = sortedEntries
+        .take(limit)
+        .map((entry) => entry.key)
+        .toList(growable: false);
+    final finalResults = await _getSearchTodoMaps(db, topUuids);
     // 按更新时间降序排序
     finalResults.sort(
       (a, b) => (resultScores[b['uuid'].toString()] ?? 0).compareTo(
@@ -181,14 +266,15 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
   }
 
   Future<List<Map<String, dynamic>>> searchTodosByTerms(
-    List<String> terms,
-  ) async {
+    List<String> terms, {
+    int limit = 300,
+  }) async {
     final uniqueTerms = <String>[];
     final seenTerms = <String>{};
     for (final term in terms) {
       if (seenTerms.add(term)) uniqueTerms.add(term);
     }
-    if (uniqueTerms.isEmpty) return [];
+    if (uniqueTerms.isEmpty || limit <= 0) return [];
 
     final db = await DatabaseHelper.instance.database;
     final useFts = await _canUseTodoFts(db);
@@ -206,15 +292,51 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
             ? nextOffset
             : uniqueTerms.length;
         final chunk = uniqueTerms.sublist(offset, end);
+
+        if (useFts && _todoFtsIsTrigram) {
+          final trigramQueries = <String>[];
+          var allTrigramEligible = true;
+          for (final term in chunk) {
+            final q = _buildTrigramFtsQuery(term);
+            if (q == null) {
+              allTrigramEligible = false;
+              break;
+            }
+            trigramQueries.add(q);
+          }
+          if (allTrigramEligible && trigramQueries.isNotEmpty) {
+            final ftsBranches = List.filled(
+              trigramQueries.length,
+              'SELECT uuid FROM todos_fts WHERE todos_fts MATCH ?',
+            ).join(' UNION ALL ');
+            final rows = await db.rawQuery(
+              '''
+              WITH fts_matches(uuid) AS ($ftsBranches)
+              SELECT t.*
+              FROM todos AS t
+              WHERE t.is_deleted = 0
+                AND t.uuid IN (SELECT uuid FROM fts_matches)
+              ORDER BY t.updated_at DESC
+              LIMIT ?
+              ''',
+              [...trigramQueries, limit],
+            );
+            for (final row in rows) {
+              rowsByUuid[row['uuid'].toString()] = row;
+            }
+            continue;
+          }
+        }
+
         final termRows = List.filled(chunk.length, '(?)').join(', ');
         final ctes = <String>['search_terms(term) AS (VALUES $termRows)'];
         final queryArgs = <Object?>[...chunk];
         var ftsCondition = '';
-        if (useFts) {
+        if (useFts && !_todoFtsIsTrigram) {
           final ftsQueries = chunk
               .map(
                 (term) => term
-                    .split(' ')
+                    .split(_searchWhitespacePattern)
                     .where((part) => part.isNotEmpty)
                     .map((part) => '$part*')
                     .join(' '),
@@ -232,6 +354,7 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
           }
         }
 
+        queryArgs.add(limit);
         final rows = await db.rawQuery('''
           WITH ${ctes.join(', ')}
           SELECT t.*
@@ -247,18 +370,22 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
               )$ftsCondition
             )
           ORDER BY t.updated_at DESC
+          LIMIT ?
           ''', queryArgs);
         for (final row in rows) {
           rowsByUuid[row['uuid'].toString()] = row;
         }
       }
       final results = rowsByUuid.values.toList(growable: false);
-      if (uniqueTerms.length > termsPerBatch) {
+      if (uniqueTerms.length > termsPerBatch || results.length > limit) {
         results.sort(
-          (a, b) => ((b['updated_at'] as int?) ?? 0).compareTo(
-            (a['updated_at'] as int?) ?? 0,
+          (a, b) => ((b['updated_at'] as num?)?.toInt() ?? 0).compareTo(
+            (a['updated_at'] as num?)?.toInt() ?? 0,
           ),
         );
+        if (results.length > limit) {
+          return results.sublist(0, limit);
+        }
       }
       return results;
     } catch (_) {
@@ -266,11 +393,19 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       // per-term parser fallback used by searchTodos for those queries.
       final fallbackRowsByUuid = <String, Map<String, dynamic>>{};
       for (final term in uniqueTerms) {
-        for (final row in await searchTodos(term)) {
+        for (final row in await searchTodos(term, limit: limit)) {
           fallbackRowsByUuid[row['uuid'].toString()] = row;
         }
       }
-      return fallbackRowsByUuid.values.toList(growable: false);
+      final fallbackResults = fallbackRowsByUuid.values.toList(growable: false)
+        ..sort(
+          (a, b) => ((b['updated_at'] as num?)?.toInt() ?? 0).compareTo(
+            (a['updated_at'] as num?)?.toInt() ?? 0,
+          ),
+        );
+      return fallbackResults.length > limit
+          ? fallbackResults.sublist(0, limit)
+          : fallbackResults;
     }
   }
 
@@ -283,6 +418,7 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
     if (!identical(_todoFtsDatabase, db)) {
       _todoFtsDatabase = db;
       _todoFtsAvailable = null;
+      _todoFtsIsTrigram = false;
       _todoFtsAvailabilityFuture = null;
     }
     final cached = _todoFtsAvailable;
@@ -293,13 +429,16 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
 
   Future<bool> _probeTodoFts(Database db) async {
     var available = false;
+    var isTrigram = false;
     try {
       final tables = await db.rawQuery(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='todos_fts'",
+        "SELECT name, sql FROM sqlite_master WHERE type='table' AND name='todos_fts'",
       );
       if (tables.isEmpty) {
-        return _cacheTodoFtsAvailability(db, available);
+        return _cacheTodoFtsAvailability(db, available, isTrigram: false);
       }
+      final tableSql = tables.first['sql']?.toString().toLowerCase() ?? '';
+      isTrigram = tableSql.contains('trigram');
       final ftsCount =
           Sqflite.firstIntValue(
             await db.rawQuery("SELECT COUNT(*) FROM todos_fts"),
@@ -319,12 +458,17 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       }
       available = true;
     } catch (_) {}
-    return _cacheTodoFtsAvailability(db, available);
+    return _cacheTodoFtsAvailability(db, available, isTrigram: isTrigram);
   }
 
-  bool _cacheTodoFtsAvailability(Database db, bool available) {
+  bool _cacheTodoFtsAvailability(
+    Database db,
+    bool available, {
+    required bool isTrigram,
+  }) {
     if (identical(_todoFtsDatabase, db)) {
       _todoFtsAvailable = available;
+      _todoFtsIsTrigram = available && isTrigram;
     }
     return available;
   }
@@ -415,38 +559,47 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
   }
 
   Future<List<Map<String, dynamic>>> searchTodoGroupsByTerms(
-    List<String> terms,
-  ) => _searchRowsByTerms(
+    List<String> terms, {
+    int limit = 300,
+  }) => _searchRowsByTerms(
     table: 'todo_groups',
     matchColumns: const ['name'],
     orderColumn: 'updated_at',
     terms: terms,
+    limit: limit,
   );
 
-  Future<List<Map<String, dynamic>>> searchCoursesByTerms(List<String> terms) =>
-      _searchRowsByTerms(
-        table: 'courses',
-        matchColumns: const ['course_name', 'teacher_name', 'room_name'],
-        orderColumn: 'updated_at',
-        terms: terms,
-      );
+  Future<List<Map<String, dynamic>>> searchCoursesByTerms(
+    List<String> terms, {
+    int limit = 300,
+  }) => _searchRowsByTerms(
+    table: 'courses',
+    matchColumns: const ['course_name', 'teacher_name', 'room_name'],
+    orderColumn: 'updated_at',
+    terms: terms,
+    limit: limit,
+  );
 
   Future<List<Map<String, dynamic>>> searchCountdownsByTerms(
-    List<String> terms,
-  ) => _searchRowsByTerms(
+    List<String> terms, {
+    int limit = 300,
+  }) => _searchRowsByTerms(
     table: 'countdowns',
     matchColumns: const ['title', 'team_name'],
     orderColumn: 'updated_at',
     terms: terms,
+    limit: limit,
   );
 
   Future<List<Map<String, dynamic>>> searchTimeLogsByTerms(
-    List<String> terms,
-  ) => _searchRowsByTerms(
+    List<String> terms, {
+    int limit = 300,
+  }) => _searchRowsByTerms(
     table: 'time_logs',
     matchColumns: const ['title', 'remark'],
     orderColumn: 'start_time',
     terms: terms,
+    limit: limit,
   );
 
   Future<List<Map<String, dynamic>>> _searchRowsByTerms({
@@ -454,13 +607,14 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
     required List<String> matchColumns,
     required String orderColumn,
     required List<String> terms,
+    int limit = 300,
   }) async {
     final uniqueTerms = <String>[];
     final seenTerms = <String>{};
     for (final term in terms) {
       if (seenTerms.add(term)) uniqueTerms.add(term);
     }
-    if (uniqueTerms.isEmpty) return [];
+    if (uniqueTerms.isEmpty || limit <= 0) return [];
 
     final db = await DatabaseHelper.instance.database;
     const chunkSize = 900;
@@ -478,7 +632,8 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
         chunk.length,
         (index) => '(?, $index)',
       ).join(', ');
-      final rows = await db.rawQuery('''
+      final rows = await db.rawQuery(
+        '''
         WITH search_terms(term, term_order) AS (VALUES $termRows)
         SELECT t.*
         FROM $table AS t
@@ -486,16 +641,27 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
         WHERE t.is_deleted = 0
         GROUP BY t.uuid
         ORDER BY MIN(s.term_order), t.$orderColumn DESC
-        ''', chunk);
+        LIMIT ?
+        ''',
+        [...chunk, limit],
+      );
       for (final row in rows) {
         rowsByUuid[row['uuid'].toString()] = row;
       }
     }
 
-    return rowsByUuid.values.toList(growable: false);
+    final results = rowsByUuid.values.toList(growable: false);
+    if (results.length > limit) {
+      return results.sublist(0, limit);
+    }
+    return results;
   }
 
-  Future<List<Map<String, dynamic>>> searchTodoGroups(String query) async {
+  Future<List<Map<String, dynamic>>> searchTodoGroups(
+    String query, {
+    int limit = 200,
+  }) async {
+    if (limit <= 0) return const [];
     final db = await DatabaseHelper.instance.database;
     return await db.rawQuery(
       '''
@@ -503,12 +669,17 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       WHERE is_deleted = 0 
       AND name LIKE ?
       ORDER BY updated_at DESC
+      LIMIT ?
     ''',
-      ['%$query%'],
+      ['%$query%', limit],
     );
   }
 
-  Future<List<Map<String, dynamic>>> searchCourses(String query) async {
+  Future<List<Map<String, dynamic>>> searchCourses(
+    String query, {
+    int limit = 200,
+  }) async {
+    if (limit <= 0) return const [];
     final db = await DatabaseHelper.instance.database;
     return await db.rawQuery(
       '''
@@ -516,12 +687,17 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       WHERE is_deleted = 0 
       AND (course_name LIKE ? OR teacher_name LIKE ? OR room_name LIKE ?)
       ORDER BY updated_at DESC
+      LIMIT ?
     ''',
-      ['%$query%', '%$query%', '%$query%'],
+      ['%$query%', '%$query%', '%$query%', limit],
     );
   }
 
-  Future<List<Map<String, dynamic>>> searchCountdowns(String query) async {
+  Future<List<Map<String, dynamic>>> searchCountdowns(
+    String query, {
+    int limit = 200,
+  }) async {
+    if (limit <= 0) return const [];
     final db = await DatabaseHelper.instance.database;
     return await db.rawQuery(
       '''
@@ -529,12 +705,17 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       WHERE is_deleted = 0 
       AND (title LIKE ? OR team_name LIKE ?)
       ORDER BY updated_at DESC
+      LIMIT ?
     ''',
-      ['%$query%', '%$query%'],
+      ['%$query%', '%$query%', limit],
     );
   }
 
-  Future<List<Map<String, dynamic>>> searchTimeLogs(String query) async {
+  Future<List<Map<String, dynamic>>> searchTimeLogs(
+    String query, {
+    int limit = 200,
+  }) async {
+    if (limit <= 0) return const [];
     final db = await DatabaseHelper.instance.database;
     return await db.rawQuery(
       '''
@@ -542,8 +723,9 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
       WHERE is_deleted = 0 
       AND (title LIKE ? OR remark LIKE ?)
       ORDER BY start_time DESC
+      LIMIT ?
     ''',
-      ['%$query%', '%$query%'],
+      ['%$query%', '%$query%', limit],
     );
   }
 

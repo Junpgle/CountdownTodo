@@ -733,12 +733,14 @@ abstract class _StorageServiceBase {
   );
   Future<Set<String>> _repairLocalRecurrenceSeriesAliasesFromHistory(
     Database db,
-    List<TodoItem> todos,
-  );
+    List<TodoItem> todos, {
+    void Function()? onBeforeMutate,
+  });
   Set<String> _repairLocalRecurrenceSeriesAliases(
     List<TodoItem> todos,
-    Map<String, List<String>> historicalSeriesByTodoId,
-  );
+    Map<String, List<String>> historicalSeriesByTodoId, {
+    void Function()? onBeforeMutate,
+  });
   bool _isMissingRecurrenceSeriesId(TodoItem todo);
   String? _remoteRecurrencePlanSignature(TodoItem todo);
   bool _isRemoteOccurrenceOnRecurrence(TodoItem ruleSource, TodoItem candidate);
