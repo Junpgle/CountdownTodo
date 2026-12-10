@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/finance/services/finance_ai_context_service.dart';
+import '../utils/async_json.dart';
 import '../utils/image_input_reader.dart';
 import '../utils/time_utils.dart';
 import 'ai_chat_service.dart';
@@ -906,7 +907,8 @@ class LLMService {
       throw Exception('HTTP ${response.statusCode}: ${response.body}');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data =
+        (await decodeJsonOffload(response.body)) as Map<String, dynamic>;
     final usage = AiTokenUsage.fromJson(data['usage']);
     try {
       final usageProvider = AiChatService.effectiveProvider(
@@ -1008,7 +1010,8 @@ class LLMService {
       throw Exception('API调用失败: ${response.statusCode} - ${response.body}');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final data =
+        (await decodeJsonOffload(response.body)) as Map<String, dynamic>;
     final usage = AiTokenUsage.fromJson(data['usage']);
     try {
       final usageProvider = AiChatService.effectiveProvider(

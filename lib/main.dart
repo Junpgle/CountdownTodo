@@ -68,6 +68,7 @@ import 'theme/oled_surface_color_scheme.dart';
 import 'widgets/island_debug_host.dart';
 import 'widgets/macos_window_chrome.dart';
 
+import 'utils/async_json.dart';
 import 'utils/navigator_utils.dart';
 import 'utils/url_hash.dart';
 import 'utils/app_performance_monitor.dart';
@@ -277,6 +278,10 @@ Future<void> main(List<String> args) async {
         checkpointWal: level != MemoryTrimLevel.pressure,
       ),
     ),
+  );
+  MemoryPressureRegistry.register(
+    'async_json_worker',
+    (_) => disposeAsyncJsonWorker(onlyIfIdle: true),
   );
   unawaited(AppMemoryMonitor.init());
 

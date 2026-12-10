@@ -18,7 +18,7 @@ Future<({bool succeeded, List<dynamic> teams})> _apiTeamFetchTeamsWithStatus({
       return (succeeded: false, teams: const <dynamic>[]);
     }
 
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     if (data is! Map || data['success'] == false) {
       return (succeeded: false, teams: const <dynamic>[]);
     }
@@ -40,7 +40,7 @@ Future<Map<String, dynamic>> _apiTeamCreateTeam(String name) async {
       '/api/teams/create',
       body: {'name': name},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -53,7 +53,7 @@ Future<Map<String, dynamic>> _apiTeamGenerateInviteCode(String teamUuid) async {
       '/api/teams/invite',
       body: {'team_uuid': teamUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -69,7 +69,7 @@ Future<Map<String, dynamic>> _apiTeamAddTeamMemberByEmail(
       '/api/teams/members/add',
       body: {'team_uuid': teamUuid, 'email': email},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -82,7 +82,7 @@ Future<Map<String, dynamic>> _apiTeamJoinTeamByCode(String code) async {
       '/api/teams/join',
       body: {'code': code},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -95,7 +95,7 @@ Future<Map<String, dynamic>> _apiTeamDeleteTeam(String teamUuid) async {
       '/api/teams/delete',
       body: {'team_uuid': teamUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -108,7 +108,7 @@ Future<Map<String, dynamic>> _apiTeamSelfCompleteTodo(String todoUuid) async {
       '/api/teams/self_complete_todo',
       body: {'todo_uuid': todoUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -121,7 +121,7 @@ Future<Map<String, dynamic>> _apiTeamSelfResetTodo(String todoUuid) async {
       '/api/teams/self_reset_todo',
       body: {'todo_uuid': todoUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -133,7 +133,7 @@ Future<Map<String, dynamic>> _apiTeamGetTodoStatus(String todoUuid) async {
       'GET',
       '/api/teams/todo_status?todo_uuid=$todoUuid',
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -146,7 +146,7 @@ Future<Map<String, dynamic>> _apiTeamLeaveTeam(String teamUuid) async {
       '/api/teams/leave',
       body: {'team_uuid': teamUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -158,7 +158,7 @@ Future<List<dynamic>> _apiTeamFetchTeamMembers(String teamUuid) async {
       'GET',
       '/api/teams/members?team_uuid=$teamUuid',
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return data['members'] ?? [];
   } catch (e) {
     return [];
@@ -175,7 +175,7 @@ Future<Map<String, dynamic>> _apiTeamRemoveTeamMember(
       '/api/teams/members/remove',
       body: {'team_uuid': teamUuid, 'target_user_id': targetUserId},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -187,7 +187,7 @@ Future<Map<String, dynamic>> _apiTeamGetPoWChallenge() async {
       'GET',
       '/api/auth/pow_challenge',
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -237,7 +237,7 @@ Future<Map<String, dynamic>> _apiTeamRequestJoinTeam(
         'pow_nonce': nonce,
       },
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -249,7 +249,7 @@ Future<List<dynamic>> _apiTeamFetchPendingRequests(String teamUuid) async {
       'GET',
       '/api/teams/pending_requests?team_uuid=$teamUuid',
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return data['requests'] ?? [];
   } catch (e) {
     return [];
@@ -276,7 +276,7 @@ Future<Map<String, dynamic>> _apiTeamProcessJoinRequest(
         'action': action,
       },
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -285,7 +285,7 @@ Future<Map<String, dynamic>> _apiTeamProcessJoinRequest(
 Future<List<dynamic>> _apiTeamFetchMyInvitations() async {
   try {
     final response = await ApiService._request('GET', '/api/teams/invitations');
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return data['invitations'] ?? [];
   } catch (e) {
     return [];
@@ -307,7 +307,7 @@ Future<Map<String, dynamic>> _apiTeamRespondToInvitation(
       '/api/teams/respond_invitation',
       body: {'team_uuid': teamUuid, 'action': action},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -327,7 +327,7 @@ Future<Map<String, dynamic>> _apiTeamFetchTeamSystemMessages(
       'GET',
       '/api/teams/system_messages?team_uuid=$teamUuid${paging.isEmpty ? '' : '&$paging'}',
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -352,7 +352,7 @@ Future<Map<String, dynamic>> _apiTeamCreateTeamAnnouncement(
         'expires_at': expiresAt,
       },
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -372,7 +372,7 @@ Future<Map<String, dynamic>> _apiTeamDeleteTeamAnnouncement(
         if (teamUuid != null && teamUuid.isNotEmpty) 'team_uuid': teamUuid,
       },
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -385,7 +385,7 @@ Future<List<dynamic>> _apiTeamFetchTeamAnnouncements(String teamUuid) async {
       '/api/teams/announcements?team_uuid=$teamUuid',
     );
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      final data = await decodeJsonOffload(response.body);
       return data['announcements'] ?? [];
     }
     return [];
@@ -403,7 +403,7 @@ Future<Map<String, dynamic>> _apiTeamMarkAnnouncementAsRead(
       '/api/teams/announcements/read',
       body: {'uuid': announcementUuid, 'announcement_uuid': announcementUuid},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -417,7 +417,7 @@ Future<Map<String, dynamic>> _apiTeamFetchAnnouncementStats(
       'GET',
       '/api/teams/announcements/stats?announcement_uuid=$announcementUuid',
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -429,7 +429,7 @@ Future<List<dynamic>> _apiTeamFetchUnreadPriorityAnnouncements() async {
       'GET',
       '/api/teams/announcements/unread_priority',
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return data['announcements'] ?? [];
   } catch (e) {
     return [];
@@ -465,7 +465,7 @@ Future<Map<String, dynamic>> _apiTeamCreateTeamShare({
       '/api/teams/shares/create',
       body: body,
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -477,7 +477,7 @@ Future<List<dynamic>> _apiTeamFetchTeamShares(String teamUuid) async {
       'GET',
       '/api/teams/shares?team_uuid=$teamUuid',
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return data['shares'] ?? [];
   } catch (e) {
     return [];
@@ -491,7 +491,7 @@ Future<Map<String, dynamic>> _apiTeamDeleteTeamShare(String shareCode) async {
       '/api/teams/shares/delete',
       body: {'share_code': shareCode},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -507,7 +507,7 @@ Future<Map<String, dynamic>> _apiTeamUpdateTeamShare({
       '/api/teams/shares/update',
       body: {'share_code': shareCode, 'is_active': isActive},
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -527,7 +527,7 @@ Future<Map<String, dynamic>> _apiTeamVerifyShareCode(
       body: body,
       includeAuth: false,
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -548,7 +548,7 @@ Future<Map<String, dynamic>> _apiTeamFetchShareData(
     final query = Uri(queryParameters: params).query;
     final url = '${ApiService._effectiveBaseUrl}/api/shares/$code/data?$query';
     final response = await ApiService._request('GET', url, includeAuth: false);
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -571,7 +571,7 @@ Future<Map<String, dynamic>> _apiTeamRequestJoinViaShare({
       },
       includeAuth: false,
     );
-    return jsonDecode(response.body);
+    return await decodeJsonOffload(response.body);
   } catch (e) {
     return {'success': false, 'error': e.toString()};
   }
@@ -592,7 +592,7 @@ Future<List<dynamic>> _apiTeamFetchItemHistory(
     );
 
     if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
+      final data = await decodeJsonOffload(response.body);
       combinedHistory.addAll(data['history'] ?? []);
     } else if (response.statusCode == 403 || response.statusCode == 404) {
       // 后端权限收紧后，这两种状态是业务态，不当作网络异常
@@ -663,7 +663,7 @@ Future<Map<String, dynamic>> _apiTeamRollbackItem(
       body: {'log_id': logId},
     );
 
-    final Map<String, dynamic> data = jsonDecode(response.body);
+    final Map<String, dynamic> data = await decodeJsonOffload(response.body);
     if (response.statusCode == 403 || response.statusCode == 404) {
       return {'success': false, 'error': data['error'] ?? '无权限或记录不存在，无法回滚'};
     }
@@ -696,7 +696,7 @@ Future<Map<String, dynamic>> _apiTeamResolveConflict({
       timeout: const Duration(seconds: 5),
     );
 
-    final result = jsonDecode(response.body);
+    final result = await decodeJsonOffload(response.body);
     if (response.statusCode == 200 && result['success'] == true) {
       return {'success': true};
     }
@@ -715,7 +715,7 @@ Future<bool> _apiTeamMarkNotificationsRead(List<int> ids) async {
       body: {'ids': ids},
       timeout: const Duration(seconds: 5),
     );
-    final data = jsonDecode(response.body);
+    final data = await decodeJsonOffload(response.body);
     return response.statusCode == 200 && data['success'] == true;
   } catch (_) {
     return false;

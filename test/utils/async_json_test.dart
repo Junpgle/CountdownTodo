@@ -2,6 +2,8 @@ import 'package:countdown_todo/utils/async_json.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  tearDownAll(() => disposeAsyncJsonWorker(onlyIfIdle: false));
+
   test(
     'decodeJsonOffload and encodeJsonOffload round-trip small payloads',
     () async {
@@ -50,6 +52,44 @@ void main() {
         decodeJsonOffload(malformed),
         throwsA(isA<FormatException>()),
       );
+    },
+  );
+
+  test(
+    'persistent worker handles concurrent offloads and respawns after dispose',
+    () async {
+      final largeItems = List.generate(
+        250,
+        (i) => <String, dynamic>{
+          'id': 'row-$i',
+          'payload': 'Concurrent worker verification padding #$i',
+        },
+      );
+      final encoded = await encodeJsonOffload(
+        largeItems,
+        estimatedItemCount: largeItems.length,
+      );
+      expect(
+        encoded.length,
+        greaterThanOrEqualTo(kAsyncJsonOffloadThresholdBytes),
+      );
+
+      final decodedList = await Future.wait([
+        decodeJsonOffload(encoded),
+        decodeJsonOffload(encoded),
+        decodeJsonOffload(encoded),
+      ]);
+      for (final result in decodedList) {
+        final list = result as List<dynamic>;
+        expect(list, hasLength(250));
+        expect((list.first as Map<String, dynamic>)['id'], 'row-0');
+      }
+
+      disposeAsyncJsonWorker(onlyIfIdle: false);
+
+      final respawned = await decodeJsonOffload(encoded) as List<dynamic>;
+      expect(respawned, hasLength(250));
+      expect((respawned.last as Map<String, dynamic>)['id'], 'row-249');
     },
   );
 }
