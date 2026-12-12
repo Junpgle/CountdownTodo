@@ -2361,6 +2361,9 @@ class MainActivity: FlutterActivity(), Shizuku.OnRequestPermissionResultListener
             }
         }
 
+        if (!flutterEngine.plugins.has(HuaweiWatchPlugin::class.java)) {
+            flutterEngine.plugins.add(HuaweiWatchPlugin())
+        }
         // 手环通信 Channel
         val bandChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BAND_CHANNEL)
         bandPlugin = BandCommunicationPlugin(this, bandChannel)

@@ -1,0 +1,25 @@
+<div class="screen">
+    <text class="caption hint">{{date}}</text>
+    <text class="caption clock">{{time}}</text>
+    <div class="row">
+        <div class="tile mint" onclick="todo">
+            <text class="caption name green">待办</text>
+            <text class="caption metric">{{pending}}</text>
+        </div>
+        <div class="tile blue" onclick="countdown">
+            <text class="caption name sky">倒计时</text>
+            <text class="caption metric">{{nearest}}</text>
+        </div>
+    </div>
+    <div class="row">
+        <div class="tile gold" onclick="course">
+            <text class="caption name yellow">课表</text>
+            <text class="caption metric">{{next}}</text>
+        </div>
+        <div class="tile rose" onclick="focus">
+            <text class="caption name pink">番茄钟</text>
+            <text class="caption metric">{{timer}}</text>
+        </div>
+    </div>
+    <text class="caption hint">{{source}}</text>
+</div>

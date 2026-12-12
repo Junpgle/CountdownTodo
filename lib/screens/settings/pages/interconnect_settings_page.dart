@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../utils/app_platform.dart';
 import '../../../utils/settings_navigation.dart';
 import '../../band_sync_screen.dart';
+import '../../huawei_watch_screen.dart';
 import '../../../services/band_sync_service.dart';
 import '../../../services/device_calendar_read_service.dart';
 import '../lan_sync_screen.dart';
@@ -41,6 +42,7 @@ class _InterconnectSettingsPageState extends State<InterconnectSettingsPage>
     'lan_sync': GlobalKey(),
     'mcp': GlobalKey(),
     'band_sync': GlobalKey(),
+    'huawei_watch': GlobalKey(),
     'calendar_sync': GlobalKey(),
     'calendar_read': GlobalKey(),
     'batch_tag': GlobalKey(),
@@ -242,6 +244,18 @@ class _InterconnectSettingsPageState extends State<InterconnectSettingsPage>
             );
           },
         ),
+        if (AppPlatform.isAndroid)
+          _buildFeatureCard(
+            id: 'huawei_watch',
+            icon: Icons.watch_rounded,
+            title: '华为手表',
+            subtitle: '同步待办、课表、倒计时和番茄钟',
+            onTap: () => openSettingsPage(
+              'huawei_watch',
+              const HuaweiWatchScreen(),
+              settings: const RouteSettings(name: '华为手表'),
+            ),
+          ),
         if (AppPlatform.isAndroid)
           _buildFeatureCard(
             id: 'band_sync',

@@ -1,0 +1,80 @@
+.screen {
+    width: 100%;
+    height: 100%;
+    background-color: #000000;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.caption {
+    text-align: center;
+    color: #F6F8FC;
+    font-size: 26px;
+}
+.hint {
+    width: 65%;
+    height: 38px;
+    color: #A1AEBF;
+    font-size: 22px;
+}
+.heading {
+    width: 66%;
+    height: 52px;
+    font-size: 34px;
+}
+.card {
+    width: 88%;
+    height: 40%;
+    background-color: #151B24;
+    border-radius: 44px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+}
+.title {
+    width: 94%;
+    height: 50px;
+    font-size: 34px;
+    text-overflow: ellipsis;
+    lines: 1;
+}
+.detail {
+    width: 90%;
+    height: 36px;
+    font-size: 23px;
+    color: #BECDDF;
+    text-overflow: ellipsis;
+    lines: 1;
+}
+.big {
+    width: 100%;
+    height: 78px;
+    font-size: 54px;
+}
+.controls {
+    width: 100%;
+    height: 84px;
+    align-items: center;
+    justify-content: center;
+}
+.arrow {
+    width: 74px;
+    height: 68px;
+    background-color: #202934;
+    border-radius: 34px;
+    font-size: 38px;
+}
+.action {
+    width: 38%;
+    height: 68px;
+    margin-left: 8px;
+    margin-right: 8px;
+    border-radius: 34px;
+    color: #07141B;
+}
+.home {
+    width: 42%;
+    height: 58px;
+    color: #B9C7D9;
+    font-size: 24px;
+}

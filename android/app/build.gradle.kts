@@ -60,6 +60,10 @@ android {
 
     defaultConfig {
         applicationId = "com.math_quiz.junpgle.com.math_quiz_app"
+        val wearFingerprint = providers.gradleProperty("cdtWearFingerprint").orNull.orEmpty()
+            .replace(":", "").uppercase()
+        require(wearFingerprint.isEmpty() || wearFingerprint.matches(Regex("[0-9A-F]{64}")))
+        buildConfigField("String", "WEAR_FINGERPRINT", "\"$wearFingerprint\"")
         minSdk = 26
         targetSdk = 37
         versionCode = versionCodeFromVersionName(flutter.versionName)
@@ -159,6 +163,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.huawei.hms:wearengine:5.0.2.306")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.10.5")

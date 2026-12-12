@@ -1,5 +1,9 @@
 allprojects {
     repositories {
+        maven {
+            url = uri("https://developer.huawei.com/repo/")
+            content { includeGroupByRegex("com[.]huawei([.].*)?") }
+        }
         maven { url = uri("https://maven.aliyun.com/repository/google") }
         google()
         mavenCentral()
