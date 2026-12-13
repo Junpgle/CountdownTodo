@@ -15,13 +15,19 @@ class HuaweiWatchSync {
   final _versions = <String, int>{};
   String? _user;
   String? _session;
+  Completer<bool>? _permission;
   Completer<void>? _ack;
   int _sequence = 0;
   bool _writing = false;
   bool _closed = false;
+  bool _connected = false;
 
   Future<void> close() async {
+    if (_closed) return;
     _closed = true;
+    if (_permission?.isCompleted == false) _permission!.complete(false);
+    _connected = false;
+    if (_user == null) return;
     _session = null;
     _bridge.setMethodCallHandler(null);
     await _bridge.invokeMethod<void>('close');
@@ -35,24 +41,61 @@ class HuaweiWatchSync {
     }
   }
 
-  Future<void> sync() async {
+  Future<String> connect() async {
     final user = await StorageService.getCurrentUsername();
     if (user == null || user.isEmpty) throw const FormatException('请先登录');
-    if (_closed) return;
+    if (_closed) throw StateError("closed");
     if (_writing) throw const FormatException('正在保存待办，请稍后重试');
     _session = null;
     _user = user;
     _versions.clear();
     _sequence = 0;
     _bridge.setMethodCallHandler(_receive);
-    await _bridge
+    final name = await _bridge
         .invokeMethod<String>('connect')
         .timeout(const Duration(seconds: 50));
+    if (_closed) throw StateError('closed');
+    if (name == null || name.trim().isEmpty) {
+      throw const FormatException('无法识别手表名称，请检查配对后重试');
+    }
+    _connected = true;
+    return name;
+  }
+
+  Future<void> sync() async {
+    final user = _user;
+    if (!_connected ||
+        user == null ||
+        user != await StorageService.getCurrentUsername() ||
+        _closed) {
+      throw const FormatException('连接或账号已变更，请重新连接');
+    }
+    if (_writing) throw const FormatException('正在保存待办，请稍后重试');
+    _session = null;
+    _versions.clear();
+    _sequence = 0;
+    final session = const Uuid().v4();
+    final permission = _permission = Completer<bool>();
+    _session = session;
+    _ack = null;
+    try {
+      await _send({'t': 'ask', 's': session});
+      if (!await permission.future.timeout(const Duration(seconds: 45))) {
+        throw const FormatException('手表未允许本次同步，请在手表首页重新确认。');
+      }
+    } on TimeoutException {
+      throw const FormatException('等候授权超时，请更新手表应用并停留在首页后重试。');
+    } finally {
+      _permission = null;
+      _session = null;
+    }
+    if (_closed || user != await StorageService.getCurrentUsername()) {
+      throw const FormatException('连接或账号已变更，请重新连接');
+    }
     final state = await _snapshot(user);
     if (_closed || user != await StorageService.getCurrentUsername()) {
       throw StateError('user changed');
     }
-    final session = const Uuid().v4();
     _session = session;
     final ack = _ack = Completer<void>();
     try {
@@ -77,6 +120,10 @@ class HuaweiWatchSync {
       return;
     }
     if (message is! Map || message['s'] != _session) return;
+    if (message['t'] == 'permission' && _permission?.isCompleted == false) {
+      _permission!.complete(message['allow'] == true);
+      return;
+    }
     if (message['t'] == 'ack') {
       if (_ack?.isCompleted == false) _ack!.complete();
       return;

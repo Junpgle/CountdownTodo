@@ -19,3 +19,6 @@
 -keep class * extends androidx.work.ListenableWorker { *; }
 -keep class * extends android.appwidget.AppWidgetProvider { *; }
 -keep class * extends android.content.BroadcastReceiver { *; }
+
+# Preserve Wear Engine service and parcelable names for Huawei Health IPC.
+-keep class com.huawei.wearengine.** { *; }

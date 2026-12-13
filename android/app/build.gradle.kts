@@ -60,6 +60,10 @@ android {
 
     defaultConfig {
         applicationId = "com.math_quiz.junpgle.com.math_quiz_app"
+        val phoneAppId = providers.gradleProperty("cdtHuaweiPhoneAppId").orNull.orEmpty().trim()
+        require(phoneAppId.all { it in '0'..'9' }) { "cdtHuaweiPhoneAppId must be a numeric Android APP ID" }
+        manifestPlaceholders["cdtHuaweiPhoneAppId"] = phoneAppId
+        buildConfigField("boolean", "HAS_HUAWEI_PHONE_APP_ID", phoneAppId.isNotEmpty().toString())
         val wearFingerprint = providers.gradleProperty("cdtWearFingerprint").orNull.orEmpty()
             .replace(":", "").uppercase()
         require(wearFingerprint.isEmpty() || wearFingerprint.matches(Regex("[0-9A-F]{64}")))

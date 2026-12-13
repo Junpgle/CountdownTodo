@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import com.huawei.wearengine.HiWear
+import com.huawei.wearengine.WearEngineException
 import com.huawei.wearengine.auth.AuthCallback
 import com.huawei.wearengine.auth.Permission
 import com.huawei.wearengine.device.Device
@@ -40,6 +41,13 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
     private fun connect(result: MethodChannel.Result) {
         close()
         val host = activity ?: return result.error("activity", "请重新打开同步页面", null)
+        if (!BuildConfig.HAS_HUAWEI_PHONE_APP_ID) {
+            return result.error(
+                "phone_app_id",
+                "此版本缺少华为 Android 应用 APP ID，请配置 cdtHuaweiPhoneAppId 并开通 Wear Engine 后重新构建",
+                null
+            )
+        }
         val fingerprint = BuildConfig.WEAR_FINGERPRINT
         if (fingerprint.isEmpty()) return result.error("sign", "请先配置手表签名证书指纹 cdtWearFingerprint", null)
         val session = epoch
@@ -54,10 +62,16 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
             }
         }
         main.postDelayed({ fail("连接超时，请检查华为运动健康和设备授权") }, 45000)
+        fun sdkFailure(stage: String, exception: Exception) {
+            val error = generateSequence<Throwable>(exception) { it.cause }
+                .take(5).filterIsInstance<WearEngineException>().firstOrNull()
+            val code = error?.errorCode?.toString() ?: exception.javaClass.simpleName
+            fail("$stage 失败（Wear Engine $code）")
+        }
         fun register(target: Device) {
             if (epoch != session) return
             val p2p = HiWear.getP2pClient(host)
-                .setPeerPkgName("com.math_quiz.junpgle.com.math_quiz_app")
+                .setPeerPkgName("com.junpgle.countdowntodo.wear")
                 .setPeerFingerPrint(fingerprint)
             val listener = Receiver { message ->
                 val bytes = message.data
@@ -75,7 +89,7 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
                 } else if (epoch != session) {
                     p2p.unregisterReceiver(listener)
                 }
-            }.addOnFailureListener { fail("注册失败，请检查手表应用和签名") }
+            }.addOnFailureListener { sdkFailure("注册手表消息接收器", it) }
         }
         HiWear.getAuthClient(host).requestPermission(object : AuthCallback {
             override fun onCancel() = fail("未授权设备访问")
@@ -86,10 +100,10 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
                         val targets = devices.filter { it.isConnected }
                         if (targets.size == 1) register(targets.first())
                         else fail("请在华为运动健康中仅连接目标手表后重试")
-                    }.addOnFailureListener { fail("无法读取配对设备") }
+                    }.addOnFailureListener { sdkFailure("读取配对设备", it) }
                 }
             }
-        }, Permission.DEVICE_MANAGER).addOnFailureListener { fail("请安装或更新华为运动健康并检查 Wear Engine 授权") }
+        }, Permission.DEVICE_MANAGER).addOnFailureListener { sdkFailure("请求设备管理授权", it) }
     }
 
     private fun send(text: String, result: MethodChannel.Result) {
