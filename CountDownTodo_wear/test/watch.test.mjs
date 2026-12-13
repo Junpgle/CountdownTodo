@@ -29,7 +29,7 @@ function page(name, snapshot, memory) {
         read(key, fallback, ok) { ok(memory[key] ?? fallback); },
         write(key, value, ok) { memory[key] = structuredClone(value); ok(); }
     };
-    const view = Function('model', 'snapshot', 'store', 'setInterval', js)(model, snapshot, store, () => 0);
+    const view = Function('model', 'snapshot', 'store', 'setInterval', 'data', js)(model, snapshot, store, () => 0, snapshot);
     return Object.assign(view, view.data);
 }
 test('todo completion and undo survive page recreation', () => {
@@ -82,7 +82,7 @@ test('unavailable storage still permits browsing and retry without overwriting r
 });
 
 const createLink = Function(source('common/link.js').replace('export default', 'return'))();
-function mockPhone() {
+function mockPhone(approve = true) {
     const sent = [];
     const s = 'a'.repeat(36);
     let listen;
@@ -95,6 +95,12 @@ function mockPhone() {
         listen({bundleName, message: JSON.stringify({s, ...packet})});
     }
     const body = JSON.stringify({todo: [{id: 'one', title: '真实待办'}], countdown: [], course: []});
+    link.home = true;
+    if (approve) {
+        receive({t:'ask'});
+        link.answer(true);
+        sent.length = 0;
+    }
     return {s, link, sent, receive, body};
 }
 
@@ -139,4 +145,131 @@ test('phone todo UI waits for matching acknowledgement and preserves state on re
 test('phone focus handles paused countdown and count up', () => {
     assert.equal(model.phoneClock({end:70000,paused:true,at:10000},20000),'01:00');
     assert.equal(model.phoneClock({up:true,start:5000},70000),'01:05');
+});
+
+test('home shows phone state and compact countdown without leaking sample counts', () => {
+    const view = page('index', {todo:[], countdown:[], course:[], sample:true}, {});
+    const snapshot = {todo:[{id:'one'}], countdown:[{targetDate:Date.now()}], course:[],
+        focus:{paused:true}, received:Date.now()};
+    view.$app = {link:{snapshot, status:'手机数据'}};
+    view.onShow();
+    assert.equal(view.timer,'已暂停');
+    assert.equal(view.nearest,'今天');
+    assert.equal(view.pending,'1 项');
+    assert.match(view.source,/同步于/);
+    view.onHide();
+});
+
+test('incoming snapshot replaces open todo, including empty list and late teardown', () => {
+    const {link, receive, body} = mockPhone();
+    const view = page('todo',{todo:[{id:'local',title:'示例'}]},{});
+    view.$app = {link};
+    view.onInit();
+    view.onShow();
+    receive({t:'part', i:0, count:1, body});
+    assert.equal(view.title,'真实待办');
+    receive({t:'ask',s:'b'.repeat(36)});
+    link.answer(true);
+    receive({t:'part', s:'b'.repeat(36), i:0, count:1, body:'{"todo":[],"countdown":[],"course":[]}'});
+    assert.equal(view.title,'暂无待办');
+    assert.equal(view.action,'');
+    const next = () => {};
+    link.onSnapshot = next;
+    view.onDestroy();
+    assert.equal(link.onSnapshot,next);
+});
+
+test('countdown drops stale labels when phone clears events', () => {
+    const view = page('countdown',{countdown:[{title:'旧日期',targetDate:Date.now()}]},{});
+    const link = {};
+    view.$app = {link};
+    view.onShow();
+    assert.equal(view.label,'就是今天');
+    link.snapshot = {countdown:[]};
+    link.onSnapshot(link.snapshot);
+    assert.equal(view.label,'');
+    assert.equal(view.date,'');
+    view.onHide();
+    assert.equal(link.onSnapshot,null);
+});
+
+test('course view skips ended courses on entry and allows browsing back', () => {
+    const weekday = new Date().getDay() || 7;
+    const view = page('course',{course:[
+        {weekday,name:'旧课',startTime:'00:00',endTime:'00:00'},
+        {weekday,name:'下一课',startTime:'23:59',endTime:'24:00'}
+    ]},{});
+    view.onShow();
+    assert.equal(view.title,'下一课');
+    view.prev();
+    assert.equal(view.title,'旧课');
+    view.onHide();
+});
+
+test('remote focus can be refreshed and return to local timer after expiry', () => {
+    const view = page('pomodoro',{},{});
+    const link = {};
+    view.$app = {link};
+    view.onShow();
+    link.snapshot = {focus:{end:Date.now()-1000}};
+    link.onSnapshot(link.snapshot);
+    assert.equal(view.info,'本轮结束');
+    view.toggle();
+    assert.equal(view.clock,'25:00');
+    assert.equal(view.action,'开始');
+    view.onDestroy();
+});
+
+test('home asks before receiving and can clear a one-time snapshot', () => {
+    const {link, sent, receive, body} = mockPhone(false);
+    const view = page('index', {todo:[], countdown:[], course:[], sample:true}, {});
+    view.$app = {link};
+    const part = {t:'part', i:0, count:1, body};
+    view.onShow();
+    try {
+        receive(part);
+        assert.equal(link.snapshot,null);
+        receive({t:'ask'});
+        view.refresh();
+        assert.equal(view.asking,true);
+        view.deny();
+        assert.equal(sent[0].allow,false);
+        receive(part);
+        assert.equal(link.snapshot,null);
+        receive({t:'ask'});
+        view.refresh();
+        view.allow();
+        assert.equal(sent[1].allow,true);
+        receive({...part,s:'c'.repeat(36)});
+        receive(part,'com.math_quiz.junpgle.com.math_quiz_app');
+        assert.equal(link.snapshot,null);
+        receive(part);
+        view.refresh();
+        assert.equal(view.pending,'1 项');
+        view.manage();
+        assert.equal(view.clearing,true);
+        view.erase();
+        receive(part);
+        assert.equal(link.snapshot,null);
+        assert.equal(view.source,'示例数据');
+        assert.equal(view.pending,'暂无待办');
+    } finally { view.onHide(); }
+});
+
+test('hidden home and expired requests deny access', () => {
+    const {link, sent, receive, body} = mockPhone(false);
+    link.home = false;
+    receive({t:'ask'});
+    assert.equal(sent[0].allow,false);
+    link.home = true;
+    receive({t:'ask'});
+    const now = Date.now;
+    try {
+        Date.now = () => now() + 41000;
+        link.tick();
+        assert.equal(link.asking,false);
+        assert.equal(sent[1].allow,false);
+        receive({t:'part',i:0,count:1,body});
+        assert.equal(link.snapshot,null);
+    } finally { Date.now = now; }
 });

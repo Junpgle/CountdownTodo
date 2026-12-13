@@ -20,13 +20,36 @@ export default {
         this.showItem();
         this.loadChanges();
     },
+    onShow() {
+        const refresh = data => {
+            const previous = rows[this.index];
+            rows = data.todo;
+            changes = {};
+            this.busy = false;
+            this.ready = true;
+            this.index = 0;
+            if (previous) {
+                for (let i = 0; i < rows.length; i++) {
+                    if (rows[i].id === previous.id) this.index = i;
+                }
+            }
+            this.showItem();
+        };
+        model.observe(this, refresh);
+        if (link && link.snapshot && rows !== link.snapshot.todo) refresh(link.snapshot);
+    },
+    onHide() { model.detach(this); },
+    onDestroy() { model.detach(this); },
     loadChanges() {
+        if (!rows.length) return;
         this.action = '读取中';
         store.read('todos', {}, value => {
+            if (link && link.snapshot) return;
             changes = value;
             this.ready = true;
             this.showItem();
         }, () => {
+            if (link && link.snapshot) return;
             this.action = '重试读取';
             this.status = '完成记录不可用';
         });
@@ -34,6 +57,7 @@ export default {
     showItem() {
         const row = rows[this.index];
         if (!row) {
+            this.counter = this.status = this.note = this.due = this.action = '';
             this.title = '暂无待办';
             return;
         }
@@ -45,6 +69,7 @@ export default {
         const end = new Date(row.endDate);
         this.due = row.endDate && !isNaN(end.getTime()) ?
             '截止 ' + model.dateLabel(end) + ' ' + model.clock(end) : '';
+        if (this.ready && !done && this.due && end.getTime() < Date.now()) this.status = '已逾期';
         if (this.ready) this.action = done ? '撤销完成' : '完成';
     },
     toggle() {
@@ -73,9 +98,11 @@ export default {
         changes[key] = !old;
         this.busy = true;
         store.write('todos', changes, () => {
+            if (link && link.snapshot) return;
             this.busy = false;
             this.showItem();
         }, () => {
+            if (link && link.snapshot) return;
             changes[key] = old;
             this.busy = false;
             this.status = '保存失败，请重试';

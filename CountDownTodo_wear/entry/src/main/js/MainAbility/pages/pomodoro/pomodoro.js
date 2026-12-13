@@ -14,8 +14,12 @@ function reset(mode) {
 export default {
     data: {counter: '本地计时', clock: '--:--', phase: '', info: '', action: '', busy: true},
     onShow() {
+        model.observe(this, () => this.loadTimer());
+        this.loadTimer();
+    },
+    loadTimer(localOnly) {
         const link = model.watchLink(this);
-        remote = link && link.snapshot && link.snapshot.focus;
+        remote = !localOnly && link && link.snapshot && link.snapshot.focus;
         if (remote) {
             this.busy = true;
             this.tick();
@@ -23,17 +27,19 @@ export default {
             interval = setInterval(() => this.tick(), 1000);
             return;
         }
+        this.counter = '本地计时';
         this.busy = true;
         store.read('timer', reset(0), value => {
+            if (remote) return;
             timer = value;
             this.busy = false;
             this.tick();
-        }, () => { this.info = '读取失败'; });
+        }, () => { if (!remote) this.info = '读取失败'; });
         clearInterval(interval);
         interval = setInterval(() => this.tick(), 1000);
     },
-    onHide() { clearInterval(interval); },
-    onDestroy() { clearInterval(interval); },
+    onHide() { model.detach(this); clearInterval(interval); },
+    onDestroy() { model.detach(this); clearInterval(interval); },
     tick() {
         if (remote) {
             this.counter = '手机计时';
@@ -41,6 +47,10 @@ export default {
             this.clock = model.phoneClock(remote, Date.now());
             this.info = remote.title || '自由专注';
             this.action = remote.paused ? '已暂停' : '仅查看';
+            if (!remote.up && !remote.paused && remote.end <= Date.now()) {
+                this.info = '本轮结束';
+                this.action = '本地计时';
+            }
             return;
         }
         if (this.busy) return;
@@ -54,6 +64,7 @@ export default {
     save(value) {
         this.busy = true;
         store.write('timer', value, () => {
+            if (remote) return;
             timer = value;
             this.busy = false;
             this.counter = '本地计时';
@@ -64,6 +75,10 @@ export default {
         });
     },
     toggle() {
+        if (remote && this.action === '本地计时') {
+            this.loadTimer(true);
+            return;
+        }
         if (this.busy) return;
         const now = Date.now();
         const left = model.remaining(timer, now);

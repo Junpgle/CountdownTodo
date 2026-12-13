@@ -1,10 +1,10 @@
 {
   "app": {
-    "bundleName": "com.math_quiz.junpgle.com.math_quiz_app",
+    "bundleName": "com.junpgle.countdowntodo.wear",
     "vendor": "example",
     "version": {
-      "code": 1000000,
-      "name": "1.0.0"
+      "code": 1000001,
+      "name": "1.0.1"
     }
   },
   "deviceConfig": {},

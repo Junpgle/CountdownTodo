@@ -1,4 +1,5 @@
 <div class="screen">
+    <div class="screen" if="{{!asking && !clearing}}">
     <text class="caption hint">{{date}}</text>
     <text class="caption clock">{{time}}</text>
     <div class="row">
@@ -21,5 +22,21 @@
             <text class="caption metric">{{timer}}</text>
         </div>
     </div>
-    <text class="caption hint">{{source}}</text>
+    <text class="caption hint" onclick="manage">{{source}}</text>
+    </div>
+    <div class="screen" if="{{asking}}">
+        <text class="caption hint">CountDownTodo</text>
+        <text class="caption heading">接收手机数据？</text>
+        <text class="caption detail">待办、倒计时、课表和番茄钟</text>
+        <text class="caption detail">可在手表上更改待办状态</text>
+        <text class="caption consent mint green" onclick="allow">允许本次</text>
+        <text class="caption home" onclick="deny">拒绝</text>
+    </div>
+    <div class="screen" if="{{clearing}}">
+        <text class="caption heading">清除同步数据？</text>
+        <text class="caption detail">仅清除手表上的手机数据</text>
+        <text class="caption detail">手机内容不会被删除</text>
+        <text class="caption consent rose pink" onclick="erase">清除数据</text>
+        <text class="caption home" onclick="back">取消</text>
+    </div>
 </div>

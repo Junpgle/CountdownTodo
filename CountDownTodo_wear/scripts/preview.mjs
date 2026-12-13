@@ -38,6 +38,12 @@ const router = {replace({uri}) { show(uri.split('/')[1]); }};
 const main = document.querySelector('main');
 let view, bindings;
 function draw() {
+    if (view.asking !== undefined) {
+        const panels = main.querySelectorAll('[if]');
+        [!view.asking && !view.clearing, view.asking, view.clearing].forEach((visible, i) => {
+            panels[i].style.display = visible ? 'flex' : 'none';
+        });
+    }
     for (const [el,key] of bindings) el.textContent = view[key];
 }
 function show(name) {

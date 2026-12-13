@@ -73,4 +73,17 @@ function watchLink(page) {
     return app && (app.link || (app.$def && app.$def.link));
 }
 
-export default {watchLink, phoneClock, clock, dateLabel, events, courses, remaining, duration, done};
+// Only the visible page observes phone transfers. Ignore late teardown of a replaced page.
+function observe(page, refresh) {
+    const link = watchLink(page);
+    if (!link) return;
+    page.snapshotListener = refresh;
+    link.onSnapshot = refresh;
+}
+
+function detach(page) {
+    const link = watchLink(page);
+    if (link && link.onSnapshot === page.snapshotListener) link.onSnapshot = null;
+}
+
+export default {observe, detach, watchLink, phoneClock, clock, dateLabel, events, courses, remaining, duration, done};
