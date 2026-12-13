@@ -152,6 +152,37 @@ void main() {
     expect(builds, isNotEmpty);
   });
 
+  testWidgets('completed container transition reveals content on remount', (
+    tester,
+  ) async {
+    final controller = await setupLazy(tester, lazyLoad: true);
+    addTearDown(controller.dispose);
+    controller.value = 1;
+    const page = Text('课表');
+    final route = ContainerTransformRoute<void>(
+      page: page,
+      sourceRect: const Rect.fromLTWH(40, 40, 120, 80),
+      sourceColor: Colors.blue,
+      placeholderIcon: Icons.calendar_month_rounded,
+    );
+    addTearDown(route.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => route.buildTransitions(
+            context,
+            controller,
+            kAlwaysDismissedAnimation,
+            page,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('课表'), findsOneWidget);
+    expect(find.byIcon(Icons.calendar_month_rounded), findsNothing);
+  });
+
   testWidgets('container transform reveals its page (smoke)', (tester) async {
     await setupLazy(tester, lazyLoad: true);
     final builds = <int>[];
