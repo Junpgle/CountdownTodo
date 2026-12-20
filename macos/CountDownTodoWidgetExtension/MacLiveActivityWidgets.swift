@@ -20,21 +20,28 @@ private struct TightTimerView: View {
     let mode: Mode
     let fontSize: CGFloat
     let weight: Font.Weight
+    let widthBucket: Int
 
     private var font: Font {
         .system(size: fontSize, weight: weight, design: .rounded)
     }
 
     private var widthTemplate: String {
+        if widthBucket >= 2 {
+            return "88:88:88"
+        }
+        if widthBucket == 1 {
+            return "8:88:88"
+        }
         switch mode {
         case .paused(let text):
             return text.isEmpty ? "00:00" : text
         case .countdown(_, let end):
             let remaining = max(0, end.timeIntervalSinceNow)
-            return remaining >= 3600 ? "8:88:88" : "88:88"
+            return remaining >= 36000 ? "88:88:88" : (remaining >= 3600 ? "8:88:88" : "88:88")
         case .countUp(let start):
             let elapsed = max(0, Date().timeIntervalSince(start))
-            return elapsed >= 3600 ? "8:88:88" : "88:88"
+            return elapsed >= 36000 ? "88:88:88" : (elapsed >= 3600 ? "8:88:88" : "88:88")
         }
     }
 
@@ -62,6 +69,7 @@ private struct TightTimerView: View {
                 .font(font)
                 .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
                 .multilineTextAlignment(.trailing)
             }
             .fixedSize()
@@ -298,7 +306,12 @@ private struct FocusTimerText: View {
                 return .countUp(start: state.startDate)
             }
         }()
-        TightTimerView(mode: mode, fontSize: fontSize, weight: weight)
+        TightTimerView(
+            mode: mode,
+            fontSize: fontSize,
+            weight: weight,
+            widthBucket: state.timerWidthBucket
+        )
     }
 }
 

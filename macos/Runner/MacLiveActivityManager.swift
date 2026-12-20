@@ -13,7 +13,12 @@ import ActivityKit
 final class MacLiveActivityManager {
     static let shared = MacLiveActivityManager()
 
-    private var isEnabled: Bool = false
+    private var isUserEnabled: Bool = false
+    private var autoSwitchWithIsland: Bool = false
+    private var isIslandCurrentlyVisible: Bool = true
+    private var isEnabled: Bool {
+        autoSwitchWithIsland ? !isIslandCurrentlyVisible : isUserEnabled
+    }
     private weak var flutterChannel: FlutterMethodChannel?
     private var latestPomodoroArgs: [String: Any]?
     private var latestOngoingArgs: [String: Any]?
@@ -28,6 +33,7 @@ final class MacLiveActivityManager {
     private var clipboardMonitorTimer: Timer?
     private var clipboardDismissTimer: Timer?
     private var ongoingMinuteTimer: Timer?
+    private var focusBoundaryTimer: Timer?
     private var lastClipboardChangeCount: Int = -1
     private var lastClipboardURLString: String = ""
     private var isClipboardAlertVisible: Bool = false
@@ -119,23 +125,44 @@ final class MacLiveActivityManager {
     }
 
     func setEnabled(_ enabled: Bool) {
+        configure(enabled: enabled, autoSwitchWithIsland: autoSwitchWithIsland)
+    }
+
+    func configure(enabled: Bool, autoSwitchWithIsland: Bool) {
         runOnMain { [weak self] in
             guard let self = self else { return }
-            self.isEnabled = enabled
-            if !enabled {
-                self.stopClipboardMonitoring()
-                self.endAllActivitiesOnMain()
-            } else {
-                self.startClipboardMonitoring()
-                if let pomodoroArgs = self.latestPomodoroArgs {
-                    self.reconcilePomodoroOnMain(args: pomodoroArgs)
-                }
-                if let ongoingArgs = self.latestOngoingArgs {
-                    self.reconcileOngoingOnMain(args: ongoingArgs)
-                }
-                if let reminder = self.currentReminder {
-                    self.showReminderAlertOnMain(reminder)
-                }
+            let wasEnabled = self.isEnabled
+            self.isUserEnabled = enabled
+            self.autoSwitchWithIsland = autoSwitchWithIsland
+            self.reconcileEffectiveEnablementOnMain(wasEnabled: wasEnabled)
+        }
+    }
+
+    func setIslandVisible(_ visible: Bool) {
+        runOnMain { [weak self] in
+            guard let self = self else { return }
+            let wasEnabled = self.isEnabled
+            self.isIslandCurrentlyVisible = visible
+            self.reconcileEffectiveEnablementOnMain(wasEnabled: wasEnabled)
+        }
+    }
+
+    private func reconcileEffectiveEnablementOnMain(wasEnabled: Bool) {
+        let nowEnabled = isEnabled
+        guard nowEnabled != wasEnabled else { return }
+        if !nowEnabled {
+            stopClipboardMonitoring()
+            endAllActivitiesOnMain()
+        } else {
+            startClipboardMonitoring()
+            if let pomodoroArgs = latestPomodoroArgs {
+                reconcilePomodoroOnMain(args: pomodoroArgs)
+            }
+            if let ongoingArgs = latestOngoingArgs {
+                reconcileOngoingOnMain(args: ongoingArgs)
+            }
+            if let reminder = currentReminder {
+                showReminderAlertOnMain(reminder)
             }
         }
     }
@@ -150,6 +177,7 @@ final class MacLiveActivityManager {
                 "supported": true,
                 "systemEnabled": systemEnabled,
                 "enabled": isEnabled,
+                "autoSwitchWithIsland": autoSwitchWithIsland,
                 "focusActive": focusActive,
                 "ongoingActive": ongoingActive,
             ]
@@ -159,6 +187,7 @@ final class MacLiveActivityManager {
             "supported": false,
             "systemEnabled": false,
             "enabled": false,
+            "autoSwitchWithIsland": false,
             "focusActive": false,
             "ongoingActive": false,
         ]
@@ -366,8 +395,10 @@ final class MacLiveActivityManager {
         let startDate: Date
         let endDate: Date?
         let pausedDisplayText: String
+        let timerWidthBucket: Int
 
         if isPaused {
+            cancelFocusBoundaryTimer()
             let referenceMs = pausedAtMs > 0 ? pausedAtMs : (pauseStartMs > 0 ? pauseStartMs : nowMs)
             if isCountdown {
                 let remainingMs = max(0, targetEndMs - referenceMs + accumulatedMs)
@@ -380,7 +411,15 @@ final class MacLiveActivityManager {
                 startDate = now.addingTimeInterval(-Double(elapsedMs) / 1000.0)
                 endDate = nil
             }
+            if pausedDisplayText.count <= 5 {
+                timerWidthBucket = 0
+            } else if pausedDisplayText.count <= 7 {
+                timerWidthBucket = 1
+            } else {
+                timerWidthBucket = 2
+            }
         } else if isCountdown {
+            cancelFocusBoundaryTimer()
             guard targetEndMs > nowMs else {
                 endFocusActivitiesOnMain()
                 return
@@ -397,8 +436,11 @@ final class MacLiveActivityManager {
             startDate = min(derivedStart, targetEnd)
             endDate = targetEnd
             pausedDisplayText = ""
+            let remainingSeconds = max(0, (targetEndMs - nowMs) / 1000)
+            timerWidthBucket = remainingSeconds >= 36000 ? 2 : (remainingSeconds >= 3600 ? 1 : 0)
         } else {
             let elapsedMs = max(0, nowMs - sessionStartMs - accumulatedMs)
+            let elapsedSeconds = Double(elapsedMs) / 1000.0
             let effectiveStartMs = sessionStartMs > 0
                 ? (sessionStartMs + accumulatedMs)
                 : (nowMs - elapsedMs)
@@ -406,6 +448,18 @@ final class MacLiveActivityManager {
             startDate = min(candidateStart, now)
             endDate = nil
             pausedDisplayText = ""
+            // Use a 1s lead so the boundary refresh fires slightly before 1:00:00 / 10:00:00
+            // and expands the archived hidden template before the extra digit appears.
+            if elapsedSeconds >= 35999 {
+                timerWidthBucket = 2
+                cancelFocusBoundaryTimer()
+            } else if elapsedSeconds >= 3599 {
+                timerWidthBucket = 1
+                scheduleFocusBoundaryTimer(after: max(1.0, 36000.0 - elapsedSeconds - 0.5))
+            } else {
+                timerWidthBucket = 0
+                scheduleFocusBoundaryTimer(after: max(1.0, 3600.0 - elapsedSeconds - 0.5))
+            }
         }
 
         let state = CountDownTodoFocusAttributes.ContentState(
@@ -421,7 +475,8 @@ final class MacLiveActivityManager {
             isRemote: isRemote,
             sourceDeviceName: sourceDeviceName,
             tagNames: tagNames,
-            note: note
+            note: note,
+            timerWidthBucket: timerWidthBucket
         )
 
         let existing = Activity<CountDownTodoFocusAttributes>.activities
@@ -464,6 +519,7 @@ final class MacLiveActivityManager {
     }
 
     private func endFocusActivitiesOnMain() {
+        cancelFocusBoundaryTimer()
         #if canImport(ActivityKit)
         guard #available(macOS 27.3, *) else { return }
         lastFocusStateBox = nil
@@ -475,6 +531,23 @@ final class MacLiveActivityManager {
             }
         }
         #endif
+    }
+
+    private func scheduleFocusBoundaryTimer(after delay: TimeInterval) {
+        cancelFocusBoundaryTimer()
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            guard let self = self else { return }
+            self.focusBoundaryTimer = nil
+            guard self.isEnabled, let args = self.latestPomodoroArgs else { return }
+            self.reconcilePomodoroOnMain(args: args)
+        }
+        focusBoundaryTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func cancelFocusBoundaryTimer() {
+        focusBoundaryTimer?.invalidate()
+        focusBoundaryTimer = nil
     }
 
     private func reconcileOngoingOnMain(args: [String: Any]) {

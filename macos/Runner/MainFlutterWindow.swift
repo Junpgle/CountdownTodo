@@ -209,7 +209,11 @@ class MainFlutterWindow: NSWindow {
       case "configureLiveActivities":
         let args = call.arguments as? [String: Any]
         let enabled = args?["enabled"] as? Bool ?? false
-        MacLiveActivityManager.shared.setEnabled(enabled)
+        let autoSwitchWithIsland = args?["autoSwitchWithIsland"] as? Bool ?? false
+        MacLiveActivityManager.shared.configure(
+          enabled: enabled,
+          autoSwitchWithIsland: autoSwitchWithIsland
+        )
         result(true)
       case "getLiveActivitiesStatus":
         result(MacLiveActivityManager.shared.getStatus())

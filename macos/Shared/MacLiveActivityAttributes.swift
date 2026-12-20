@@ -18,6 +18,7 @@ public struct CountDownTodoFocusAttributes: ActivityAttributes {
         public let sourceDeviceName: String
         public let tagNames: [String]
         public let note: String
+        public let timerWidthBucket: Int
 
         public init(
             phase: String,
@@ -32,7 +33,8 @@ public struct CountDownTodoFocusAttributes: ActivityAttributes {
             isRemote: Bool,
             sourceDeviceName: String,
             tagNames: [String] = [],
-            note: String = ""
+            note: String = "",
+            timerWidthBucket: Int = 0
         ) {
             self.phase = phase
             self.mode = mode
@@ -47,6 +49,7 @@ public struct CountDownTodoFocusAttributes: ActivityAttributes {
             self.sourceDeviceName = sourceDeviceName
             self.tagNames = tagNames
             self.note = note
+            self.timerWidthBucket = timerWidthBucket
         }
     }
 
