@@ -23,6 +23,7 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
     // 0. 清理阶段：强制移除所有虚表和触发器，确保状态干净
     final cleanups = [
       'DROP TRIGGER IF EXISTS todos_after_insert',
+      'DROP TRIGGER IF EXISTS todos_after_insert_deleted',
       'DROP TRIGGER IF EXISTS todos_after_update',
       'DROP TRIGGER IF EXISTS todos_after_delete',
       'DROP TRIGGER IF EXISTS todos_after_soft_delete',
@@ -127,7 +128,15 @@ mixin _DatabaseHelperSearchMixin on _DatabaseHelperBase {
     await db.execute('''
       CREATE TRIGGER IF NOT EXISTS todos_after_insert
       AFTER INSERT ON todos WHEN new.is_deleted = 0 BEGIN
+        DELETE FROM todos_fts WHERE uuid = new.uuid;
         INSERT INTO todos_fts(uuid, content, remark, team_name) VALUES (new.uuid, new.content, new.remark, new.team_name);
+      END;
+    ''');
+
+    await db.execute('''
+      CREATE TRIGGER IF NOT EXISTS todos_after_insert_deleted
+      AFTER INSERT ON todos WHEN new.is_deleted != 0 BEGIN
+        DELETE FROM todos_fts WHERE uuid = new.uuid;
       END;
     ''');
 

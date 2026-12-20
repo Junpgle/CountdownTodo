@@ -228,4 +228,73 @@ void main() {
       hasLength(2),
     );
   });
+
+  test(
+    'ConflictAlgorithm.replace keeps todos_fts free of stale or deleted rows',
+    () async {
+      const username = 'stage2-fts-replace-user';
+      SharedPreferences.setMockInitialValues({'current_login_user': username});
+      final db = await DatabaseHelper.instance.databaseForUser(username);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      const todoUuid = 'todo-replace-fts';
+
+      await db.insert('todos', {
+        'uuid': todoUuid,
+        'content': '旧版本待办索引内容',
+        'remark': '初版备注信息',
+        'is_completed': 0,
+        'is_deleted': 0,
+        'version': 1,
+        'created_at': now,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      expect(
+        (await DatabaseHelper.instance.searchTodos('旧版本待办'))
+            .map((r) => r['uuid']),
+        [todoUuid],
+      );
+
+      await db.insert('todos', {
+        'uuid': todoUuid,
+        'content': '更新后的全新内容',
+        'remark': '新版备注',
+        'is_completed': 0,
+        'is_deleted': 0,
+        'version': 2,
+        'created_at': now,
+        'updated_at': now + 1000,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      expect(await DatabaseHelper.instance.searchTodos('旧版本待办'), isEmpty);
+      expect(
+        (await DatabaseHelper.instance.searchTodos('更新后的全'))
+            .map((r) => r['uuid']),
+        [todoUuid],
+      );
+      final afterReplaceRows = await db.rawQuery(
+        'SELECT COUNT(*) AS cnt FROM todos_fts WHERE uuid = ?',
+        [todoUuid],
+      );
+      expect((afterReplaceRows.first['cnt'] as num).toInt(), 1);
+
+      await db.insert('todos', {
+        'uuid': todoUuid,
+        'content': '更新后的全新内容',
+        'remark': '新版备注',
+        'is_completed': 0,
+        'is_deleted': 1,
+        'version': 3,
+        'created_at': now,
+        'updated_at': now + 2000,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      expect(await DatabaseHelper.instance.searchTodos('更新后的全'), isEmpty);
+      final afterDeleteRows = await db.rawQuery(
+        'SELECT COUNT(*) AS cnt FROM todos_fts WHERE uuid = ?',
+        [todoUuid],
+      );
+      expect((afterDeleteRows.first['cnt'] as num).toInt(), 0);
+    },
+  );
 }
