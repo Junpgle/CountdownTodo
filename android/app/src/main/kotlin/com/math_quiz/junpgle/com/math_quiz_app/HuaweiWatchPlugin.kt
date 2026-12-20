@@ -24,6 +24,8 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
     private var client: P2pClient? = null
     private var device: Device? = null
     private var receiver: Receiver? = null
+    private var pendingConnect: MethodChannel.Result? = null
+    private var connectTimeout: Runnable? = null
     private var epoch = 0
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -52,16 +54,25 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
         if (fingerprint.isEmpty()) return result.error("sign", "请先配置手表签名证书指纹 cdtWearFingerprint", null)
         val session = epoch
         var finished = false
+        pendingConnect = result
+        fun clearTimeout() {
+            connectTimeout?.let(main::removeCallbacks)
+            connectTimeout = null
+        }
         fun fail(reason: String) {
             main.post {
                 if (!finished && epoch == session) {
                     finished = true
+                    clearTimeout()
+                    pendingConnect = null
                     close()
                     result.error("wear", reason, null)
                 }
             }
         }
-        main.postDelayed({ fail("连接超时，请检查华为运动健康和设备授权") }, 45000)
+        val timeout = Runnable { fail("连接超时，请检查华为运动健康和设备授权") }
+        connectTimeout = timeout
+        main.postDelayed(timeout, 45000)
         fun sdkFailure(stage: String, exception: Exception) {
             val error = generateSequence<Throwable>(exception) { it.cause }
                 .take(5).filterIsInstance<WearEngineException>().firstOrNull()
@@ -82,12 +93,16 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
             client = p2p
             receiver = listener
             p2p.registerReceiver(target, listener).addOnSuccessListener {
-                if (epoch == session && !finished) {
-                    finished = true
-                    device = target
-                    result.success(target.name)
-                } else if (epoch != session) {
-                    p2p.unregisterReceiver(listener)
+                main.post {
+                    if (epoch == session && !finished) {
+                        finished = true
+                        clearTimeout()
+                        pendingConnect = null
+                        device = target
+                        result.success(target.name)
+                    } else if (epoch != session) {
+                        p2p.unregisterReceiver(listener)
+                    }
                 }
             }.addOnFailureListener { sdkFailure("注册手表消息接收器", it) }
         }
@@ -108,26 +123,35 @@ class HuaweiWatchPlugin : FlutterPlugin, ActivityAware {
 
     private fun send(text: String, result: MethodChannel.Result) {
         val target = device ?: return result.error("offline", "请重新连接手表", null)
+        val p2p = client ?: return result.error("offline", "请重新连接手表", null)
         val payload = Message.Builder().setPayload(text.toByteArray()).build()
         var finished = false
+        lateinit var timeout: Runnable
         fun finish(code: Int) {
             main.post {
                 if (!finished) {
                     finished = true
+                    main.removeCallbacks(timeout)
                     // Delivery is confirmed separately by the watch's application ACK.
                     result.success(code)
                 }
             }
         }
-        client!!.send(target, payload, object : SendCallback {
+        timeout = Runnable { finish(-1) }
+        p2p.send(target, payload, object : SendCallback {
             override fun onSendProgress(progress: Long) = Unit
             override fun onSendResult(code: Int) = finish(code)
         }).addOnFailureListener { finish(-1) }
-        main.postDelayed({ finish(-1) }, 8000)
+        main.postDelayed(timeout, 8000)
     }
 
     private fun close() {
         epoch++
+        connectTimeout?.let(main::removeCallbacks)
+        connectTimeout = null
+        val pending = pendingConnect
+        pendingConnect = null
+        pending?.error("cancelled", "已取消连接", null)
         receiver?.let { client?.unregisterReceiver(it) }
         receiver = null
         device = null

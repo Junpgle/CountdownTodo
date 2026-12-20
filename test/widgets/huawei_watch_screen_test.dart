@@ -98,4 +98,22 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(watch.closed, isTrue);
   });
+
+  testWidgets('cancel while sending closes sync and ignores late ack', (
+    tester,
+  ) async {
+    final watch = _Watch()..device.complete('GT 6 Pro');
+    await _showWatch(tester, () => watch);
+    await tap(tester, '同意并查找手表');
+    await tester.pumpAndSettle();
+    await tap(tester, '确认并同步');
+    expect(find.text('取消同步'), findsOneWidget);
+    await tap(tester, '取消同步');
+    expect(watch.closed, isTrue);
+    expect(find.text('同意并查找手表'), findsOneWidget);
+    watch.ack.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('同意并查找手表'), findsOneWidget);
+    expect(find.text('再次同步'), findsNothing);
+  });
 }

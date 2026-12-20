@@ -159,8 +159,11 @@ class _HuaweiWatchScreenState extends State<HuaweiWatchScreen> {
               : Icon(paired ? Icons.sync : Icons.bluetooth_searching),
           label: Text(button),
         ),
-        if (_stage == _Stage.connecting)
-          TextButton(onPressed: _disconnect, child: const Text('取消查找')),
+        if (busy)
+          TextButton(
+            onPressed: _disconnect,
+            child: Text(_stage == _Stage.connecting ? '取消查找' : '取消同步'),
+          ),
         if (!busy)
           TextButton(
             onPressed: paired ? _disconnect : () => Navigator.maybePop(context),

@@ -273,3 +273,50 @@ test('hidden home and expired requests deny access', () => {
         assert.equal(link.snapshot,null);
     } finally { Date.now = now; }
 });
+
+test('pomodoro ignores late local write failure after switching to remote focus', () => {
+    let writeFail;
+    const store = {
+        read(key, fallback, ok) { ok(fallback); },
+        write(key, value, ok, fail) { writeFail = fail; }
+    };
+    const js = source('pages/pomodoro/pomodoro.js').replace(/^import .*$/gm, '').replace('export default', 'return');
+    const view = Object.assign({}, Function('model', 'store', 'setInterval', js)(model, store, () => 0));
+    Object.assign(view, view.data);
+    const link = {};
+    view.$app = {link};
+    view.onShow();
+    view.toggle();
+    link.snapshot = {focus: {end: Date.now() + 60000}};
+    link.onSnapshot(link.snapshot);
+    assert.equal(view.counter, '手机计时');
+    writeFail();
+    assert.equal(view.busy, true);
+    assert.equal(view.counter, '手机计时');
+    view.onDestroy();
+});
+
+test('store.write handles synchronous throw and duplicate callbacks safely', () => {
+    const storeJs = source('common/store.js').replace(/^import .*$/gm, '').replace('export default', 'return');
+    let calls = 0;
+    const throwingStorage = {
+        set() { throw new Error('disk full'); }
+    };
+    const store1 = Function('storage', 'data', storeJs)(throwingStorage, {sample: true});
+    store1.write('todos', {'id:1': true}, () => {}, () => { calls++; });
+    assert.equal(calls, 1);
+
+    let successCalls = 0;
+    let failCalls = 0;
+    const dupStorage = {
+        set(opts) {
+            opts.success();
+            opts.success();
+            opts.fail();
+        }
+    };
+    const store2 = Function('storage', 'data', storeJs)(dupStorage, {sample: true});
+    store2.write('todos', {'id:1': true}, () => { successCalls++; }, () => { failCalls++; });
+    assert.equal(successCalls, 1);
+    assert.equal(failCalls, 0);
+});

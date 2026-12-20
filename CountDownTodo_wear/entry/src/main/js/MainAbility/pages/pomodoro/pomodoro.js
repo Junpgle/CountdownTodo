@@ -70,6 +70,7 @@ export default {
             this.counter = '本地计时';
             this.tick();
         }, () => {
+            if (remote) return;
             this.busy = false;
             this.counter = '保存失败';
         });

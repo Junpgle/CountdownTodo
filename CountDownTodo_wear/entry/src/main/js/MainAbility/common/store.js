@@ -38,7 +38,26 @@ function read(key, fallback, callback, error) {
 }
 
 function write(key, state, success, fail) {
-    storage.set({key: prefix + key, value: JSON.stringify(state), success: success, fail: fail});
+    let settled = false;
+    function onFail() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (fail) fail();
+    }
+    function onSuccess() {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeout);
+        if (success) success();
+    }
+    const timeout = setTimeout(onFail, 2500);
+    try {
+        storage.set({key: prefix + key, value: JSON.stringify(state), success: onSuccess, fail: onFail});
+    } catch (e) {
+        if (settled) throw e;
+        onFail();
+    }
 }
 
 export default {read, write};

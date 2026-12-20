@@ -26,6 +26,9 @@ class HuaweiWatchSync {
     if (_closed) return;
     _closed = true;
     if (_permission?.isCompleted == false) _permission!.complete(false);
+    if (_ack?.isCompleted == false) _ack!.completeError(StateError('closed'));
+    _permission = null;
+    _ack = null;
     _connected = false;
     if (_user == null) return;
     _session = null;
@@ -106,6 +109,7 @@ class HuaweiWatchSync {
       }
       await ack.future.timeout(const Duration(seconds: 12));
     } catch (_) {
+      _ack = null;
       _session = null;
       rethrow;
     }
@@ -174,8 +178,10 @@ class HuaweiWatchSync {
     } finally {
       _writing = false;
     }
-    if (session == _session) {
-      await _send({'s': session, 't': 'result', 'n': seq, 'ok': ok});
+    if (!_closed && session == _session) {
+      try {
+        await _send({'s': session, 't': 'result', 'n': seq, 'ok': ok});
+      } catch (_) {}
     }
   }
 
@@ -195,6 +201,17 @@ class HuaweiWatchSync {
             .where((c) => !c.isDeleted && !c.targetDate.isBefore(today))
             .toList()
           ..sort((a, b) => a.targetDate.compareTo(b.targetDate));
+    final upcomingCourses =
+        courses
+            .where(
+              (c) =>
+                  c.date.compareTo(start) >= 0 && c.date.compareTo(until) < 0,
+            )
+            .toList()
+          ..sort((a, b) {
+            final byDate = a.date.compareTo(b.date);
+            return byDate != 0 ? byDate : a.startTime.compareTo(b.startTime);
+          });
     String short(String? value) =>
         String.fromCharCodes((value ?? '').runes.take(36));
     String time(int hhmm) => AppTimeFormats.hourMinute(hhmm ~/ 100, hhmm % 100);
@@ -222,14 +239,7 @@ class HuaweiWatchSync {
           },
       ],
       'course': [
-        for (final c
-            in courses
-                .where(
-                  (c) =>
-                      c.date.compareTo(start) >= 0 &&
-                      c.date.compareTo(until) < 0,
-                )
-                .take(40))
+        for (final c in upcomingCourses.take(40))
           {
             'name': short(c.courseName),
             'date': c.date,
