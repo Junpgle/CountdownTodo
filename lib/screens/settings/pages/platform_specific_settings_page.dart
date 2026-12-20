@@ -65,6 +65,7 @@ class _PlatformSpecificSettingsPageState
     'mac_island_without_notch': GlobalKey(),
     'mac_island_test': GlobalKey(),
     'mac_live_activities': GlobalKey(),
+    'mac_live_activities_auto_switch': GlobalKey(),
     'mac_live_activities_demo': GlobalKey(),
   };
 
@@ -91,6 +92,7 @@ class _PlatformSpecificSettingsPageState
   // macOS Specific
   bool _macIslandEnabled = true;
   bool _macLiveActivitiesEnabled = false;
+  bool _macLiveActivitiesAutoSwitch = false;
   bool _macLiveActivitiesSupported = false;
   bool _macLiveActivitiesSystemEnabled = true;
   bool _macIslandRemindersEnabled = true;
@@ -186,6 +188,9 @@ class _PlatformSpecificSettingsPageState
               true;
           _macLiveActivitiesEnabled =
               prefs.getBool(WindowService.macLiveActivitiesPrefKey) ?? false;
+          _macLiveActivitiesAutoSwitch =
+              prefs.getBool(WindowService.macLiveActivitiesAutoSwitchPrefKey) ??
+              false;
           _macLiveActivitiesSupported = liveActivityStatus['supported'] == true;
           _macLiveActivitiesSystemEnabled =
               liveActivityStatus['systemEnabled'] != false;
@@ -911,8 +916,28 @@ class _PlatformSpecificSettingsPageState
                             isEnabled,
                           );
                           await prefs.setBool('macos_tray_icon_enabled', false);
+                          final autoSwitchLive =
+                              _macLiveActivitiesAutoSwitch &&
+                              _macLiveActivitiesSupported;
+                          if (autoSwitchLive) {
+                            final nextLive = !isEnabled;
+                            await prefs.setBool(
+                              WindowService.macLiveActivitiesPrefKey,
+                              nextLive,
+                            );
+                            if (mounted) {
+                              setState(
+                                () => _macLiveActivitiesEnabled = nextLive,
+                              );
+                            }
+                          }
                           await WindowService.configureMacIsland();
-                          if (!isEnabled && !_macLiveActivitiesEnabled) {
+                          if (autoSwitchLive) {
+                            await WindowService.configureMacLiveActivities();
+                          }
+                          if (!isEnabled &&
+                              !_macLiveActivitiesEnabled &&
+                              !_macLiveActivitiesAutoSwitch) {
                             MacPomodoroStatusBarService.clearNative();
                           } else {
                             await MacPomodoroStatusBarService.syncCurrentStatus();
@@ -1187,11 +1212,24 @@ class _PlatformSpecificSettingsPageState
                                   WindowService.macLiveActivitiesPrefKey,
                                   isEnabled,
                                 );
+                                if (_macLiveActivitiesAutoSwitch) {
+                                  final nextIsland = !isEnabled;
+                                  await prefs.setBool(
+                                    'macos_island_enabled',
+                                    nextIsland,
+                                  );
+                                  if (mounted) {
+                                    setState(
+                                      () => _macIslandEnabled = nextIsland,
+                                    );
+                                  }
+                                  await WindowService.configureMacIsland();
+                                }
                                 await WindowService.configureMacLiveActivities();
-                                if (isEnabled) {
+                                if (isEnabled || _macIslandEnabled) {
                                   await MacPomodoroStatusBarService.syncCurrentStatus();
                                   await MacPomodoroStatusBarService.syncOngoingActivity();
-                                } else if (!_macIslandEnabled) {
+                                } else {
                                   MacPomodoroStatusBarService.clearNative();
                                 }
                                 final status =
@@ -1210,6 +1248,54 @@ class _PlatformSpecificSettingsPageState
                                   isEnabled
                                       ? '菜单栏实时活动已开启'
                                       : '菜单栏实时活动已关闭',
+                                );
+                              }
+                            : null,
+                      ),
+                    ),
+                    const AppSettingsDivider(),
+                    _buildTile(
+                      targetId: 'mac_live_activities_auto_switch',
+                      child: _buildToggleCard(
+                        title: '关闭灵动岛时自动切换至菜单栏',
+                        subtitle: '关闭或用快捷键隐藏刘海灵动岛时自动开启菜单栏实时活动，恢复灵动岛时自动关闭',
+                        icon: Icons.swap_horiz_rounded,
+                        value:
+                            _macLiveActivitiesSupported &&
+                            _macLiveActivitiesAutoSwitch,
+                        onChanged: _macLiveActivitiesSupported
+                            ? (val) async {
+                                final enabled = val ?? false;
+                                final nextLive = enabled
+                                    ? !_macIslandEnabled
+                                    : _macLiveActivitiesEnabled;
+                                if (!mounted) return;
+                                setState(() {
+                                  _macLiveActivitiesAutoSwitch = enabled;
+                                  _macLiveActivitiesEnabled = nextLive;
+                                });
+                                final prefs =
+                                    await SharedPreferences.getInstance();
+                                await prefs.setBool(
+                                  WindowService
+                                      .macLiveActivitiesAutoSwitchPrefKey,
+                                  enabled,
+                                );
+                                if (enabled) {
+                                  await prefs.setBool(
+                                    WindowService.macLiveActivitiesPrefKey,
+                                    nextLive,
+                                  );
+                                }
+                                await WindowService.configureMacLiveActivities();
+                                if (enabled) {
+                                  await MacPomodoroStatusBarService.syncCurrentStatus();
+                                  await MacPomodoroStatusBarService.syncOngoingActivity();
+                                }
+                                if (!context.mounted) return;
+                                AppSnackBars.success(
+                                  context,
+                                  enabled ? '已开启自动切换' : '已关闭自动切换',
                                 );
                               }
                             : null,

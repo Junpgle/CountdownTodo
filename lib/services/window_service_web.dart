@@ -14,6 +14,8 @@ class WindowService {
 
   static const String macLiveActivitiesPrefKey =
       'macos_live_activities_enabled';
+  static const String macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
 
   static Future<void> configureMacIsland() async {}
 

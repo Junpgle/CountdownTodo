@@ -101,6 +101,8 @@ class WindowService extends WindowListener {
 
   static const String macLiveActivitiesPrefKey =
       'macos_live_activities_enabled';
+  static const String macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
 
   static Future<void> initMacIslandAfterWindowReady() async {
     if (!Platform.isMacOS || _macIslandInitialized) return;
@@ -119,6 +121,8 @@ class WindowService extends WindowListener {
         true;
     final liveActivitiesEnabled =
         prefs.getBool(macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(macLiveActivitiesAutoSwitchPrefKey) ?? false;
     final showOnNotchlessDisplay =
         prefs.getBool('macos_island_show_without_notch') ?? true;
     final remindersEnabled =
@@ -126,7 +130,7 @@ class WindowService extends WindowListener {
     final clipboardLinksEnabled =
         prefs.getBool('macos_island_clipboard_links_enabled') ?? true;
     PomodoroSyncService.instance.setKeepConnectedInBackground(
-      enabled || liveActivitiesEnabled,
+      enabled || liveActivitiesEnabled || autoSwitchWithIsland,
     );
     await _macAppStatusBarChannel.invokeMethod('configureIsland', {
       'enabled': enabled,
@@ -155,12 +159,15 @@ class WindowService extends WindowListener {
         true;
     final liveActivitiesEnabled =
         prefs.getBool(macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(macLiveActivitiesAutoSwitchPrefKey) ?? false;
     PomodoroSyncService.instance.setKeepConnectedInBackground(
-      islandEnabled || liveActivitiesEnabled,
+      islandEnabled || liveActivitiesEnabled || autoSwitchWithIsland,
     );
     try {
       await _macAppStatusBarChannel.invokeMethod('configureLiveActivities', {
         'enabled': liveActivitiesEnabled,
+        'autoSwitchWithIsland': autoSwitchWithIsland,
       });
     } on PlatformException catch (error) {
       debugPrint(

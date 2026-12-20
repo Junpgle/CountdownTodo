@@ -121,6 +121,8 @@ class MacPomodoroStatusBarService {
 
   static const String _macLiveActivitiesPrefKey =
       'macos_live_activities_enabled';
+  static const String _macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
 
   @visibleForTesting
   static bool isAnyLiveSurfaceEnabled(SharedPreferences prefs) {
@@ -130,7 +132,9 @@ class MacPomodoroStatusBarService {
         true;
     final liveActivitiesEnabled =
         prefs.getBool(_macLiveActivitiesPrefKey) ?? false;
-    return islandEnabled || liveActivitiesEnabled;
+    final autoSwitchWithIsland =
+        prefs.getBool(_macLiveActivitiesAutoSwitchPrefKey) ?? false;
+    return islandEnabled || liveActivitiesEnabled || autoSwitchWithIsland;
   }
 
   static Future<void> init({bool deferOngoingActivityRestore = false}) async {
@@ -482,7 +486,11 @@ class MacPomodoroStatusBarService {
         prefs.getBool('macos_island_reminders_enabled') ?? true;
     final liveActivitiesEnabled =
         prefs.getBool(_macLiveActivitiesPrefKey) ?? false;
-    if (!((islandEnabled && remindersEnabled) || liveActivitiesEnabled)) {
+    final autoSwitchWithIsland =
+        prefs.getBool(_macLiveActivitiesAutoSwitchPrefKey) ?? false;
+    if (!((islandEnabled && remindersEnabled) ||
+        liveActivitiesEnabled ||
+        autoSwitchWithIsland)) {
       if (clearFirst) clearIslandReminders();
       return;
     }

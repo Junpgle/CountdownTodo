@@ -61,5 +61,15 @@ void main() {
       final prefs2 = await SharedPreferences.getInstance();
       expect(MacPomodoroStatusBarService.isAnyLiveSurfaceEnabled(prefs2), isTrue);
     });
+
+    test('returns true when auto-switch with island is enabled even if both toggles are false', () async {
+      SharedPreferences.setMockInitialValues({
+        'macos_island_enabled': false,
+        'macos_live_activities_enabled': false,
+        'macos_live_activities_auto_switch_with_island': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      expect(MacPomodoroStatusBarService.isAnyLiveSurfaceEnabled(prefs), isTrue);
+    });
   });
 }
