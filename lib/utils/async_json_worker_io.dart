@@ -13,6 +13,8 @@ StreamSubscription<dynamic>? _mainReceiveSub;
 ReceivePort? _workerExitPort;
 StreamSubscription<dynamic>? _workerExitSub;
 Future<SendPort>? _startingWorker;
+Completer<SendPort>? _startingHandshake;
+int _workerEpoch = 0;
 int _nextRequestId = 0;
 final Map<int, Completer<dynamic>> _pendingRequests =
     <int, Completer<dynamic>>{};
@@ -77,16 +79,22 @@ Future<SendPort> _ensureWorkerPort() {
   return starting;
 }
 
-Future<SendPort> _spawnWorker() async {
+Future<SendPort> _spawnWorker() {
+  final epoch = ++_workerEpoch;
   final mainPort = ReceivePort();
   final exitPort = ReceivePort();
   final handshake = Completer<SendPort>();
 
   _mainReceivePort = mainPort;
   _workerExitPort = exitPort;
+  _startingHandshake = handshake;
 
   _mainReceiveSub = mainPort.listen((message) {
+    if (epoch != _workerEpoch) return;
     if (message is SendPort) {
+      if (identical(_startingHandshake, handshake)) {
+        _startingHandshake = null;
+      }
       if (!handshake.isCompleted) {
         _workerSendPort = message;
         handshake.complete(message);
@@ -109,6 +117,7 @@ Future<SendPort> _spawnWorker() async {
   });
 
   _workerExitSub = exitPort.listen((_) {
+    if (epoch != _workerEpoch) return;
     if (!handshake.isCompleted) {
       handshake.completeError(
         StateError('Async JSON worker exited before handshake'),
@@ -118,23 +127,39 @@ Future<SendPort> _spawnWorker() async {
     _resetWorkerState();
   });
 
-  try {
-    _workerIsolate = await Isolate.spawn<SendPort>(
-      _jsonWorkerMain,
-      mainPort.sendPort,
-      onExit: exitPort.sendPort,
-      debugName: 'AsyncJsonWorker',
-    );
-    return await handshake.future;
-  } catch (e, st) {
-    if (!handshake.isCompleted) {
-      handshake.completeError(e, st);
+  Isolate.spawn<SendPort>(
+    _jsonWorkerMain,
+    mainPort.sendPort,
+    onExit: exitPort.sendPort,
+    debugName: 'AsyncJsonWorker',
+  ).then(
+    (spawned) {
+      if (epoch != _workerEpoch) {
+        spawned.kill(priority: Isolate.immediate);
+        mainPort.close();
+        exitPort.close();
+        return;
+      }
+      _workerIsolate = spawned;
+    },
+    onError: (Object e, StackTrace st) {
+      if (!handshake.isCompleted) {
+        handshake.completeError(e, st);
+      }
+      if (epoch == _workerEpoch) {
+        _resetWorkerState();
+      }
+    },
+  );
+
+  return handshake.future.whenComplete(() {
+    if (identical(_startingHandshake, handshake)) {
+      _startingHandshake = null;
     }
-    _resetWorkerState();
-    rethrow;
-  } finally {
-    _startingWorker = null;
-  }
+    if (epoch == _workerEpoch) {
+      _startingWorker = null;
+    }
+  });
 }
 
 void _onRequestFinished() {
@@ -156,6 +181,13 @@ void _onRequestFinished() {
 }
 
 void _shutdownWorkerNow() {
+  _workerEpoch++;
+  final handshake = _startingHandshake;
+  _startingHandshake = null;
+  _startingWorker = null;
+  if (handshake != null && !handshake.isCompleted) {
+    handshake.completeError(StateError('Async JSON worker disposed'));
+  }
   if (_pendingRequests.isNotEmpty) {
     _failAllPending(StateError('Async JSON worker disposed'));
   }

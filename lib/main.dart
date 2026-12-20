@@ -160,9 +160,6 @@ Future<void> _reconcileFocusDoNotDisturbWithRunState() async {
 }
 
 Future<void> _initializePlatformBeforeHome(List<String> args) async {
-  // Read Android Battery Saver first, then start the independent tasks together
-  // while the Flutter splash is visible. This prevents optional shader warm-up
-  // from racing ahead of the system low-power override.
   // Bind the deep-link channel before starting the other platform tasks. A
   // synchronous startup failure in an earlier task must not prevent a widget
   // intent from being captured during a cold start.
@@ -171,25 +168,43 @@ Future<void> _initializePlatformBeforeHome(List<String> args) async {
     AppDeepLinkService.init(args),
     timeout: const Duration(seconds: 2),
   );
-  await _runStartupTask(
-    'PowerSaveModeService.initialize',
-    PowerSaveModeService.initialize(),
-    timeout: const Duration(seconds: 1),
-  );
-  final powerSaveMode = PowerSaveModeService.isEnabled;
-  PageTransitions.setPowerSaveMode(powerSaveMode);
-  await LiquidGlassEffectService.setPowerSaveMode(powerSaveMode);
-  await _runStartupTask(
-    'FocusDoNotDisturbService.initialize',
-    FocusDoNotDisturbService.initialize(),
-    timeout: const Duration(seconds: 2),
-  );
-  await _runStartupTask(
-    'FocusDoNotDisturbService.reconcileWithRunState',
-    _reconcileFocusDoNotDisturbWithRunState(),
-    timeout: const Duration(seconds: 2),
-  );
+
+  // Read Android Battery Saver first in the power-save gated branch so optional
+  // shader warm-up never races ahead of the system low-power override, while
+  // independent platform initialization and Focus DND reconciliation run in
+  // parallel.
+  final powerSaveReady = () async {
+    await _runStartupTask(
+      'PowerSaveModeService.initialize',
+      PowerSaveModeService.initialize(),
+      timeout: const Duration(seconds: 1),
+    );
+    final powerSaveMode = PowerSaveModeService.isEnabled;
+    PageTransitions.setPowerSaveMode(powerSaveMode);
+    await LiquidGlassEffectService.setPowerSaveMode(powerSaveMode);
+    await _runStartupTask(
+      'LiquidGlassEffectService.initialize',
+      LiquidGlassEffectService.initialize(),
+      timeout: const Duration(seconds: 2),
+    );
+  }();
+
+  final focusDndReady = () async {
+    await _runStartupTask(
+      'FocusDoNotDisturbService.initialize',
+      FocusDoNotDisturbService.initialize(),
+      timeout: const Duration(seconds: 2),
+    );
+    await _runStartupTask(
+      'FocusDoNotDisturbService.reconcileWithRunState',
+      _reconcileFocusDoNotDisturbWithRunState(),
+      timeout: const Duration(seconds: 2),
+    );
+  }();
+
   await Future.wait<dynamic>([
+    powerSaveReady,
+    focusDndReady,
     _runStartupTask(
       'NotificationService.bindNativeChannel',
       NotificationService.bindNativeChannel(),
@@ -222,20 +237,18 @@ Future<void> _initializePlatformBeforeHome(List<String> args) async {
       timeout: const Duration(seconds: 2),
     ),
     _runStartupTask(
-      'LiquidGlassEffectService.initialize',
-      LiquidGlassEffectService.initialize(),
-      timeout: const Duration(seconds: 2),
-    ),
-    _runStartupTask(
       'NativeIosLiquidGlassService.initialize',
       NativeIosLiquidGlassService.initialize(),
       timeout: const Duration(seconds: 1),
     ),
   ]);
-  await _runStartupTask(
-    'NotificationService.reconcileScheduledRemindersForDoNotDisturb',
-    NotificationService.reconcileScheduledRemindersForDoNotDisturb(),
-    timeout: const Duration(seconds: 2),
+
+  unawaited(
+    _runStartupTask(
+      'NotificationService.reconcileScheduledRemindersForDoNotDisturb',
+      NotificationService.reconcileScheduledRemindersForDoNotDisturb(),
+      timeout: const Duration(seconds: 2),
+    ),
   );
 }
 

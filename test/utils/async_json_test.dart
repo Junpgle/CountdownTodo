@@ -92,4 +92,35 @@ void main() {
       expect((respawned.last as Map<String, dynamic>)['id'], 'row-249');
     },
   );
+
+  test(
+    'disposeAsyncJsonWorker during startup fails inflight task and recovers',
+    () async {
+      disposeAsyncJsonWorker(onlyIfIdle: false);
+      final largeItems = List.generate(
+        250,
+        (i) => <String, dynamic>{
+          'id': 'startup-$i',
+          'payload': 'Startup dispose race payload #$i',
+        },
+      );
+      final encoded = await encodeJsonOffload(
+        largeItems,
+        estimatedItemCount: largeItems.length,
+      );
+      disposeAsyncJsonWorker(onlyIfIdle: false);
+
+      final inflightExpectation = expectLater(
+        decodeJsonOffload(encoded),
+        throwsA(isA<StateError>()),
+      );
+      disposeAsyncJsonWorker(onlyIfIdle: false);
+
+      await inflightExpectation;
+
+      final recovered = await decodeJsonOffload(encoded) as List<dynamic>;
+      expect(recovered, hasLength(250));
+      expect((recovered.first as Map<String, dynamic>)['id'], 'startup-0');
+    },
+  );
 }
