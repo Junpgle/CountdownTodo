@@ -206,6 +206,17 @@ class MainFlutterWindow: NSWindow {
           shift: args?["shift"] as? Bool ?? false
         )
         result(success)
+      case "configureLiveActivities":
+        let args = call.arguments as? [String: Any]
+        let enabled = args?["enabled"] as? Bool ?? false
+        MacLiveActivityManager.shared.setEnabled(enabled)
+        result(true)
+      case "getLiveActivitiesStatus":
+        result(MacLiveActivityManager.shared.getStatus())
+      case "triggerLiveActivityDemo":
+        let args = call.arguments as? [String: Any]
+        let kind = args?["kind"] as? String ?? ""
+        result(MacLiveActivityManager.shared.triggerDemo(kind: kind))
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -221,6 +232,7 @@ class MainFlutterWindow: NSWindow {
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
     MacPomodoroStatusBarController.shared.setFlutterChannel(statusBarChannel)
+    MacLiveActivityManager.shared.setFlutterChannel(statusBarChannel)
     statusBarChannel.setMethodCallHandler { (call, result) in
       switch call.method {
       case "updatePomodoroStatus":
@@ -229,9 +241,11 @@ class MainFlutterWindow: NSWindow {
           return
         }
         MacPomodoroStatusBarController.shared.updatePomodoroStatus(args: args)
+        MacLiveActivityManager.shared.updatePomodoroStatus(args: args)
         result(true)
       case "clearPomodoroStatus":
         MacPomodoroStatusBarController.shared.clearPomodoroStatus()
+        MacLiveActivityManager.shared.clearPomodoroStatus()
         result(true)
       case "updateOngoingActivity":
         guard let args = call.arguments as? [String: Any] else {
@@ -239,9 +253,11 @@ class MainFlutterWindow: NSWindow {
           return
         }
         MacPomodoroStatusBarController.shared.updateOngoingActivity(args: args)
+        MacLiveActivityManager.shared.updateOngoingActivity(args: args)
         result(true)
       case "clearOngoingActivity":
         MacPomodoroStatusBarController.shared.clearOngoingActivity()
+        MacLiveActivityManager.shared.clearOngoingActivity()
         result(true)
       case "updateIslandOverview":
         guard let args = call.arguments as? [String: Any] else {
@@ -256,9 +272,11 @@ class MainFlutterWindow: NSWindow {
           return
         }
         MacPomodoroStatusBarController.shared.showIslandReminder(args: args)
+        MacLiveActivityManager.shared.showReminder(args: args)
         result(true)
       case "clearIslandReminders":
         MacPomodoroStatusBarController.shared.clearIslandReminders()
+        MacLiveActivityManager.shared.clearReminders()
         result(true)
       default:
         result(FlutterMethodNotImplemented)

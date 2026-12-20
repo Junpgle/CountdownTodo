@@ -16,6 +16,11 @@ class AppDelegate: FlutterAppDelegate {
     super.applicationDidFinishLaunching(notification)
   }
 
+  override func applicationWillTerminate(_ notification: Notification) {
+    MacLiveActivityManager.shared.endAllActivities()
+    super.applicationWillTerminate(notification)
+  }
+
   override func application(_ application: NSApplication, open urls: [URL]) {
     for url in urls {
       if url.scheme == "countdowntodo" {
