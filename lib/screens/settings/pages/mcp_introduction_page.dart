@@ -428,6 +428,18 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
     McpSettings settings,
     McpRuntimeStatus status,
   ) {
+    final allowDeleteCard = SettingsToggleCard(
+      isDesktop: true,
+      icon: Icons.delete_sweep_outlined,
+      title: '允许删除与整系列修改',
+      subtitle: settings.readOnly
+          ? '需先关闭只读模式才可开启'
+          : '控制 delete_* 与整系列修改权限，删除项仍会进入回收站',
+      value: settings.effectiveAllowDelete,
+      onChanged: settings.readOnly
+          ? null
+          : (value) => unawaited(_toggleAllowDelete(settings, value)),
+    );
     return Column(
       children: [
         SettingsToggleCard(
@@ -460,21 +472,10 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
           ),
         ),
         const SizedBox(height: 10),
-        Opacity(
-          opacity: settings.readOnly ? 0.5 : 1.0,
-          child: SettingsToggleCard(
-            isDesktop: true,
-            icon: Icons.delete_sweep_outlined,
-            title: '允许删除与整系列修改',
-            subtitle: settings.readOnly
-                ? '需先关闭只读模式才可开启'
-                : '控制 delete_* 与整系列修改权限，删除项仍会进入回收站',
-            value: settings.effectiveAllowDelete,
-            onChanged: settings.readOnly
-                ? null
-                : (value) => unawaited(_toggleAllowDelete(settings, value)),
-          ),
-        ),
+        if (settings.readOnly)
+          Opacity(opacity: 0.5, child: allowDeleteCard)
+        else
+          allowDeleteCard,
       ],
     );
   }

@@ -243,146 +243,167 @@ class _CourseSettingsPageState extends State<CourseSettingsPage>
             twoColumnOnWide: true,
             wideBreakpoint: 600,
           ),
-          childBuilder: (_) => ListView(
-            padding: EdgeInsets.only(
-              top: widget.isEmbedded
-                  ? 0
-                  : floatingGlassSettingsContentTopInset(context),
-            ),
-            children: [
-              const Padding(
-                padding: EdgeInsets.only(left: 16.0, bottom: 8.0, top: 16.0),
-                child: Text(
-                  '学期管理',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
+          childBuilder: (_) => CustomScrollView(
+            slivers: [
+              SliverPadding(
+                padding: EdgeInsets.only(
+                  top: widget.isEmbedded
+                      ? 0
+                      : floatingGlassSettingsContentTopInset(context),
                 ),
-              ),
-              _buildTile(
-                targetId: 'semester_management',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                sliver: SliverList.list(
                   children: [
-                    // 学期列表
-                    if (_semesters.isNotEmpty)
-                      ..._semesters.map(
-                        (semester) => _buildSemesterTile(semester),
+                    const Padding(
+                      padding: EdgeInsets.only(
+                        left: 16.0,
+                        bottom: 8.0,
+                        top: 16.0,
                       ),
-                    // 添加新学期按钮
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 6.0,
-                      ),
-                      child: OutlinedButton.icon(
-                        onPressed: _showAddSemesterDialog,
-                        icon: const Icon(Icons.add),
-                        label: const Text('添加新学期'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
+                      child: Text(
+                        '学期管理',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
                         ),
                       ),
                     ),
-                    // 清除学期课程数据按钮
-                    if (_semesters.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16.0,
-                          vertical: 4.0,
-                        ),
-                        child: TextButton.icon(
-                          onPressed: _showClearSemesterCoursesDialog,
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                          label: const Text('清除学期课程数据'),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.red,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                    _buildTile(
+                      targetId: 'semester_management',
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // 学期列表
+                          if (_semesters.isNotEmpty)
+                            ..._semesters.map(
+                              (semester) => _buildSemesterTile(semester),
+                            ),
+                          // 添加新学期按钮
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 6.0,
+                            ),
+                            child: OutlinedButton.icon(
+                              onPressed: _showAddSemesterDialog,
+                              icon: const Icon(Icons.add),
+                              label: const Text('添加新学期'),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
                             ),
                           ),
+                          // 清除学期课程数据按钮
+                          if (_semesters.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16.0,
+                                vertical: 4.0,
+                              ),
+                              child: TextButton.icon(
+                                onPressed: _showClearSemesterCoursesDialog,
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                ),
+                                label: const Text('清除学期课程数据'),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: Colors.red,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.only(
+                        left: 16.0,
+                        bottom: 8.0,
+                        top: 24.0,
+                      ),
+                      child: Text(
+                        '学期设置',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
                         ),
                       ),
+                    ),
+                    _buildTile(
+                      targetId: 'semester_progress',
+                      child: LiquidGlassSwitchListTile(
+                        secondary: const Icon(Icons.linear_scale),
+                        title: const Text('首页学期进度条'),
+                        value: _semesterEnabled,
+                        onChanged: (val) {
+                          setState(() => _semesterEnabled = val);
+                          StorageService.saveAppSetting(
+                            StorageService.keySemesterProgressEnabled,
+                            val,
+                          );
+                        },
+                      ),
+                    ),
+                    const Divider(height: 1, indent: 72),
+                    _buildTile(
+                      targetId: 'course_calendar_adjustment',
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.event_repeat_outlined,
+                          color: Colors.deepPurple,
+                        ),
+                        title: const Text('放假与调休'),
+                        subtitle: const Text('设置停课日期，以及补哪一天的课'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          await openSettingsPage(
+                            'course_calendar_adjustment',
+                            CourseCalendarAdjustmentScreen(
+                              isEmbedded: widget.isEmbedded,
+                            ),
+                            settings: const RouteSettings(name: '校历偏移动态调整'),
+                          );
+                          _rescheduleReminders();
+                        },
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.only(
+                        left: 16.0,
+                        bottom: 8.0,
+                        top: 24.0,
+                      ),
+                      child: Text(
+                        '课程导入与同步',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.grey,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(left: 16.0, bottom: 8.0, top: 24.0),
-                child: Text(
-                  '学期设置',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
-              ),
-              _buildTile(
-                targetId: 'semester_progress',
-                child: LiquidGlassSwitchListTile(
-                  secondary: const Icon(Icons.linear_scale),
-                  title: const Text('首页学期进度条'),
-                  value: _semesterEnabled,
-                  onChanged: (val) {
-                    setState(() => _semesterEnabled = val);
-                    StorageService.saveAppSetting(
-                      StorageService.keySemesterProgressEnabled,
-                      val,
-                    );
-                  },
-                ),
-              ),
-              const Divider(height: 1, indent: 72),
-              _buildTile(
-                targetId: 'course_calendar_adjustment',
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.event_repeat_outlined,
-                    color: Colors.deepPurple,
-                  ),
-                  title: const Text('放假与调休'),
-                  subtitle: const Text('设置停课日期，以及补哪一天的课'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await openSettingsPage(
-                      'course_calendar_adjustment',
-                      CourseCalendarAdjustmentScreen(
-                        isEmbedded: widget.isEmbedded,
-                      ),
-                      settings: const RouteSettings(name: '校历偏移动态调整'),
-                    );
-                    _rescheduleReminders();
-                  },
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(left: 16.0, bottom: 8.0, top: 24.0),
-                child: Text(
-                  '课程导入与同步',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
-              ),
-              Padding(
+              SliverPadding(
                 padding: const EdgeInsets.only(
                   left: 16.0,
                   right: 16.0,
                   bottom: 8.0,
                 ),
-                child: GridView.count(
-                  shrinkWrap: true,
-                  primary: false,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
+                sliver: SliverGrid.count(
                   crossAxisCount: MediaQuery.sizeOf(context).width > 600
                       ? 4
                       : 2,
@@ -430,51 +451,62 @@ class _CourseSettingsPageState extends State<CourseSettingsPage>
                   ],
                 ),
               ),
-              const Padding(
-                padding: EdgeInsets.only(left: 16.0, bottom: 8.0, top: 24.0),
-                child: Text(
-                  '请求课表适配',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.grey,
-                  ),
-                ),
-              ),
-              _buildTile(
-                targetId: 'course_adapt',
-                child: ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: Colors.orange),
-                  title: const Text('我要请求开发者适配！'),
-                  subtitle: const Text('如果没有你的学校，点此申请'),
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
+              SliverList.list(
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(
+                      left: 16.0,
+                      bottom: 8.0,
+                      top: 24.0,
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Text(
-                      '推荐',
+                    child: Text(
+                      '请求课表适配',
                       style: TextStyle(
-                        color: Colors.orange,
-                        fontSize: 10,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
+                        color: Colors.grey,
                       ),
                     ),
                   ),
-                  onTap: () {
-                    openSettingsPage(
-                      'course_adapt',
-                      CourseAdaptationScreen(isEmbedded: widget.isEmbedded),
-                      settings: const RouteSettings(name: '课程表适配机制'),
-                    );
-                  },
-                ),
+                  _buildTile(
+                    targetId: 'course_adapt',
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.auto_awesome,
+                        color: Colors.orange,
+                      ),
+                      title: const Text('我要请求开发者适配！'),
+                      subtitle: const Text('如果没有你的学校，点此申请'),
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Text(
+                          '推荐',
+                          style: TextStyle(
+                            color: Colors.orange,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                      onTap: () {
+                        openSettingsPage(
+                          'course_adapt',
+                          CourseAdaptationScreen(isEmbedded: widget.isEmbedded),
+                          settings: const RouteSettings(name: '课程表适配机制'),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                ],
               ),
-              const SizedBox(height: 40),
             ],
           ),
         ),

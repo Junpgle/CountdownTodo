@@ -216,737 +216,694 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
 
               return Transform.scale(
                 scale: scale,
-                child: Opacity(
-                  opacity: opacity,
-                  child: RepaintBoundary(child: child),
-                ),
+                child: Opacity(opacity: opacity, child: child),
               );
             },
-            child: KeyedSubtree(
-              key: _getTodoCardKey(todo.id),
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: AiGeneratedTodoWaterBorder(
-                  enabled: display.showAiHighlight && _isAiGeneratedTodo(todo),
-                  isLight: isLight,
-                  child: OptionalLiquidGlassCard(
-                    clipBehavior: Clip.antiAlias,
-                    borderRadius: 14,
-                    tint:
-                        (showTeamVisual
-                                ? colorScheme.primary
-                                : (isPast && !todo.isDone
-                                      ? (display.useMutedColors
-                                            ? colorScheme.onSurfaceVariant
-                                            : colorScheme.error)
-                                      : colorScheme.primary))
-                            .withValues(alpha: 0.16),
-                    fallbackDecoration: BoxDecoration(
-                      color: showTeamVisual
-                          ? (isLight
-                                ? colorScheme.surface.withValues(alpha: 0.92)
-                                : colorScheme.surfaceContainerHighest
-                                      .withValues(alpha: 0.4))
-                          : cardBg,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
+            child: RepaintBoundary(
+              child: KeyedSubtree(
+                key: _getTodoCardKey(todo.id),
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: AiGeneratedTodoWaterBorder(
+                    enabled:
+                        display.showAiHighlight && _isAiGeneratedTodo(todo),
+                    isLight: isLight,
+                    child: OptionalLiquidGlassCard(
+                      clipBehavior: Clip.antiAlias,
+                      borderRadius: 14,
+                      tint:
+                          (showTeamVisual
+                                  ? colorScheme.primary
+                                  : (isPast && !todo.isDone
+                                        ? (display.useMutedColors
+                                              ? colorScheme.onSurfaceVariant
+                                              : colorScheme.error)
+                                        : colorScheme.primary))
+                              .withValues(alpha: 0.16),
+                      fallbackDecoration: BoxDecoration(
                         color: showTeamVisual
-                            ? colorScheme.primary.withValues(alpha: 0.2)
-                            : (isPast && !todo.isDone
-                                  ? (display.useMutedColors
-                                        ? colorScheme.outline.withValues(
-                                            alpha: isLight ? 0.14 : 0.22,
-                                          )
-                                        : Colors.redAccent.withValues(
-                                            alpha: 0.25,
-                                          ))
-                                  : colorScheme.outline.withValues(
-                                      alpha: isLight ? 0.06 : 0.12,
-                                    )),
-                        width: showTeamVisual ? 1.2 : 1,
-                      ),
-                      boxShadow: (!todo.isDone && isLight)
-                          ? [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 6,
-                                offset: const Offset(0, 2),
-                              ),
-                            ]
-                          : [],
-                    ),
-                    child: Stack(
-                      children: [
-                        if (isRecentlyUpdatedByOthers)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: TweenAnimationBuilder<double>(
-                                key: ValueKey(
-                                  'remote_update_flash_${todo.id}_${widget.remoteUpdateHighlightSignal}',
+                            ? (isLight
+                                  ? colorScheme.surface.withValues(alpha: 0.92)
+                                  : colorScheme.surfaceContainerHighest
+                                        .withValues(alpha: 0.4))
+                            : cardBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: showTeamVisual
+                              ? colorScheme.primary.withValues(alpha: 0.2)
+                              : (isPast && !todo.isDone
+                                    ? (display.useMutedColors
+                                          ? colorScheme.outline.withValues(
+                                              alpha: isLight ? 0.14 : 0.22,
+                                            )
+                                          : Colors.redAccent.withValues(
+                                              alpha: 0.25,
+                                            ))
+                                    : colorScheme.outline.withValues(
+                                        alpha: isLight ? 0.06 : 0.12,
+                                      )),
+                          width: showTeamVisual ? 1.2 : 1,
+                        ),
+                        boxShadow: (!todo.isDone && isLight)
+                            ? [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.03),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 2),
                                 ),
-                                tween: Tween<double>(begin: 1, end: 0),
-                                duration: const Duration(milliseconds: 1100),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, value, _) {
-                                  if (value <= 0.001) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(14),
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          Colors.amberAccent.withValues(
-                                            alpha: 0.35 * value,
-                                          ),
-                                          Colors.amberAccent.withValues(
-                                            alpha: 0.12 * value,
-                                          ),
-                                          Colors.transparent,
-                                        ],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
+                              ]
+                            : [],
+                      ),
+                      child: Stack(
+                        children: [
+                          if (isRecentlyUpdatedByOthers)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: TweenAnimationBuilder<double>(
+                                  key: ValueKey(
+                                    'remote_update_flash_${todo.id}_${widget.remoteUpdateHighlightSignal}',
+                                  ),
+                                  tween: Tween<double>(begin: 1, end: 0),
+                                  duration: const Duration(milliseconds: 1100),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, _) {
+                                    if (value <= 0.001) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Container(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(14),
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            Colors.amberAccent.withValues(
+                                              alpha: 0.35 * value,
+                                            ),
+                                            Colors.amberAccent.withValues(
+                                              alpha: 0.12 * value,
+                                            ),
+                                            Colors.transparent,
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                        if (isRecentlyUpdatedByOthers)
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: TweenAnimationBuilder<double>(
-                                key: ValueKey(
-                                  'remote_update_sweep_${todo.id}_${widget.remoteUpdateHighlightSignal}',
-                                ),
-                                tween: Tween<double>(begin: 0, end: 1),
-                                duration: const Duration(milliseconds: 900),
-                                curve: Curves.easeOutCubic,
-                                builder: (context, value, _) {
-                                  if (value >= 0.999) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Align(
-                                    alignment: Alignment(-1.4 + 2.8 * value, 0),
-                                    child: FractionallySizedBox(
-                                      widthFactor: 0.3,
-                                      heightFactor: 1,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              Colors.transparent,
-                                              Colors.amberAccent.withValues(
-                                                alpha: 0.22,
-                                              ),
-                                              Colors.transparent,
-                                            ],
-                                            begin: Alignment.centerLeft,
-                                            end: Alignment.centerRight,
+                          if (isRecentlyUpdatedByOthers)
+                            Positioned.fill(
+                              child: IgnorePointer(
+                                child: TweenAnimationBuilder<double>(
+                                  key: ValueKey(
+                                    'remote_update_sweep_${todo.id}_${widget.remoteUpdateHighlightSignal}',
+                                  ),
+                                  tween: Tween<double>(begin: 0, end: 1),
+                                  duration: const Duration(milliseconds: 900),
+                                  curve: Curves.easeOutCubic,
+                                  builder: (context, value, _) {
+                                    if (value >= 0.999) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return Align(
+                                      alignment: Alignment(
+                                        -1.4 + 2.8 * value,
+                                        0,
+                                      ),
+                                      child: FractionallySizedBox(
+                                        widthFactor: 0.3,
+                                        heightFactor: 1,
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                Colors.transparent,
+                                                Colors.amberAccent.withValues(
+                                                  alpha: 0.22,
+                                                ),
+                                                Colors.transparent,
+                                              ],
+                                              begin: Alignment.centerLeft,
+                                              end: Alignment.centerRight,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  );
-                                },
+                                    );
+                                  },
+                                ),
                               ),
                             ),
-                          ),
-                        if (!todo.isDone &&
-                            display.showProgressBar &&
-                            progressFillColor != null)
-                          Positioned.fill(
-                            child: TweenAnimationBuilder<double>(
-                              duration: const Duration(milliseconds: 600),
-                              curve: Curves.easeOutQuart,
-                              tween: Tween<double>(
-                                begin: progress < 0.08
-                                    ? 0.08
-                                    : progress.clamp(0.0, 1.0),
-                                end: progress < 0.08
-                                    ? 0.08
-                                    : progress.clamp(0.0, 1.0),
-                              ),
-                              builder: (context, value, child) {
-                                return FractionallySizedBox(
-                                  alignment: Alignment.centerLeft,
-                                  widthFactor: value,
-                                  child: child!,
-                                );
-                              },
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      progressFillColor.withValues(
-                                        alpha: isLight ? 0.32 : 0.18,
-                                      ),
-                                      progressFillColor.withValues(
-                                        alpha: isLight ? 0.15 : 0.08,
-                                      ),
-                                    ],
-                                    begin: Alignment.centerLeft,
-                                    end: Alignment.centerRight,
+                          if (!todo.isDone &&
+                              display.showProgressBar &&
+                              progressFillColor != null)
+                            Positioned.fill(
+                              child: TweenAnimationBuilder<double>(
+                                duration: const Duration(milliseconds: 600),
+                                curve: Curves.easeOutQuart,
+                                tween: Tween<double>(
+                                  begin: progress < 0.08
+                                      ? 0.08
+                                      : progress.clamp(0.0, 1.0),
+                                  end: progress < 0.08
+                                      ? 0.08
+                                      : progress.clamp(0.0, 1.0),
+                                ),
+                                builder: (context, value, child) {
+                                  return FractionallySizedBox(
+                                    alignment: Alignment.centerLeft,
+                                    widthFactor: value,
+                                    child: child!,
+                                  );
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        progressFillColor.withValues(
+                                          alpha: isLight ? 0.32 : 0.18,
+                                        ),
+                                        progressFillColor.withValues(
+                                          alpha: isLight ? 0.15 : 0.08,
+                                        ),
+                                      ],
+                                      begin: Alignment.centerLeft,
+                                      end: Alignment.centerRight,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                        Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => _editTodo(todo, cardCtx),
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                minHeight: hasSecondaryContent ? 52 : 44,
-                              ),
-                              child: Row(
-                                // Stack 中的任务行只有松垂直约束；使用 stretch
-                                // 会让行高退化为 0，显式高度可避免额外 intrinsic pass。
-                                crossAxisAlignment: CrossAxisAlignment.center,
-                                children: [
-                                  if (showTeamVisual)
-                                    ExcludeSemantics(
-                                      child: Container(
-                                        width: 4,
-                                        height: 36,
-                                        margin: const EdgeInsets.symmetric(
-                                          vertical: 8,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: colorScheme.primary,
-                                          borderRadius:
-                                              const BorderRadius.horizontal(
-                                                right: Radius.circular(3),
-                                              ),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(14),
+                              onTap: () => _editTodo(todo, cardCtx),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: hasSecondaryContent ? 52 : 44,
+                                ),
+                                child: Row(
+                                  // Stack 中的任务行只有松垂直约束；使用 stretch
+                                  // 会让行高退化为 0，显式高度可避免额外 intrinsic pass。
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    if (showTeamVisual)
+                                      ExcludeSemantics(
+                                        child: Container(
+                                          width: 4,
+                                          height: 36,
+                                          margin: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.primary,
+                                            borderRadius:
+                                                const BorderRadius.horizontal(
+                                                  right: Radius.circular(3),
+                                                ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: hasSecondaryContent ? 9 : 7,
-                                      ),
-                                      child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.center,
-                                        children: [
-                                          SizedBox(
-                                            width: 24,
-                                            height: 24,
-                                            child: Checkbox(
-                                              materialTapTargetSize:
-                                                  MaterialTapTargetSize
-                                                      .shrinkWrap,
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              activeColor: colorScheme.primary,
-                                              value: todo.isDone,
-                                              onChanged: (val) {
-                                                if (val == null) return;
+                                    Expanded(
+                                      child: Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: hasSecondaryContent ? 9 : 7,
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.center,
+                                          children: [
+                                            SizedBox(
+                                              width: 24,
+                                              height: 24,
+                                              child: Checkbox(
+                                                materialTapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                                visualDensity:
+                                                    VisualDensity.compact,
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
+                                                ),
+                                                activeColor:
+                                                    colorScheme.primary,
+                                                value: todo.isDone,
+                                                onChanged: (val) {
+                                                  if (val == null) return;
 
-                                                // 🚀 乐观 UI 更新：立即修改状态并通知父组件
-                                                final bool wasDone =
-                                                    todo.isDone;
-                                                _invalidateTodoViewModel();
-                                                setState(() {
-                                                  todo.isDone = val;
-                                                  if (val && todo.isSkipped) {
-                                                    todo.isSkipped = false;
-                                                    todo.isSkippedSyncPending =
-                                                        true;
-                                                  }
+                                                  // 🚀 乐观 UI 更新：立即修改状态并通知父组件
+                                                  final bool wasDone =
+                                                      todo.isDone;
+                                                  _invalidateTodoViewModel();
+                                                  setState(() {
+                                                    todo.isDone = val;
+                                                    if (val && todo.isSkipped) {
+                                                      todo.isSkipped = false;
+                                                      todo.isSkippedSyncPending =
+                                                          true;
+                                                    }
+                                                    if (val) {
+                                                      _isCompleting[todo.id] =
+                                                          true;
+                                                    } else {
+                                                      _isCompleting.remove(
+                                                        todo.id,
+                                                      );
+                                                      _completingAnimations[todo
+                                                              .id]
+                                                          ?.dispose();
+                                                      _completingAnimations
+                                                          .remove(todo.id);
+                                                    }
+                                                  });
+
                                                   if (val) {
-                                                    _isCompleting[todo.id] =
-                                                        true;
-                                                  } else {
-                                                    _isCompleting.remove(
-                                                      todo.id,
+                                                    PomodoroSyncService()
+                                                        .sendStopSignal(
+                                                          todoUuid: todo.id,
+                                                        );
+                                                  }
+                                                  todo.markAsChanged();
+                                                  List<TodoItem> updatedList =
+                                                      List.from(widget.todos);
+                                                  // 排序以将已完成移到底部
+                                                  updatedList.sort(
+                                                    (a, b) =>
+                                                        a.isDone == b.isDone
+                                                        ? 0
+                                                        : (a.isDone ? 1 : -1),
+                                                  );
+                                                  widget.onTodosChanged(
+                                                    updatedList,
+                                                  );
+
+                                                  if (val && !wasDone) {
+                                                    TodoCompletionCelebrationService.playCompletionImpact();
+                                                    _checkAndTriggerTodayAllDoneCelebration(
+                                                      todo,
                                                     );
+                                                    // 播放动画后清理
                                                     _completingAnimations[todo
                                                             .id]
                                                         ?.dispose();
-                                                    _completingAnimations
-                                                        .remove(todo.id);
+                                                    final controller =
+                                                        AnimationController(
+                                                          duration:
+                                                              const Duration(
+                                                                milliseconds:
+                                                                    400,
+                                                              ),
+                                                          vsync: this,
+                                                        );
+                                                    _completingAnimations[todo
+                                                            .id] =
+                                                        controller;
+                                                    controller.forward().then((
+                                                      _,
+                                                    ) {
+                                                      if (mounted) {
+                                                        setState(() {
+                                                          _isCompleting[todo
+                                                                  .id] =
+                                                              false;
+                                                          _completingAnimations[todo
+                                                                  .id]
+                                                              ?.dispose();
+                                                          _completingAnimations
+                                                              .remove(todo.id);
+                                                        });
+                                                      }
+                                                    });
                                                   }
-                                                });
-
-                                                if (val) {
-                                                  PomodoroSyncService()
-                                                      .sendStopSignal(
-                                                        todoUuid: todo.id,
-                                                      );
-                                                }
-                                                todo.markAsChanged();
-                                                List<TodoItem> updatedList =
-                                                    List.from(widget.todos);
-                                                // 排序以将已完成移到底部
-                                                updatedList.sort(
-                                                  (a, b) => a.isDone == b.isDone
-                                                      ? 0
-                                                      : (a.isDone ? 1 : -1),
-                                                );
-                                                widget.onTodosChanged(
-                                                  updatedList,
-                                                );
-
-                                                if (val && !wasDone) {
-                                                  TodoCompletionCelebrationService.playCompletionImpact();
-                                                  _checkAndTriggerTodayAllDoneCelebration(
-                                                    todo,
-                                                  );
-                                                  // 播放动画后清理
-                                                  _completingAnimations[todo.id]
-                                                      ?.dispose();
-                                                  final controller =
-                                                      AnimationController(
-                                                        duration:
-                                                            const Duration(
-                                                              milliseconds: 400,
-                                                            ),
-                                                        vsync: this,
-                                                      );
-                                                  _completingAnimations[todo
-                                                          .id] =
-                                                      controller;
-                                                  controller.forward().then((
-                                                    _,
-                                                  ) {
-                                                    if (mounted) {
-                                                      setState(() {
-                                                        _isCompleting[todo.id] =
-                                                            false;
-                                                        _completingAnimations[todo
-                                                                .id]
-                                                            ?.dispose();
-                                                        _completingAnimations
-                                                            .remove(todo.id);
-                                                      });
-                                                    }
-                                                  });
-                                                }
-                                              },
+                                                },
+                                              ),
                                             ),
-                                          ),
-                                          if (display.showDragHandle) ...[
-                                            const SizedBox(width: 4),
-                                            dragHandle ??
-                                                _buildTodoDragHandle(
-                                                  todo,
-                                                  colorScheme.onSurfaceVariant,
-                                                ),
-                                            const SizedBox(width: 6),
-                                          ] else
-                                            const SizedBox(width: 10),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                MergeSemantics(
-                                                  child: Row(
-                                                    children: [
-                                                      Expanded(
-                                                        child: Text(
-                                                          todo.title,
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            decoration:
-                                                                todo.isDone
-                                                                ? TextDecoration
-                                                                      .lineThrough
-                                                                : null,
-                                                            decorationColor:
-                                                                colorScheme
-                                                                    .onSurface
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.3,
-                                                                    ),
-                                                            color: titleColor
-                                                                .withValues(
-                                                                  alpha: 0.95,
-                                                                ),
-                                                            fontSize: 14.5,
-                                                            fontWeight:
-                                                                todo.isDone ||
-                                                                    isPast ||
-                                                                    isFuture
-                                                                ? FontWeight
-                                                                      .w500
-                                                                : FontWeight
-                                                                      .w600,
-                                                            height: 1.2,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                      if (recurrenceIcon !=
-                                                          null) ...[
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        ExcludeSemantics(
-                                                          child: recurrenceIcon,
-                                                        ),
-                                                      ],
-                                                      if (ConflictVisibilityService.isVisibleTodoConflict(
-                                                        todo,
-                                                      )) ...[
-                                                        const SizedBox(
-                                                          width: 4,
-                                                        ),
-                                                        ExcludeSemantics(
-                                                          child: Icon(
-                                                            Icons
-                                                                .warning_amber_rounded,
-                                                            size: 14,
-                                                            color: Colors
-                                                                .orange
-                                                                .shade400,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                      if (display
-                                                              .showStatusBadge &&
-                                                          badge.isNotEmpty) ...[
-                                                        const SizedBox(
-                                                          width: 6,
-                                                        ),
-                                                        Container(
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 7,
-                                                                vertical: 2,
-                                                              ),
-                                                          decoration: BoxDecoration(
-                                                            color: todo.isDone
-                                                                ? colorScheme
-                                                                      .onSurface
-                                                                      .withValues(
-                                                                        alpha:
-                                                                            0.06,
-                                                                      )
-                                                                : badgeBg,
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  6,
-                                                                ),
-                                                          ),
-                                                          child: Text(
-                                                            badge,
-                                                            style: TextStyle(
-                                                              fontSize: 10.5,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w600,
-                                                              color: todo.isDone
-                                                                  ? colorScheme
-                                                                        .onSurface
-                                                                        .withValues(
-                                                                          alpha:
-                                                                              0.3,
-                                                                        )
-                                                                  : badgeColor,
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
+                                            if (display.showDragHandle) ...[
+                                              const SizedBox(width: 4),
+                                              dragHandle ??
+                                                  _buildTodoDragHandle(
+                                                    todo,
+                                                    colorScheme
+                                                        .onSurfaceVariant,
                                                   ),
-                                                ),
-                                                if (showTeamVisual) ...[
-                                                  const SizedBox(height: 5),
-                                                  Row(
-                                                    children: [
-                                                      Container(
-                                                        padding:
-                                                            const EdgeInsets.symmetric(
-                                                              horizontal: 6,
-                                                              vertical: 2,
-                                                            ),
-                                                        decoration: BoxDecoration(
-                                                          color: colorScheme
-                                                              .primary
-                                                              .withValues(
-                                                                alpha: 0.18,
-                                                              ),
-                                                          borderRadius:
-                                                              BorderRadius.circular(
-                                                                4,
-                                                              ),
-                                                          border: Border.all(
-                                                            color: colorScheme
-                                                                .primary
-                                                                .withValues(
-                                                                  alpha: 0.4,
-                                                                ),
-                                                            width: 0.8,
-                                                          ),
-                                                        ),
-                                                        child: Row(
-                                                          mainAxisSize:
-                                                              MainAxisSize.min,
-                                                          children: [
-                                                            Icon(
-                                                              _selectedSubTeamUuid ==
-                                                                      null
-                                                                  ? Icons
-                                                                        .groups_rounded
-                                                                  : Icons
-                                                                        .person_outline_rounded,
-                                                              size: 10,
-                                                              color: colorScheme
-                                                                  .primary,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 3,
-                                                            ),
-                                                            Text(
-                                                              _selectedSubTeamUuid ==
-                                                                      null
-                                                                  ? "${todo.teamName ?? '团队'} · ${todo.creatorName ?? '成员'}"
-                                                                  : "创建者：${todo.creatorName ?? '成员'}",
-                                                              style: TextStyle(
-                                                                fontSize: 10,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .bold,
-                                                                color:
-                                                                    colorScheme
-                                                                        .primary,
-                                                              ),
-                                                            ),
-                                                          ],
-                                                        ),
-                                                      ),
-                                                      if (todo.collabType ==
-                                                              1 &&
-                                                          _teamRoles[todo
-                                                                  .teamUuid] ==
-                                                              'admin') ...[
-                                                        const SizedBox(
-                                                          width: 6,
-                                                        ),
-                                                        GestureDetector(
-                                                          onTap: () =>
-                                                              _showIndependentTodoStatus(
-                                                                todo,
-                                                              ),
-                                                          child: Container(
-                                                            padding:
-                                                                const EdgeInsets.symmetric(
-                                                                  horizontal: 6,
-                                                                  vertical: 2,
-                                                                ),
-                                                            decoration: BoxDecoration(
-                                                              color: Colors
-                                                                  .green
-                                                                  .withValues(
-                                                                    alpha: 0.15,
-                                                                  ),
-                                                              borderRadius:
-                                                                  BorderRadius.circular(
-                                                                    4,
-                                                                  ),
-                                                              border: Border.all(
-                                                                color: Colors
-                                                                    .green
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.4,
-                                                                    ),
-                                                                width: 0.8,
-                                                              ),
-                                                            ),
-                                                            child: Row(
-                                                              children: [
-                                                                const Icon(
-                                                                  Icons
-                                                                      .assignment_turned_in_outlined,
-                                                                  size: 10,
-                                                                  color: Colors
-                                                                      .green,
-                                                                ),
-                                                                const SizedBox(
-                                                                  width: 3,
-                                                                ),
-                                                                const Text(
-                                                                  "独立任务进度",
-                                                                  style: TextStyle(
-                                                                    fontSize:
-                                                                        10,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .bold,
-                                                                    color: Colors
-                                                                        .green,
-                                                                  ),
-                                                                ),
-                                                              ],
-                                                            ),
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ],
-                                                  ),
-                                                ],
-                                                if (display.showDueDate) ...[
-                                                  const SizedBox(height: 3),
+                                              const SizedBox(width: 6),
+                                            ] else
+                                              const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
                                                   MergeSemantics(
                                                     child: Row(
                                                       children: [
-                                                        ExcludeSemantics(
-                                                          child: Icon(
-                                                            Icons
-                                                                .schedule_rounded,
-                                                            size: 11,
-                                                            color: colorScheme
-                                                                .onSurface
-                                                                .withValues(
-                                                                  alpha:
-                                                                      todo.isDone
-                                                                      ? 0.65
-                                                                      : (isPast &&
-                                                                                !display.useMutedColors
-                                                                            ? 0.75
-                                                                            : 0.65),
-                                                                ),
-                                                          ),
-                                                        ),
-                                                        const SizedBox(
-                                                          width: 3,
-                                                        ),
                                                         Expanded(
                                                           child: Text(
-                                                            _buildTimeLabel(
-                                                              todo,
-                                                              cDate,
-                                                              isPast,
-                                                              isFuture,
-                                                              now,
-                                                            ),
+                                                            todo.title,
                                                             maxLines: 1,
                                                             overflow:
                                                                 TextOverflow
                                                                     .ellipsis,
                                                             style: TextStyle(
-                                                              fontSize: 11,
+                                                              decoration:
+                                                                  todo.isDone
+                                                                  ? TextDecoration
+                                                                        .lineThrough
+                                                                  : null,
+                                                              decorationColor:
+                                                                  colorScheme
+                                                                      .onSurface
+                                                                      .withValues(
+                                                                        alpha:
+                                                                            0.3,
+                                                                      ),
+                                                              color: titleColor
+                                                                  .withValues(
+                                                                    alpha: 0.95,
+                                                                  ),
+                                                              fontSize: 14.5,
+                                                              fontWeight:
+                                                                  todo.isDone ||
+                                                                      isPast ||
+                                                                      isFuture
+                                                                  ? FontWeight
+                                                                        .w500
+                                                                  : FontWeight
+                                                                        .w600,
+                                                              height: 1.2,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        if (recurrenceIcon !=
+                                                            null) ...[
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          ExcludeSemantics(
+                                                            child:
+                                                                recurrenceIcon,
+                                                          ),
+                                                        ],
+                                                        if (ConflictVisibilityService.isVisibleTodoConflict(
+                                                          todo,
+                                                        )) ...[
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          ExcludeSemantics(
+                                                            child: Icon(
+                                                              Icons
+                                                                  .warning_amber_rounded,
+                                                              size: 14,
+                                                              color: Colors
+                                                                  .orange
+                                                                  .shade400,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                        if (display
+                                                                .showStatusBadge &&
+                                                            badge
+                                                                .isNotEmpty) ...[
+                                                          const SizedBox(
+                                                            width: 6,
+                                                          ),
+                                                          Container(
+                                                            padding:
+                                                                const EdgeInsets.symmetric(
+                                                                  horizontal: 7,
+                                                                  vertical: 2,
+                                                                ),
+                                                            decoration: BoxDecoration(
+                                                              color: todo.isDone
+                                                                  ? colorScheme
+                                                                        .onSurface
+                                                                        .withValues(
+                                                                          alpha:
+                                                                              0.06,
+                                                                        )
+                                                                  : badgeBg,
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    6,
+                                                                  ),
+                                                            ),
+                                                            child: Text(
+                                                              badge,
+                                                              style: TextStyle(
+                                                                fontSize: 10.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                                color:
+                                                                    todo.isDone
+                                                                    ? colorScheme
+                                                                          .onSurface
+                                                                          .withValues(
+                                                                            alpha:
+                                                                                0.3,
+                                                                          )
+                                                                    : badgeColor,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  if (showTeamVisual) ...[
+                                                    const SizedBox(height: 5),
+                                                    Row(
+                                                      children: [
+                                                        Container(
+                                                          padding:
+                                                              const EdgeInsets.symmetric(
+                                                                horizontal: 6,
+                                                                vertical: 2,
+                                                              ),
+                                                          decoration: BoxDecoration(
+                                                            color: colorScheme
+                                                                .primary
+                                                                .withValues(
+                                                                  alpha: 0.18,
+                                                                ),
+                                                            borderRadius:
+                                                                BorderRadius.circular(
+                                                                  4,
+                                                                ),
+                                                            border: Border.all(
+                                                              color: colorScheme
+                                                                  .primary
+                                                                  .withValues(
+                                                                    alpha: 0.4,
+                                                                  ),
+                                                              width: 0.8,
+                                                            ),
+                                                          ),
+                                                          child: Row(
+                                                            mainAxisSize:
+                                                                MainAxisSize
+                                                                    .min,
+                                                            children: [
+                                                              Icon(
+                                                                _selectedSubTeamUuid ==
+                                                                        null
+                                                                    ? Icons
+                                                                          .groups_rounded
+                                                                    : Icons
+                                                                          .person_outline_rounded,
+                                                                size: 10,
+                                                                color:
+                                                                    colorScheme
+                                                                        .primary,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 3,
+                                                              ),
+                                                              Text(
+                                                                _selectedSubTeamUuid ==
+                                                                        null
+                                                                    ? "${todo.teamName ?? '团队'} · ${todo.creatorName ?? '成员'}"
+                                                                    : "创建者：${todo.creatorName ?? '成员'}",
+                                                                style: TextStyle(
+                                                                  fontSize: 10,
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .bold,
+                                                                  color: colorScheme
+                                                                      .primary,
+                                                                ),
+                                                              ),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                        if (todo.collabType ==
+                                                                1 &&
+                                                            _teamRoles[todo
+                                                                    .teamUuid] ==
+                                                                'admin') ...[
+                                                          const SizedBox(
+                                                            width: 6,
+                                                          ),
+                                                          GestureDetector(
+                                                            onTap: () =>
+                                                                _showIndependentTodoStatus(
+                                                                  todo,
+                                                                ),
+                                                            child: Container(
+                                                              padding:
+                                                                  const EdgeInsets.symmetric(
+                                                                    horizontal:
+                                                                        6,
+                                                                    vertical: 2,
+                                                                  ),
+                                                              decoration: BoxDecoration(
+                                                                color: Colors
+                                                                    .green
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          0.15,
+                                                                    ),
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      4,
+                                                                    ),
+                                                                border: Border.all(
+                                                                  color: Colors
+                                                                      .green
+                                                                      .withValues(
+                                                                        alpha:
+                                                                            0.4,
+                                                                      ),
+                                                                  width: 0.8,
+                                                                ),
+                                                              ),
+                                                              child: Row(
+                                                                children: [
+                                                                  const Icon(
+                                                                    Icons
+                                                                        .assignment_turned_in_outlined,
+                                                                    size: 10,
+                                                                    color: Colors
+                                                                        .green,
+                                                                  ),
+                                                                  const SizedBox(
+                                                                    width: 3,
+                                                                  ),
+                                                                  const Text(
+                                                                    "独立任务进度",
+                                                                    style: TextStyle(
+                                                                      fontSize:
+                                                                          10,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .bold,
+                                                                      color: Colors
+                                                                          .green,
+                                                                    ),
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
+                                                  ],
+                                                  if (display.showDueDate) ...[
+                                                    const SizedBox(height: 3),
+                                                    MergeSemantics(
+                                                      child: Row(
+                                                        children: [
+                                                          ExcludeSemantics(
+                                                            child: Icon(
+                                                              Icons
+                                                                  .schedule_rounded,
+                                                              size: 11,
                                                               color: colorScheme
                                                                   .onSurface
                                                                   .withValues(
                                                                     alpha:
                                                                         todo.isDone
-                                                                        ? 0.4
+                                                                        ? 0.65
                                                                         : (isPast && !display.useMutedColors
                                                                               ? 0.75
                                                                               : 0.65),
                                                                   ),
-                                                              height: 1.2,
                                                             ),
                                                           ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ],
-                                                if (showRemark) ...[
-                                                  const SizedBox(height: 2),
-                                                  Text(
-                                                    todo.remark!,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: colorScheme
-                                                          .onSurface
-                                                          .withValues(
-                                                            alpha: todo.isDone
-                                                                ? 0.22
-                                                                : 0.4,
+                                                          const SizedBox(
+                                                            width: 3,
                                                           ),
-                                                      height: 1.2,
+                                                          Expanded(
+                                                            child: Text(
+                                                              _buildTimeLabel(
+                                                                todo,
+                                                                cDate,
+                                                                isPast,
+                                                                isFuture,
+                                                                now,
+                                                              ),
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                color: colorScheme
+                                                                    .onSurface
+                                                                    .withValues(
+                                                                      alpha:
+                                                                          todo.isDone
+                                                                          ? 0.4
+                                                                          : (isPast && !display.useMutedColors
+                                                                                ? 0.75
+                                                                                : 0.65),
+                                                                    ),
+                                                                height: 1.2,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
                                                     ),
-                                                  ),
+                                                  ],
+                                                  if (showRemark) ...[
+                                                    const SizedBox(height: 2),
+                                                    Text(
+                                                      todo.remark!,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        color: colorScheme
+                                                            .onSurface
+                                                            .withValues(
+                                                              alpha: todo.isDone
+                                                                  ? 0.22
+                                                                  : 0.4,
+                                                            ),
+                                                        height: 1.2,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                  if (showRecurrence) ...[
+                                                    const SizedBox(height: 6),
+                                                    _buildRecurrenceProgress(
+                                                      todo,
+                                                      now,
+                                                    ),
+                                                  ],
                                                 ],
-                                                if (showRecurrence) ...[
-                                                  const SizedBox(height: 6),
-                                                  _buildRecurrenceProgress(
-                                                    todo,
-                                                    now,
-                                                  ),
-                                                ],
-                                              ],
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (isRecentlyUpdatedByOthers)
-                          Positioned(
-                            bottom: 8,
-                            right: 10,
-                            child: TweenAnimationBuilder<double>(
-                              key: ValueKey(
-                                'remote_update_badge_${todo.id}_${widget.remoteUpdateHighlightSignal}',
-                              ),
-                              tween: Tween<double>(begin: 0.8, end: 1.0),
-                              duration: const Duration(milliseconds: 650),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, scale, child) {
-                                if (scale >= 0.999) return child!;
-                                return Transform.scale(
-                                  scale: scale,
-                                  child: child,
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.amberAccent.withValues(
-                                    alpha: 0.24,
-                                  ),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: Colors.amberAccent.withValues(
-                                      alpha: 0.9,
-                                    ),
-                                    width: 1,
-                                  ),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.bolt_rounded,
-                                      size: 12,
-                                      color: Colors.amberAccent,
-                                    ),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      '远端更新',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.amberAccent,
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -954,7 +911,65 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                               ),
                             ),
                           ),
-                      ],
+                          if (isRecentlyUpdatedByOthers)
+                            Positioned(
+                              bottom: 8,
+                              right: 10,
+                              child: TweenAnimationBuilder<double>(
+                                key: ValueKey(
+                                  'remote_update_badge_${todo.id}_${widget.remoteUpdateHighlightSignal}',
+                                ),
+                                tween: Tween<double>(begin: 0.8, end: 1.0),
+                                duration: const Duration(milliseconds: 650),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, scale, child) {
+                                  if (scale >= 0.999) return child!;
+                                  return Transform.scale(
+                                    scale: scale,
+                                    child: child,
+                                  );
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.amberAccent.withValues(
+                                      alpha: 0.24,
+                                    ),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: Colors.amberAccent.withValues(
+                                        alpha: 0.9,
+                                      ),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.bolt_rounded,
+                                        size: 12,
+                                        color: Colors.amberAccent,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        '远端更新',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.amberAccent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
