@@ -3,7 +3,7 @@
     window.CDT_SHARE_API_BASE ||
     (typeof window.cdtShareApiBase === 'function'
       ? window.cdtShareApiBase()
-      : 'https://api-cdt.junpgle.me');
+      : 'https://api-cdt.junpgle.dev');
   var root = document.getElementById('share-root');
   if (!root) return;
 
