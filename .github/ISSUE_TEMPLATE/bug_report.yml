@@ -117,7 +117,7 @@ body:
         - 触发端：
         - 目标端：
         - API 或 WebSocket：
-        - Web 是否经过 https://api-cdt.junpgle.me/：
+        - Web 是否经过 https://api-cdt.junpgle.dev/：
         - 是否只在某个平台发生：
 
   - type: textarea
