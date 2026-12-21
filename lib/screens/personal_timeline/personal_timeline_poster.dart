@@ -581,7 +581,7 @@ extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
   }
 
   Widget _buildWebsiteQr(ColorScheme cs) {
-    const siteUrl = 'https://countdowntodo.junpgle.me/';
+    const siteUrl = 'https://countdowntodo.junpgle.dev/';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(

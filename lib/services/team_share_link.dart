@@ -6,7 +6,7 @@ import '../utils/text_utils.dart';
 /// app and pass the code through its hash route so the browser does not send a
 /// `/share/...` request to the API server.
 class TeamShareLink {
-  static const webAppBaseUrl = 'https://cdt.junpgle.me';
+  static const webAppBaseUrl = 'https://cdt.junpgle.dev';
 
   static String build(String shareCode) {
     final query = Uri(queryParameters: {'code': shareCode}).query;

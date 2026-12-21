@@ -25,7 +25,7 @@ class ApiService {
   static const String serverChoiceCloudflare = 'cloudflare';
 
   /// Current Aliyun production API endpoints.
-  static const String aliyunCloudflareUrl = 'https://api-cdt.junpgle.me';
+  static const String aliyunCloudflareUrl = 'https://api-cdt.junpgle.dev';
   static const String aliyunProdUrl = 'http://101.200.13.100:8082';
   static const String aliyunTestUrl = 'http://101.200.13.100:8084';
 
@@ -36,8 +36,7 @@ class ApiService {
   /// Backwards-compatible name used by the legacy migration code and tests.
   static const String cloudflareUrl = legacyCloudflareUrl;
 
-  /// Web must use the HTTPS Zero Trust route because browsers cannot safely
-  /// call the HTTP origin from an HTTPS page.
+  /// Web uses the API hostname routed directly through the existing Cloudflare Tunnel.
   static const String webAliyunProxyUrl = aliyunCloudflareUrl;
 
   /// Date after which an unreachable Cloudflare proxy route automatically falls
@@ -158,7 +157,8 @@ class ApiService {
     );
     // Direct HTTP and Cloudflare HTTPS both reach the same Aliyun production
     // database, so switching routes must not create a second sync cursor.
-    if (normalized == aliyunProdUrl || normalized == aliyunCloudflareUrl) {
+    if (normalized == aliyunProdUrl ||
+        normalized == aliyunCloudflareUrl) {
       return 'aliyun';
     }
     if (normalized == aliyunTestUrl) return 'aliyun_test';

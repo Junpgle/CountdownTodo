@@ -268,7 +268,7 @@ export const DownloadSection = ({
                   </div>
                   {/* Web Flutter Beta */}
                   <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
-                    <a href="https://cdt.junpgle.me/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition shadow-md shadow-blue-500/20 text-sm">
+                    <a href="https://cdt.junpgle.dev/" target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 bg-blue-600 text-white py-3 rounded-lg font-bold hover:bg-blue-700 transition shadow-md shadow-blue-500/20 text-sm">
                       <Globe className="w-5 h-5" /> Web Flutter Beta
                     </a>
                     <div className="flex items-center justify-between mt-2 px-1">

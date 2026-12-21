@@ -1,6 +1,6 @@
 const BACKENDS = {
   cloudflare: 'https://mathquiz.junpgle.me',
-  aliyun: 'https://api-cdt.junpgle.me'
+  aliyun: 'https://api-cdt.junpgle.dev'
 };
 
 export class ApiRequestError extends Error {

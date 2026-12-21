@@ -36,11 +36,11 @@
       window.cdtShareApiBase = function () {
         if (window.CDT_SHARE_API_BASE) return window.CDT_SHARE_API_BASE;
         var host = window.location.hostname || '';
-        if (host === 'cdt.junpgle.me' ||
-            host.slice(-10) === '.pages.dev' ||
-            host === 'localhost' ||
-            host === '127.0.0.1') {
-          return 'https://api-cdt.junpgle.me';
+        if (host === 'cdt.junpgle.dev' || host === 'cdt.junpgle.me') {
+          return 'https://api-cdt.junpgle.dev';
+        }
+        if (host.slice(-10) === '.pages.dev' || host === 'localhost' || host === '127.0.0.1') {
+          return 'https://api-cdt.junpgle.dev';
         }
         return window.location.origin;
       };

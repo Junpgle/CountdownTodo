@@ -279,7 +279,7 @@ abstract final class McpClientConfigBuilder {
   static const String defaultBridgeScriptPlaceholder =
       '/absolute/path/to/CountdownTodo/mcp-server/src/index.js';
   static const String defaultCloudEndpointUrl =
-      'https://api-cdt.junpgle.me/mcp';
+      'https://api-cdt.junpgle.dev/mcp';
 
   static String buildHttpConfigJson(McpSettings settings) =>
       buildCloudHttpConfigJson(
