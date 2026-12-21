@@ -5,7 +5,7 @@
 #define MyAppName "CountDownTodo Pro"
 #define MyAppVersion "7.23.10"
 #define MyAppPublisher "Junpgle"
-#define MyAppURL "https://countdowntodo.junpgle.me/"
+#define MyAppURL "https://countdowntodo.junpgle.dev/"
 #define MyAppExeName "math_quiz_app.exe"
 #define MyAppAssocName MyAppName + " File"
 #define MyAppAssocExt ".myp"
