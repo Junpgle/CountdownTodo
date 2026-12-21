@@ -6,7 +6,7 @@ void main() {
   test('builds a public Flutter Web hash link', () {
     expect(
       TeamShareLink.build('ABC 123'),
-      'https://cdt.junpgle.me/#/share?code=ABC+123',
+      'https://cdt.junpgle.dev/#/share?code=ABC+123',
     );
   });
 
