@@ -118,7 +118,7 @@ void main() {
       final requestedUrls = <String>[];
       final client = MockClient((request) async {
         requestedUrls.add(request.url.toString());
-        if (request.url.host == 'api-cdt.junpgle.me') {
+        if (request.url.host == 'cdt.junpgle.dev') {
           throw http.ClientException('DNS lookup failed', request.url);
         }
         return http.Response('{"teams":[]}', 200);
@@ -130,7 +130,7 @@ void main() {
       expect(ApiService.effectiveBaseUrl, ApiService.aliyunProdUrl);
       expect(ApiService.syncServerKey, 'aliyun');
       expect(requestedUrls, [
-        'https://api-cdt.junpgle.me/api/teams',
+        'https://cdt.junpgle.dev/api/teams',
         'http://101.200.13.100:8082/api/teams',
       ]);
 
@@ -156,7 +156,7 @@ void main() {
       );
 
       expect(result.succeeded, isFalse);
-      expect(requestedHosts, ['api-cdt.junpgle.me', '101.200.13.100']);
+      expect(requestedHosts, ['cdt.junpgle.dev', '101.200.13.100']);
       expect(ApiService.isCloudflareFallbackActive, isFalse);
       expect(ApiService.effectiveBaseUrl, ApiService.aliyunCloudflareUrl);
     },
