@@ -25,7 +25,7 @@ class ApiService {
   static const String serverChoiceCloudflare = 'cloudflare';
 
   /// Current Aliyun production API endpoints.
-  static const String aliyunCloudflareUrl = 'https://api-cdt.junpgle.me';
+  static const String aliyunCloudflareUrl = 'https://api-cdt.junpgle.dev';
   static const String aliyunProdUrl = 'http://101.200.13.100:8082';
   static const String aliyunTestUrl = 'http://101.200.13.100:8084';
 
