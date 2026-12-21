@@ -15,12 +15,12 @@ void main() {
       TeamShareLink.normalize(
         shareUrl: 'https://api-cdt.junpgle.me/share/ABC123',
       ),
-      'https://cdt.junpgle.me/#/share?code=ABC123',
+      'https://cdt.junpgle.dev/#/share?code=ABC123',
     );
   });
 
   test('keeps an already valid hash link', () {
-    const link = 'https://cdt.junpgle.me/#/share?code=ABC123';
+    const link = 'https://cdt.junpgle.dev/#/share?code=ABC123';
     expect(TeamShareLink.normalize(shareUrl: link, shareCode: 'ABC123'), link);
   });
 
@@ -29,7 +29,7 @@ void main() {
     expect(TeamShareLink.codeFromRoute('/share/ABC123'), 'ABC123');
     expect(TeamShareLink.codeFromRoute('#/share?code=ABC123'), 'ABC123');
     expect(
-      TeamShareLink.codeFromRoute('https://cdt.junpgle.me/#/share?code=ABC123'),
+      TeamShareLink.codeFromRoute('https://cdt.junpgle.dev/#/share?code=ABC123'),
       'ABC123',
     );
   });
