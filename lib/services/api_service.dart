@@ -158,8 +158,7 @@ class ApiService {
     // Direct HTTP and Cloudflare HTTPS both reach the same Aliyun production
     // database, so switching routes must not create a second sync cursor.
     if (normalized == aliyunProdUrl ||
-        normalized == aliyunCloudflareUrl ||
-        normalized == webSameOriginProxyUrl) {
+        normalized == aliyunCloudflareUrl) {
       return 'aliyun';
     }
     if (normalized == aliyunTestUrl) return 'aliyun_test';
