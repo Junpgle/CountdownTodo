@@ -36,6 +36,7 @@
       window.cdtShareApiBase = function () {
         if (window.CDT_SHARE_API_BASE) return window.CDT_SHARE_API_BASE;
         var host = window.location.hostname || '';
+        if (host === 'cdt.junpgle.dev') return window.location.origin;
         if (host === 'cdt.junpgle.me' ||
             host.slice(-10) === '.pages.dev' ||
             host === 'localhost' ||
