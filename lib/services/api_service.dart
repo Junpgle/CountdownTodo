@@ -36,9 +36,10 @@ class ApiService {
   /// Backwards-compatible name used by the legacy migration code and tests.
   static const String cloudflareUrl = legacyCloudflareUrl;
 
-  /// Web must use the HTTPS Zero Trust route because browsers cannot safely
-  /// call the HTTP origin from an HTTPS page.
-  static const String webAliyunProxyUrl = aliyunCloudflareUrl;
+  /// Same-origin API proxy hosted on the Flutter Web domain.
+  /// Cloudflare Worker routes /api, /mcp and /ws to the existing Aliyun tunnel.
+  static const String webSameOriginProxyUrl = 'https://cdt.junpgle.dev';
+  static const String webAliyunProxyUrl = webSameOriginProxyUrl;
 
   /// Date after which an unreachable Cloudflare proxy route automatically falls
   /// back to the direct Aliyun HTTP endpoint on native platforms.
@@ -158,7 +159,9 @@ class ApiService {
     );
     // Direct HTTP and Cloudflare HTTPS both reach the same Aliyun production
     // database, so switching routes must not create a second sync cursor.
-    if (normalized == aliyunProdUrl || normalized == aliyunCloudflareUrl) {
+    if (normalized == aliyunProdUrl ||
+        normalized == aliyunCloudflareUrl ||
+        normalized == webSameOriginProxyUrl) {
       return 'aliyun';
     }
     if (normalized == aliyunTestUrl) return 'aliyun_test';
