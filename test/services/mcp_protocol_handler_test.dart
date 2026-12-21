@@ -380,7 +380,7 @@ void main() {
     expect(parsed.scopes['focusAndTimeLogs'], isFalse);
 
     final prompt = McpClientConfigBuilder.buildCloudAiSetupPrompt(
-      endpointUrl: 'https://cdt.junpgle.dev/mcp',
+      endpointUrl: 'https://api-cdt.junpgle.dev/mcp',
       token: 'cdt_mcp_secret_cloud_token',
       readOnly: parsed.readOnly,
       allowDelete: parsed.effectiveAllowDelete,
