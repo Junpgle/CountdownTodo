@@ -23,8 +23,9 @@ Last reviewed against the working tree: 2026-11-26.
 - Preserve the Cloudflare Worker compatibility path unless a task explicitly
   removes or migrates it.
 - Native Windows and Android clients use the Alibaba Cloud HTTP/WebSocket
-  endpoints directly. Flutter web uses `https://api-cdt.junpgle.me/` through
-  Cloudflare Zero Trust.
+  endpoints directly. Flutter Web uses the same-origin proxy at `https://cdt.junpgle.dev/`;
+  Cloudflare Worker routes `/api/*`, `/mcp*`, `/ws*`, and `/turnstile*` to the
+  existing Alibaba Cloud Zero Trust tunnel.
 - Pomodoro device awareness and collaborative live sync depend on WebSocket;
   preserve platform-specific URL selection and WebSocket behavior.
 
