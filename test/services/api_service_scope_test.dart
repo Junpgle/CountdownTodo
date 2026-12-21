@@ -103,7 +103,7 @@ void main() {
       );
 
       expect(result.succeeded, isFalse);
-      expect(requestedHosts, ['cdt.junpgle.dev']);
+      expect(requestedHosts, ['api-cdt.junpgle.dev']);
       expect(ApiService.isCloudflareFallbackActive, isFalse);
       expect(ApiService.effectiveBaseUrl, ApiService.aliyunCloudflareUrl);
     },
