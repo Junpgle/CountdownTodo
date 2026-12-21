@@ -55,7 +55,7 @@ Countdown Todo is a Flutter productivity app combining todos, recurring todo ser
 - 高容量业务数据以 SQLite 为主存储（当前 schema v61）；`SharedPreferences` 保留设置、登录态、同步水位线、小缓存和兼容迁移。
 - 主同步入口为 `StorageService.syncData()`，负责待办、分组、倒数日、时间日志、规划块、屏幕时间 payload 和能力门控的个人记账切片；番茄钟同步由 `PomodoroService` 单独处理（标签、记录、oplog 保护、漏传恢复水位线）。
 - 后端同时保留 Alibaba Cloud 和 Cloudflare Worker。新后端能力优先修改 `CDT-server/debug/`（外部 checkout 的研发树）；`math-quiz-backend/` 保留兼容行为。
-- Web 通过 Cloudflare Zero Trust 访问 `https://api-cdt.junpgle.me/`；Windows/Android 可直接访问 Alibaba Cloud HTTP 服务。
+- Flutter Web 通过 `https://cdt.junpgle.dev/` 同源访问 API、MCP 和 WebSocket，Cloudflare Worker 转发至现有阿里云 Zero Trust 隧道；Windows/Android 继续直连阿里云 HTTP 服务。
 - WebSocket 用于番茄钟跨端感知和协同同步信号。
 - Windows island / floating-window 是 Windows-only 逻辑，必须保持平台守卫，Android 不应导入或初始化。
 
