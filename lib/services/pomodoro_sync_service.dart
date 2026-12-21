@@ -590,8 +590,9 @@ class PomodoroSyncService {
           .replaceFirst('https://', 'wss://')
           .replaceFirst('http://', 'ws://');
 
+      final wsPath = kIsWeb ? '/ws' : '';
       final uri = Uri.parse(
-        '$wsBase/?token=${Uri.encodeComponent(_authToken ?? '')}'
+        '$wsBase$wsPath?token=${Uri.encodeComponent(_authToken ?? '')}'
         '&deviceId=${Uri.encodeComponent(_deviceId!)}'
         '&platform=${Uri.encodeComponent(platform)}'
         '&version=${Uri.encodeComponent(versionParam)}',
