@@ -31,7 +31,7 @@ class ApiService {
 
   /// The retired Cloudflare Worker is kept only for the historical migration
   /// flow. It must not be selected as the current app API endpoint.
-  static const String legacyCloudflareUrl = 'https://mathquiz.junpgle.me';
+  static const String legacyCloudflareUrl = 'https://mathquiz.junpgle.dev';
 
   /// Backwards-compatible name used by the legacy migration code and tests.
   static const String cloudflareUrl = legacyCloudflareUrl;

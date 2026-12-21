@@ -2625,7 +2625,7 @@ class MainActivity: FlutterActivity(), Shizuku.OnRequestPermissionResultListener
         } else {
             title = "Question ${currentIndex + 1} of $totalCount"
             text = questionText
-            subText = "Math Quiz"
+            subText = "CountDownTodo"
             color = 0xFF673AB7.toInt()
         }
 
