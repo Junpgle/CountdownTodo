@@ -20,12 +20,8 @@ Last reviewed against the working tree: 2026-11-26.
 - New server features target the Alibaba Cloud production server
   (`CDT-server/math_quiz_backend/`) directly unless testing specifically in
   `CDT-server/debug/`. Keep shared changes in sync when needed.
-- Preserve the Cloudflare Worker compatibility path unless a task explicitly
-  removes or migrates it.
-- Native Windows and Android clients use the Alibaba Cloud HTTP/WebSocket
-  endpoints directly. Flutter Web uses the same-origin proxy at `https://cdt.junpgle.dev/`;
-  Cloudflare Worker routes `/api/*`, `/mcp*`, `/ws*`, and `/turnstile*` to the
-  existing Alibaba Cloud Zero Trust tunnel.
+- The legacy Cloudflare Worker remains only for historical compatibility; current production traffic must use `https://api-cdt.junpgle.dev/` through the existing Cloudflare Tunnel.
+- Native Windows and Android clients use Alibaba Cloud HTTP/WebSocket endpoints directly. Flutter Web uses `api-cdt.junpgle.dev` for HTTP, MCP and WebSocket.
 - Pomodoro device awareness and collaborative live sync depend on WebSocket;
   preserve platform-specific URL selection and WebSocket behavior.
 
