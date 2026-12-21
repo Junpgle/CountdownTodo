@@ -13,7 +13,7 @@ void main() {
   test('repairs the old API path link', () {
     expect(
       TeamShareLink.normalize(
-        shareUrl: 'https://api-cdt.junpgle.me/share/ABC123',
+        shareUrl: 'https://api-cdt.junpgle.dev/share/ABC123',
       ),
       'https://cdt.junpgle.dev/#/share?code=ABC123',
     );
