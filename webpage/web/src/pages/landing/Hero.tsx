@@ -105,7 +105,7 @@ export const Hero = ({ version, date }: { version?: string; date?: string }) => 
                 { Icon: Command, label: 'macOS x64/arm' },
                 { Icon: Smartphone, label: 'Android / Pad' },
                 { Icon: Watch, label: 'Mi Band' },
-                { Icon: Globe, label: 'Web PWA', href: 'https://cdt.junpgle.me/' },
+                { Icon: Globe, label: 'Web PWA', href: 'https://cdt.junpgle.dev/' },
                 { Icon: Github, label: 'GitHub', href: 'https://github.com/Junpgle/CountdownTodo' },
               ].map(({ Icon, label, href }, i) =>
                 href ? (
