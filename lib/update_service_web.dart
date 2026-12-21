@@ -107,7 +107,7 @@ class UpdateService {
   static const String manifestUrl =
       'https://raw.githubusercontent.com/Junpgle/CountdownTodo/refs/heads/master/update_manifest.json';
   static const String fallbackManifestUrl =
-      'https://api-cdt.junpgle.me/api/manifest';
+      'https://cdt.junpgle.dev/api/manifest';
   static const String changelogArchiveUrl =
       'https://raw.githubusercontent.com/Junpgle/CountdownTodo/refs/heads/master/update_changelog_archive.json';
   static const String _manifestCacheKey = 'update_manifest_cache_json';
