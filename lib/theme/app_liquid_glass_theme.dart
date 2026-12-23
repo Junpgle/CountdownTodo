@@ -305,7 +305,20 @@ ThemeData applyAppLiquidGlassTheme(
     shape: const WidgetStatePropertyAll(CircleBorder()),
   );
   final segmentedGlassStyle = ButtonStyle(
-    backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+    // SegmentedButton paints each segment fill from backgroundColor and its
+    // outer border/dividers from side, so keep unselected transparent for the
+    // glass backer while giving the selected segment an unmistakable fill.
+    backgroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return Colors.transparent;
+      }
+      if (states.contains(WidgetState.selected)) {
+        return scheme.secondaryContainer.withValues(
+          alpha: isDark ? 0.92 : 0.95,
+        );
+      }
+      return Colors.transparent;
+    }),
     backgroundBuilder: _glassButtonBackgroundBuilder(
       tintForStates: (states) {
         final selected = states.contains(WidgetState.selected);
@@ -328,6 +341,9 @@ ThemeData applyAppLiquidGlassTheme(
       configuration: configuration,
     ),
     foregroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return scheme.onSurface.withValues(alpha: 0.38);
+      }
       return states.contains(WidgetState.selected)
           ? scheme.onSecondaryContainer
           : scheme.onSurfaceVariant;
@@ -336,7 +352,7 @@ ThemeData applyAppLiquidGlassTheme(
     surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
     shadowColor: const WidgetStatePropertyAll(Colors.transparent),
     elevation: const WidgetStatePropertyAll(0),
-    side: noButtonSide,
+    side: WidgetStatePropertyAll(BorderSide(color: outline)),
     shape: WidgetStatePropertyAll(
       RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),

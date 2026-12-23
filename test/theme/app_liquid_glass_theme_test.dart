@@ -41,6 +41,52 @@ void main() {
         Colors.transparent,
       );
     }
+
+    final segStyle = theme.segmentedButtonTheme.style!;
+    final selectedBg = segStyle.backgroundColor!.resolve(
+      const <WidgetState>{WidgetState.selected},
+    );
+    expect(selectedBg, isNotNull);
+    expect(selectedBg, isNot(Colors.transparent));
+    expect(segStyle.side?.resolve(const <WidgetState>{}), isNot(BorderSide.none));
+  });
+
+  testWidgets('SegmentedButton shows distinct selected fill under glass theme', (
+    tester,
+  ) async {
+    final base = ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: Colors.amber),
+      useMaterial3: true,
+    );
+    final theme = applyAppLiquidGlassTheme(base, enabled: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme,
+        home: Scaffold(
+          body: SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'w', label: Text('周')),
+              ButtonSegment(value: 'm', label: Text('月')),
+            ],
+            selected: const {'m'},
+            onSelectionChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final segStyle = theme.segmentedButtonTheme.style!;
+    final selectedColor = segStyle.backgroundColor!.resolve(
+      const <WidgetState>{WidgetState.selected},
+    );
+    final unselectedColor = segStyle.backgroundColor!.resolve(
+      const <WidgetState>{},
+    );
+    expect(selectedColor, isNot(equals(unselectedColor)));
+    expect(selectedColor!.a, greaterThan(0.8));
+    expect(find.byType(SegmentedButton<String>), findsOneWidget);
   });
 
   test('leaves the stock Material theme untouched when disabled', () {

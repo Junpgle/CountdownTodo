@@ -978,11 +978,23 @@ void main() {
       glass.outlinedButtonTheme.style,
       glass.textButtonTheme.style,
       glass.iconButtonTheme.style,
-      glass.segmentedButtonTheme.style,
     ]) {
       expect(style?.backgroundBuilder, isNotNull);
       expect(style?.side?.resolve(const <WidgetState>{}), BorderSide.none);
     }
+
+    final segStyle = glass.segmentedButtonTheme.style;
+    expect(segStyle?.backgroundBuilder, isNotNull);
+    expect(
+      segStyle?.side?.resolve(const <WidgetState>{}),
+      isNot(BorderSide.none),
+    );
+    expect(
+      segStyle?.backgroundColor?.resolve(
+        const <WidgetState>{WidgetState.selected},
+      ),
+      isNot(Colors.transparent),
+    );
   });
 
   test('maps standard and enhanced modes to distinct renderer tiers', () {

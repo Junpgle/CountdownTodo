@@ -110,10 +110,26 @@ Widget _floatingGlassSegmentedButtonBackground(
   );
 }
 
-ButtonStyle _floatingGlassChildSegmentedButtonStyle(ButtonStyle? style) {
+ButtonStyle _floatingGlassChildSegmentedButtonStyle(
+  ButtonStyle? style,
+  ColorScheme colorScheme,
+) {
   return _floatingGlassChildButtonStyle(style).copyWith(
     // The floating control suppresses nested glass surfaces, but selected
-    // segments still need a solid fill to remain distinguishable.
+    // segments still need a solid fill and visible dividers to remain
+    // distinguishable.
+    backgroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return Colors.transparent;
+      }
+      if (states.contains(WidgetState.selected)) {
+        return colorScheme.secondaryContainer;
+      }
+      return Colors.transparent;
+    }),
+    side: WidgetStatePropertyAll<BorderSide?>(
+      BorderSide(color: colorScheme.outlineVariant.withValues(alpha: 0.65)),
+    ),
     backgroundBuilder: _floatingGlassSegmentedButtonBackground,
   );
 }
@@ -139,6 +155,7 @@ ThemeData _floatingGlassChildTheme(BuildContext context) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: _floatingGlassChildSegmentedButtonStyle(
         theme.segmentedButtonTheme.style,
+        theme.colorScheme,
       ),
     ),
   );
