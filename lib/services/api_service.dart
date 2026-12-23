@@ -1326,6 +1326,33 @@ class ApiService {
     }
   }
 
+  /// 获取指定日期范围的 WearBar 历史健康数据（睡眠、每日指标、运动记录）。
+  static Future<Map<String, dynamic>?> fetchWearBarHistory({
+    required String startDay,
+    required String endDay,
+  }) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'GET',
+        '/api/wearbar/history?start_day=$startDay&end_day=$endDay',
+        timeout: const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 上传客户端直连华为抓取到的 WearBar 健康数据到 CDT-server。
   /// 服务端按字段比对去重并返回增量 `server_*` 与 `new_sync_time`。
   static Future<Map<String, dynamic>?> pushWearBarSync(

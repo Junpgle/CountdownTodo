@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../utils/app_dialogs.dart';
 import '../../../utils/json_value_parser.dart';
 import '../../../utils/time_utils.dart';
 import '../models/wearbar_health_dataset.dart';
@@ -12,33 +13,75 @@ import 'health_charts.dart';
 /// 对齐 macOS WearBar 的「仪表盘」视图。
 class HealthDashboardTab extends StatelessWidget {
   final WearBarHealthDataset dataset;
+  final DateTime? selectedDate;
+  final bool isLoadingHistory;
+  final ValueChanged<DateTime>? onSelectDate;
   final VoidCallback? onOpenActivities;
   final ValueChanged<WearBarActivityRecord>? onSelectActivity;
+  final double topPadding;
+  final double bottomPadding;
 
   const HealthDashboardTab({
     super.key,
     required this.dataset,
+    this.selectedDate,
+    this.isLoadingHistory = false,
+    this.onSelectDate,
     this.onOpenActivities,
     this.onSelectActivity,
+    this.topPadding = 12,
+    this.bottomPadding = 28,
   });
 
   @override
   Widget build(BuildContext context) {
     final palette = HealthPalette.of(context);
     final cs = Theme.of(context).colorScheme;
-    final perf = dataset.athleticPerformance;
-    final body = dataset.bodySnapshot;
-    final sleep = dataset.latestSleep;
-    final rhr7 = dataset.metricsFor('resting_hr', days: 7);
-    final hrv7 = dataset.metricsFor('hrv', days: 7);
-    final load7 = dataset.metricsFor('training_load', days: 7);
-
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final rawDate = selectedDate ?? today;
+    final effectiveDate = DateTime(rawDate.year, rawDate.month, rawDate.day);
+    final dayKey = AppTimeFormats.date(effectiveDate);
+    final isViewingToday = AppTimeFormats.isSameDay(effectiveDate, today);
+
+    final perf = isViewingToday ? dataset.athleticPerformance : null;
+    final body = isViewingToday ? dataset.bodySnapshot : null;
+    final sleep =
+        dataset.sleepForDay(dayKey) ??
+        (isViewingToday ? dataset.latestSleep : null);
+    final rhr7 = dataset.trailingMetrics('resting_hr', dayKey, days: 7);
+    final hrv7 = dataset.trailingMetrics('hrv', dayKey, days: 7);
+    final load7 = dataset.trailingMetrics('training_load', dayKey, days: 7);
+    final dayRhr =
+        dataset.metricForDay('resting_hr', dayKey) ??
+        (isViewingToday && rhr7.isNotEmpty ? rhr7.last : null);
+    final dayHrv =
+        dataset.metricForDay('hrv', dayKey) ??
+        (isViewingToday && hrv7.isNotEmpty ? hrv7.last : null);
+    final dayLoad =
+        dataset.metricForDay('training_load', dayKey) ??
+        (isViewingToday && load7.isNotEmpty ? load7.last : null);
+    final dayRa = dataset.metricForDay('running_ability', dayKey);
+    final dayTi = dataset.metricForDay('training_index', dayKey);
+    final dayFi = dataset.metricForDay('fitness_index', dayKey);
+    final dayFa = dataset.metricForDay('fatigue_index', dayKey);
+    final dayVo2Exact = dataset.metricForDay('vo2_max', dayKey);
+    final dayVo2Prior = dataset.latestMetricOnOrBefore('vo2_max', dayKey);
+    final dayWeightExact = dataset.metricForDay('body_weight', dayKey);
+    final dayWeightPrior = dataset.latestMetricOnOrBefore('body_weight', dayKey);
+    final dayBmiExact = dataset.metricForDay('bmi', dayKey);
+    final dayBmiPrior = dataset.latestMetricOnOrBefore('bmi', dayKey);
+
     final syncDt = dataset.lastSyncedDateTime;
     final subtitleParts = <String>[
-      '${AppTimeFormats.dateCn(now)} ${AppTimeFormats.weekdayZh(now.weekday)}',
-      if (syncDt != null) '更新于 ${AppTimeFormats.clock(syncDt)}',
+      '${AppTimeFormats.dateCn(effectiveDate)} ${AppTimeFormats.weekdayZh(effectiveDate.weekday)}',
+      if (isViewingToday && syncDt != null)
+        '更新于 ${AppTimeFormats.clock(syncDt)}'
+      else if (!isViewingToday)
+        '历史回看',
     ];
+
+    final recentActs = dataset.activitiesOnOrBefore(dayKey, limit: 4);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -48,35 +91,87 @@ class HealthDashboardTab extends StatelessWidget {
         final bottomCols = w >= 780 ? 2 : 1;
 
         final kpiCards = <Widget>[
-          _RunningAbilityKpi(perf: perf, palette: palette),
-          _TrainingIndexKpi(perf: perf, palette: palette),
-          _Vo2MaxKpi(body: body, palette: palette),
-          _WeightBmiKpi(body: body, palette: palette),
+          _RunningAbilityKpi(
+            perf: perf,
+            dayMetric: dayRa,
+            isViewingToday: isViewingToday,
+            palette: palette,
+          ),
+          _TrainingIndexKpi(
+            perf: perf,
+            dayIndex: dayTi,
+            dayFitness: dayFi,
+            dayFatigue: dayFa,
+            isViewingToday: isViewingToday,
+            palette: palette,
+          ),
+          _Vo2MaxKpi(
+            body: body,
+            exactMetric: dayVo2Exact,
+            priorMetric: dayVo2Prior,
+            isViewingToday: isViewingToday,
+            palette: palette,
+          ),
+          _WeightBmiKpi(
+            body: body,
+            exactWeight: dayWeightExact,
+            priorWeight: dayWeightPrior,
+            exactBmi: dayBmiExact,
+            priorBmi: dayBmiPrior,
+            isViewingToday: isViewingToday,
+            palette: palette,
+          ),
         ];
 
         final midCards = <Widget>[
-          _SleepCard(sleep: sleep, palette: palette),
-          _RestingHrCard(rows: rhr7, palette: palette),
-          _HrvCard(rows: hrv7, palette: palette),
+          _SleepCard(
+            sleep: sleep,
+            title: isViewingToday ? '昨晚睡眠' : '当日睡眠',
+            palette: palette,
+          ),
+          _RestingHrCard(
+            rows: rhr7,
+            primaryRow: dayRhr,
+            palette: palette,
+          ),
+          _HrvCard(
+            rows: hrv7,
+            primaryRow: dayHrv,
+            palette: palette,
+          ),
         ];
 
         final trainCards = <Widget>[
-          _TrainingLoadCard(rows: load7, palette: palette),
+          _TrainingLoadCard(
+            rows: load7,
+            primaryRow: dayLoad,
+            badgeText: isViewingToday
+                ? '近7日'
+                : '截至 ${formatHealthDayShort(dayKey)}',
+            palette: palette,
+          ),
           _RecentActivitiesCard(
-            activities: dataset.activities.take(4).toList(),
+            activities: recentActs,
+            title: isViewingToday ? '最近运动' : '截至当日运动',
             palette: palette,
             onViewAll: onOpenActivities,
             onSelectActivity: onSelectActivity,
           ),
-          _PredictionsCard(perf: perf, palette: palette),
+          _PredictionsCard(
+            perf: dataset.athleticPerformance,
+            palette: palette,
+          ),
         ];
 
-        final zoneRows = _extractHeartRateZones(body?.heartRateZones, palette);
+        final zoneRows = _extractHeartRateZones(
+          dataset.bodySnapshot?.heartRateZones,
+          palette,
+        );
         final bottomCards = <Widget>[
           if (zoneRows.isNotEmpty)
             _HeartRateZonesCard(
               maxHr: JsonValueParser.toNullableInt(
-                body?.heartRateZones?['max_hr'],
+                dataset.bodySnapshot?.heartRateZones?['max_hr'],
               ),
               rows: zoneRows,
               palette: palette,
@@ -89,22 +184,42 @@ class HealthDashboardTab extends StatelessWidget {
         ];
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: EdgeInsets.fromLTRB(16, topPadding, 16, bottomPadding),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '仪表盘',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitleParts.join(' · '),
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.end,
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '仪表盘',
+                        style: Theme.of(context).textTheme.headlineSmall
+                            ?.copyWith(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitleParts.join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (onSelectDate != null)
+                    _DashboardDateNavigator(
+                      date: effectiveDate,
+                      today: today,
+                      isViewingToday: isViewingToday,
+                      isLoading: isLoadingHistory,
+                      onSelectDate: onSelectDate!,
+                    ),
+                ],
               ),
               const SizedBox(height: 14),
               HealthResponsiveGrid(columns: kpiCols, children: kpiCards),
@@ -127,18 +242,113 @@ class HealthDashboardTab extends StatelessWidget {
   }
 }
 
-class _RunningAbilityKpi extends StatelessWidget {
-  final WearBarAthleticPerformance? perf;
-  final HealthPalette palette;
-  const _RunningAbilityKpi({required this.perf, required this.palette});
+class _DashboardDateNavigator extends StatelessWidget {
+  final DateTime date;
+  final DateTime today;
+  final bool isViewingToday;
+  final bool isLoading;
+  final ValueChanged<DateTime> onSelectDate;
+
+  const _DashboardDateNavigator({
+    required this.date,
+    required this.today,
+    required this.isViewingToday,
+    required this.isLoading,
+    required this.onSelectDate,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final ra = perf?.runningAbility;
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 4,
+      runSpacing: 4,
+      children: [
+        if (isLoading)
+          const Padding(
+            padding: EdgeInsets.only(right: 4),
+            child: SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          ),
+        IconButton.outlined(
+          visualDensity: VisualDensity.compact,
+          tooltip: '前一天',
+          onPressed: () =>
+              onSelectDate(DateTime(date.year, date.month, date.day - 1)),
+          icon: const Icon(Icons.chevron_left_rounded, size: 18),
+        ),
+        ActionChip(
+          visualDensity: VisualDensity.compact,
+          avatar: const Icon(Icons.calendar_today_rounded, size: 14),
+          label: Text(
+            AppTimeFormats.date(date),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          onPressed: () async {
+            final picked = await showAppDatePicker(
+              context: context,
+              initialDate: date,
+              firstDate: DateTime(2020, 1, 1),
+              lastDate: today,
+            );
+            if (picked != null) {
+              onSelectDate(picked);
+            }
+          },
+        ),
+        IconButton.outlined(
+          visualDensity: VisualDensity.compact,
+          tooltip: '后一天',
+          onPressed: isViewingToday
+              ? null
+              : () =>
+                    onSelectDate(DateTime(date.year, date.month, date.day + 1)),
+          icon: const Icon(Icons.chevron_right_rounded, size: 18),
+        ),
+        if (!isViewingToday)
+          TextButton(
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: cs.primary,
+            ),
+            onPressed: () => onSelectDate(today),
+            child: const Text('今天'),
+          ),
+      ],
+    );
+  }
+}
+
+class _RunningAbilityKpi extends StatelessWidget {
+  final WearBarAthleticPerformance? perf;
+  final WearBarDailyMetricRow? dayMetric;
+  final bool isViewingToday;
+  final HealthPalette palette;
+  const _RunningAbilityKpi({
+    required this.perf,
+    required this.dayMetric,
+    required this.isViewingToday,
+    required this.palette,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final ra = perf?.runningAbility ?? dayMetric?.primaryValue;
     final grade = _runningGrade(ra);
     final ranking = perf?.ranking;
     final progress = ra != null ? ((ra - 20) / 48).clamp(0.08, 1.0) : 0.0;
+    final subtitle = ranking != null
+        ? '超过 ${ranking.toStringAsFixed(1)}% 跑者'
+        : (isViewingToday
+              ? '跑步能力综合评分'
+              : (dayMetric != null ? '当日记录' : '当日无记录'));
 
     return HealthGlassCard(
       child: Column(
@@ -167,9 +377,7 @@ class _RunningAbilityKpi extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      ranking != null
-                          ? '超过 ${ranking.toStringAsFixed(1)}% 跑者'
-                          : '跑步能力综合评分',
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
@@ -202,12 +410,26 @@ class _RunningAbilityKpi extends StatelessWidget {
 
 class _TrainingIndexKpi extends StatelessWidget {
   final WearBarAthleticPerformance? perf;
+  final WearBarDailyMetricRow? dayIndex;
+  final WearBarDailyMetricRow? dayFitness;
+  final WearBarDailyMetricRow? dayFatigue;
+  final bool isViewingToday;
   final HealthPalette palette;
-  const _TrainingIndexKpi({required this.perf, required this.palette});
+  const _TrainingIndexKpi({
+    required this.perf,
+    required this.dayIndex,
+    required this.dayFitness,
+    required this.dayFatigue,
+    required this.isViewingToday,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final cond = perf?.condition;
+    final cs = Theme.of(context).colorScheme;
+    final cond = perf?.condition ?? dayIndex?.primaryValue;
+    final fitness = perf?.fitness ?? dayFitness?.primaryValue;
+    final fatigue = perf?.fatigue ?? dayFatigue?.primaryValue;
     final label = _conditionLabel(cond);
     final valueText = cond == null
         ? '--'
@@ -231,22 +453,30 @@ class _TrainingIndexKpi extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              if (perf?.fitness != null)
-                HealthPill(
-                  text: '体能 ${perf!.fitness!.toStringAsFixed(1)}',
-                  color: palette.blue,
-                ),
-              if (perf?.fatigue != null)
-                HealthPill(
-                  text: '疲劳 ${perf!.fatigue!.toStringAsFixed(1)}',
-                  color: palette.purple,
-                ),
-            ],
-          ),
+          if (fitness != null || fatigue != null)
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (fitness != null)
+                  HealthPill(
+                    text: '体能 ${fitness.toStringAsFixed(1)}',
+                    color: palette.blue,
+                  ),
+                if (fatigue != null)
+                  HealthPill(
+                    text: '疲劳 ${fatigue.toStringAsFixed(1)}',
+                    color: palette.purple,
+                  ),
+              ],
+            )
+          else
+            Text(
+              isViewingToday ? '暂无体能/疲劳数据' : '当日无体能/疲劳数据',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
         ],
       ),
     );
@@ -264,8 +494,17 @@ class _TrainingIndexKpi extends StatelessWidget {
 
 class _Vo2MaxKpi extends StatelessWidget {
   final WearBarBodySnapshot? body;
+  final WearBarDailyMetricRow? exactMetric;
+  final WearBarDailyMetricRow? priorMetric;
+  final bool isViewingToday;
   final HealthPalette palette;
-  const _Vo2MaxKpi({required this.body, required this.palette});
+  const _Vo2MaxKpi({
+    required this.body,
+    required this.exactMetric,
+    required this.priorMetric,
+    required this.isViewingToday,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -273,6 +512,14 @@ class _Vo2MaxKpi extends StatelessWidget {
     final dt = body?.vo2MaxTime != null
         ? JsonValueParser.localDateTime(body!.vo2MaxTime)
         : null;
+    final value = body?.vo2Max ?? (exactMetric ?? priorMetric)?.primaryValue?.round();
+    final subtitle = isViewingToday && dt != null
+        ? '更新于 ${AppTimeFormats.monthDaySlash(dt)}'
+        : (exactMetric != null
+              ? '当日记录'
+              : (priorMetric != null
+                    ? '记录于 ${formatHealthDayShort(priorMetric!.day)}'
+                    : '心肺耐力评估'));
     return HealthGlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,7 +534,7 @@ class _Vo2MaxKpi extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                body?.vo2Max?.toString() ?? '--',
+                value?.toString() ?? '--',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                   height: 1.05,
@@ -308,7 +555,7 @@ class _Vo2MaxKpi extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            dt != null ? '更新于 ${AppTimeFormats.monthDaySlash(dt)}' : '心肺耐力评估',
+            subtitle,
             style: Theme.of(
               context,
             ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
@@ -321,8 +568,21 @@ class _Vo2MaxKpi extends StatelessWidget {
 
 class _WeightBmiKpi extends StatelessWidget {
   final WearBarBodySnapshot? body;
+  final WearBarDailyMetricRow? exactWeight;
+  final WearBarDailyMetricRow? priorWeight;
+  final WearBarDailyMetricRow? exactBmi;
+  final WearBarDailyMetricRow? priorBmi;
+  final bool isViewingToday;
   final HealthPalette palette;
-  const _WeightBmiKpi({required this.body, required this.palette});
+  const _WeightBmiKpi({
+    required this.body,
+    required this.exactWeight,
+    required this.priorWeight,
+    required this.exactBmi,
+    required this.priorBmi,
+    required this.isViewingToday,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -330,6 +590,16 @@ class _WeightBmiKpi extends StatelessWidget {
     final dt = body?.weightTime != null
         ? JsonValueParser.localDateTime(body!.weightTime)
         : null;
+    final weightVal =
+        body?.bodyWeightKg ?? (exactWeight ?? priorWeight)?.primaryValue;
+    final bmiVal = body?.bmi ?? (exactBmi ?? priorBmi)?.primaryValue;
+    final subtitle = isViewingToday && dt != null
+        ? '记录于 ${AppTimeFormats.monthDaySlash(dt)}'
+        : (exactWeight != null
+              ? '当日记录'
+              : (priorWeight != null
+                    ? '记录于 ${formatHealthDayShort(priorWeight!.day)}'
+                    : '体成分快照'));
     return HealthGlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,18 +608,14 @@ class _WeightBmiKpi extends StatelessWidget {
             icon: Icons.monitor_weight_outlined,
             accent: palette.sky,
             title: '体重 & BMI',
-            badge: body?.bmi != null
-                ? 'BMI ${body!.bmi!.toStringAsFixed(1)}'
-                : null,
+            badge: bmiVal != null ? 'BMI ${bmiVal.toStringAsFixed(1)}' : null,
           ),
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                body?.bodyWeightKg != null
-                    ? body!.bodyWeightKg!.toStringAsFixed(1)
-                    : '--',
+                weightVal != null ? weightVal.toStringAsFixed(1) : '--',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                   height: 1.05,
@@ -370,7 +636,7 @@ class _WeightBmiKpi extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            dt != null ? '记录于 ${AppTimeFormats.monthDaySlash(dt)}' : '体成分快照',
+            subtitle,
             style: Theme.of(
               context,
             ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
@@ -383,8 +649,13 @@ class _WeightBmiKpi extends StatelessWidget {
 
 class _SleepCard extends StatelessWidget {
   final WearBarSleepSummary? sleep;
+  final String title;
   final HealthPalette palette;
-  const _SleepCard({required this.sleep, required this.palette});
+  const _SleepCard({
+    required this.sleep,
+    this.title = '昨晚睡眠',
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -404,7 +675,7 @@ class _SleepCard extends StatelessWidget {
           HealthCardHeader(
             icon: Icons.bedtime_outlined,
             accent: palette.sleepIndigo,
-            title: '昨晚睡眠',
+            title: title,
             badge: s?.sleepEfficiencyPercent != null
                 ? '效率 ${s!.sleepEfficiencyPercent}%'
                 : null,
@@ -487,8 +758,13 @@ class _SleepCard extends StatelessWidget {
 
 class _RestingHrCard extends StatelessWidget {
   final List<WearBarDailyMetricRow> rows;
+  final WearBarDailyMetricRow? primaryRow;
   final HealthPalette palette;
-  const _RestingHrCard({required this.rows, required this.palette});
+  const _RestingHrCard({
+    required this.rows,
+    this.primaryRow,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -497,7 +773,7 @@ class _RestingHrCard extends StatelessWidget {
         .map((e) => e.avg ?? e.min)
         .whereType<double>()
         .toList();
-    final latest = vals.isNotEmpty ? vals.last : null;
+    final latest = primaryRow?.avg ?? primaryRow?.min;
     final badge = vals.length >= 2
         ? '7日 ${vals.reduce(math.min).round()}-${vals.reduce(math.max).round()}'
         : null;
@@ -555,13 +831,18 @@ class _RestingHrCard extends StatelessWidget {
 
 class _HrvCard extends StatelessWidget {
   final List<WearBarDailyMetricRow> rows;
+  final WearBarDailyMetricRow? primaryRow;
   final HealthPalette palette;
-  const _HrvCard({required this.rows, required this.palette});
+  const _HrvCard({
+    required this.rows,
+    this.primaryRow,
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final latestRow = rows.isNotEmpty ? rows.last : null;
+    final latestRow = primaryRow;
     final badge = latestRow != null && latestRow.hasBaseline
         ? '基准 ${latestRow.baselineMin!.round()}-${latestRow.baselineMax!.round()}'
         : null;
@@ -625,13 +906,20 @@ class _HrvCard extends StatelessWidget {
 
 class _TrainingLoadCard extends StatelessWidget {
   final List<WearBarDailyMetricRow> rows;
+  final WearBarDailyMetricRow? primaryRow;
+  final String badgeText;
   final HealthPalette palette;
-  const _TrainingLoadCard({required this.rows, required this.palette});
+  const _TrainingLoadCard({
+    required this.rows,
+    this.primaryRow,
+    this.badgeText = '近7日',
+    required this.palette,
+  });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final latest = rows.isNotEmpty ? (rows.last.avg ?? rows.last.max) : null;
+    final latest = primaryRow?.avg ?? primaryRow?.max;
     final points = rows
         .where((e) => (e.avg ?? e.max) != null)
         .map(
@@ -650,7 +938,7 @@ class _TrainingLoadCard extends StatelessWidget {
             icon: Icons.local_fire_department_rounded,
             accent: palette.loadRose,
             title: '负荷趋势',
-            badge: '近7日',
+            badge: badgeText,
           ),
           const SizedBox(height: 10),
           Row(
@@ -690,12 +978,14 @@ class _TrainingLoadCard extends StatelessWidget {
 
 class _RecentActivitiesCard extends StatelessWidget {
   final List<WearBarActivityRecord> activities;
+  final String title;
   final HealthPalette palette;
   final VoidCallback? onViewAll;
   final ValueChanged<WearBarActivityRecord>? onSelectActivity;
 
   const _RecentActivitiesCard({
     required this.activities,
+    this.title = '最近运动',
     required this.palette,
     this.onViewAll,
     this.onSelectActivity,
@@ -711,7 +1001,7 @@ class _RecentActivitiesCard extends StatelessWidget {
           HealthCardHeader(
             icon: Icons.directions_run_rounded,
             accent: palette.orange,
-            title: '最近运动',
+            title: title,
             badge: '查看详情',
             onBadgeTap: onViewAll,
           ),

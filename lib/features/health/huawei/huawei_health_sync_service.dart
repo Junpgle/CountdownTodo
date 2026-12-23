@@ -4,6 +4,8 @@ import 'package:flutter/widgets.dart';
 import '../../../services/api_service.dart';
 import '../../../storage_service.dart';
 import '../../../utils/app_platform.dart';
+import '../../../utils/json_value_parser.dart';
+import '../../../utils/time_utils.dart';
 import '../models/wearbar_health_dataset.dart';
 import '../services/wearbar_health_service.dart';
 import 'htc_client.dart';
@@ -344,6 +346,28 @@ class HuaweiHealthSyncService {
         client.queryActivityRecords(lookbackDays: 90, limit: 80, now: now),
         const <Map<String, dynamic>>[],
       );
+      final bwF = optional(
+        client.querySampleSetStats(
+          dataType: HtcClient.bodyWeightDataType,
+          metricType: 'body_weight',
+          defaultFieldName: 'bodyWeight',
+          startDate: start28,
+          endDate: end28,
+          timezoneOffset: tzOffset,
+        ),
+        const <Map<String, dynamic>>[],
+      );
+      final vo2StatsF = optional(
+        client.querySampleSetStats(
+          dataType: HtcClient.vo2MaxDataType,
+          metricType: 'vo2_max',
+          defaultFieldName: 'vo2max',
+          startDate: start28,
+          endDate: end28,
+          timezoneOffset: tzOffset,
+        ),
+        const <Map<String, dynamic>>[],
+      );
 
       final results = await Future.wait<Object?>([
         sleepF,
@@ -360,6 +384,8 @@ class HuaweiHealthSyncService {
         zonesF,
         pbF,
         actsF,
+        bwF,
+        vo2StatsF,
       ]);
 
       final sleepRecords = results[0] as List<Map<String, dynamic>>;
@@ -371,6 +397,8 @@ class HuaweiHealthSyncService {
         ...results[5] as List<Map<String, dynamic>>,
         ...results[6] as List<Map<String, dynamic>>,
         ...results[7] as List<Map<String, dynamic>>,
+        ...results[14] as List<Map<String, dynamic>>,
+        ...results[15] as List<Map<String, dynamic>>,
       ];
       final perf = results[8] as Map<String, dynamic>?;
       final vo2 = results[9] as ({int? vo2Max, String? time});
@@ -393,6 +421,7 @@ class HuaweiHealthSyncService {
           'heart_rate_zones': ?zones,
         };
       }
+      dailyMetrics.addAll(_synthesizeBodyDailyMetrics(bodySnapshot, now));
 
       return _FetchedHuaweiData(
         sleepRecords: sleepRecords,
@@ -405,5 +434,265 @@ class HuaweiHealthSyncService {
     } finally {
       client.close();
     }
+  }
+
+  static List<Map<String, dynamic>> _synthesizeBodyDailyMetrics(
+    Map<String, dynamic>? bodySnapshot,
+    DateTime now,
+  ) {
+    if (bodySnapshot == null) return const [];
+    final out = <Map<String, dynamic>>[];
+    final vo2 = JsonValueParser.toNullableDouble(bodySnapshot['vo2_max']);
+    if (vo2 != null) {
+      final dt = JsonValueParser.localDateTime(bodySnapshot['vo2_max_time']) ?? now;
+      out.add({
+        'metric_type': 'vo2_max',
+        'day': AppTimeFormats.date(dt),
+        'field_name': 'vo2max',
+        'avg': vo2,
+        'max': vo2,
+        'min': vo2,
+        'count': 1,
+      });
+    }
+    final bmi = JsonValueParser.toNullableDouble(bodySnapshot['bmi']);
+    if (bmi != null) {
+      final dt = JsonValueParser.localDateTime(bodySnapshot['weight_time']) ?? now;
+      out.add({
+        'metric_type': 'bmi',
+        'day': AppTimeFormats.date(dt),
+        'field_name': 'bmi',
+        'avg': bmi,
+        'max': bmi,
+        'min': bmi,
+        'count': 1,
+      });
+    }
+    return out;
+  }
+
+  /// 按月拉取历史健康数据（优先直连华为云，未连接/401/空数据时回退至 CDT-server `/api/wearbar/history`）。
+  static Future<WearBarHealthDataset?> fetchMonthHistory(
+    String username,
+    DateTime month, {
+    bool force = false,
+  }) async {
+    if (username.trim().isEmpty) return null;
+    final now = DateTime.now();
+    final monthStart = DateTime(month.year, month.month, 1);
+    if (monthStart.isAfter(now)) return null;
+
+    final monthKey =
+        '${monthStart.year}-${monthStart.month.toString().padLeft(2, '0')}';
+    final cached = await WearBarHealthService.loadCachedDataset(username);
+    if (!force && cached != null && cached.fetchedMonths.contains(monthKey)) {
+      return cached;
+    }
+
+    final rawEnd = DateTime(monthStart.year, monthStart.month + 1, 0, 23, 59, 59);
+    final monthEnd = rawEnd.isAfter(now) ? now : rawEnd;
+    final startDay = AppTimeFormats.date(monthStart);
+    final endDay = AppTimeFormats.date(monthEnd);
+
+    var loadedAny = false;
+    var gotHuaweiData = false;
+    var working = cached ?? const WearBarHealthDataset();
+
+    if (isPlatformSupported) {
+      final creds = await HtcCredentialsStore.load(username);
+      if (creds != null && creds.isValid) {
+        final client = HtcClient(credentials: creds);
+        try {
+          final tzOffset = HtcClient.localTimezoneOffset(now);
+          Future<T> optional<T>(Future<T> future, T fallback) async {
+            try {
+              return await future;
+            } on HtcUnauthorizedException {
+              rethrow;
+            } catch (_) {
+              return fallback;
+            }
+          }
+
+          final results = await Future.wait<Object?>([
+            optional(
+              client.querySleepRecords(startDate: monthStart, endDate: monthEnd),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.queryRestingHeartRate(
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.queryHrvStats(
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.trainingLoadDataType,
+                metricType: 'training_load',
+                defaultFieldName: 'trainingLoads',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.runningAbilityDataType,
+                metricType: 'running_ability',
+                defaultFieldName: 'runningAbility',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.trainingIndexDataType,
+                metricType: 'training_index',
+                defaultFieldName: 'trainingIndex',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.fitnessIndexDataType,
+                metricType: 'fitness_index',
+                defaultFieldName: 'fitnessIndex',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.fatigueIndexDataType,
+                metricType: 'fatigue_index',
+                defaultFieldName: 'fatigueIndex',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.bodyWeightDataType,
+                metricType: 'body_weight',
+                defaultFieldName: 'bodyWeight',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.querySampleSetStats(
+                dataType: HtcClient.vo2MaxDataType,
+                metricType: 'vo2_max',
+                defaultFieldName: 'vo2max',
+                startDate: monthStart,
+                endDate: monthEnd,
+                timezoneOffset: tzOffset,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+            optional(
+              client.queryActivityRecords(
+                startDate: monthStart,
+                endDate: monthEnd,
+                limit: 100,
+              ),
+              const <Map<String, dynamic>>[],
+            ),
+          ]);
+
+          final sleepRecords = results[0] as List<Map<String, dynamic>>;
+          final dailyMetrics = <Map<String, dynamic>>[
+            ...results[1] as List<Map<String, dynamic>>,
+            ...results[2] as List<Map<String, dynamic>>,
+            ...results[3] as List<Map<String, dynamic>>,
+            ...results[4] as List<Map<String, dynamic>>,
+            ...results[5] as List<Map<String, dynamic>>,
+            ...results[6] as List<Map<String, dynamic>>,
+            ...results[7] as List<Map<String, dynamic>>,
+            ...results[8] as List<Map<String, dynamic>>,
+            ...results[9] as List<Map<String, dynamic>>,
+          ];
+          final activities = results[10] as List<Map<String, dynamic>>;
+
+          loadedAny = true;
+          gotHuaweiData =
+              sleepRecords.isNotEmpty ||
+              dailyMetrics.isNotEmpty ||
+              activities.isNotEmpty;
+
+          if (gotHuaweiData) {
+            working = working.mergeHistoryRange({
+              'sleep_records': sleepRecords,
+              'daily_metrics': dailyMetrics,
+              'activities': activities,
+            });
+            // Best-effort push to cloud so other devices also have this month's history
+            try {
+              final deviceId = await StorageService.getDeviceId();
+              final payload = buildSyncPayload(
+                deviceId: deviceId,
+                lastSyncTime: working.syncTime,
+                timezone: tzOffset,
+                sleepRecords: sleepRecords,
+                dailyMetrics: dailyMetrics,
+                personalBests: const [],
+                activities: activities,
+              );
+              await ApiService.pushWearBarSync(payload);
+            } catch (_) {
+              // Ignore cloud push errors; local cache still holds the fetched month.
+            }
+          }
+        } on HtcUnauthorizedException {
+          await HtcCredentialsStore.setNeedsLogin(username, true);
+        } catch (_) {
+          // Fall back to CDT-server history below.
+        } finally {
+          client.close();
+        }
+      }
+    }
+
+    if (!loadedAny || !gotHuaweiData) {
+      final cloudHistory = await WearBarHealthService.fetchHistoryRange(
+        username,
+        startDay: startDay,
+        endDay: endDay,
+        markMonthKey: monthKey,
+      );
+      if (cloudHistory != null) {
+        return cloudHistory;
+      }
+    }
+
+    if (loadedAny) {
+      final updated = working.copyWithFetchedMonth(monthKey);
+      await WearBarHealthService.saveDataset(username, updated);
+      return updated;
+    }
+
+    return cached;
   }
 }

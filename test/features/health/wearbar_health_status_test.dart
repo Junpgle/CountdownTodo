@@ -2,6 +2,7 @@ import 'package:countdown_todo/features/health/models/wearbar_health_dataset.dar
 import 'package:countdown_todo/features/health/models/wearbar_health_status.dart';
 import 'package:countdown_todo/features/health/screens/health_dashboard_screen.dart';
 import 'package:countdown_todo/features/health/widgets/health_today_section.dart';
+import 'package:countdown_todo/widgets/floating_bottom_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -254,6 +255,39 @@ void main() {
       expect(find.text('35.1'), findsOneWidget);
     });
 
+    testWidgets(
+      'HealthTodaySection renders empty state with connect and hide buttons',
+      (tester) async {
+        var connectTapped = false;
+        var hideTapped = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: HealthTodaySection(
+                  status: null,
+                  onConnectHuawei: () => connectTapped = true,
+                  onHideSection: () => hideTapped = true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('身体健康'), findsOneWidget);
+        expect(find.text('连接华为运动健康'), findsOneWidget);
+        expect(find.text('连接华为'), findsOneWidget);
+        expect(find.text('隐藏此板块'), findsOneWidget);
+
+        await tester.tap(find.text('连接华为'));
+        await tester.tap(find.text('隐藏此板块'));
+        expect(connectTapped, isTrue);
+        expect(hideTapped, isTrue);
+      },
+    );
+
     testWidgets('HealthDashboardScreen renders 4 tabs on wide layout', (
       tester,
     ) async {
@@ -330,11 +364,163 @@ void main() {
         expect(find.byIcon(Icons.arrow_back_rounded), findsNothing);
         expect(find.text('健康'), findsNothing);
         expect(find.text('仪表盘').first, findsOneWidget);
-        expect(find.byType(ChoiceChip), findsNWidgets(4));
+        expect(find.byType(FloatingBottomNavigationBar), findsOneWidget);
 
-        await tester.tap(find.widgetWithText(ChoiceChip, '运动记录'));
+        await tester.tap(
+          find
+              .descendant(
+                of: find.byType(FloatingBottomNavigationBar),
+                matching: find.text('运动记录'),
+              )
+              .first,
+        );
         await tester.pumpAndSettle();
         expect(find.text('周期统计'), findsOneWidget);
+      },
+    );
+
+    test('mergeHistoryRange preserves older data, baselines, and fetchedMonths', () {
+      const base = WearBarHealthDataset(
+        dailyMetrics: [
+          WearBarDailyMetricRow(
+            metricType: 'hrv',
+            day: '2026-10-01',
+            avg: 88,
+            baselineMin: 70,
+            baselineMax: 110,
+          ),
+        ],
+        sleepRecords: [
+          WearBarSleepSummary(
+            recordId: 'sleep-oct-1',
+            startTime: '2026-09-30T16:00:00.000Z',
+            endTime: '2026-10-01T00:00:00.000Z',
+            wakeUpTime: '2026-10-01T00:00:00.000Z',
+            sleepScore: 81,
+          ),
+        ],
+        activities: [
+          WearBarActivityRecord(
+            activityId: 'act-oct-1',
+            startTime: '2026-10-01T02:00:00.000Z',
+            distance: 4000,
+          ),
+        ],
+      );
+
+      final merged = base
+          .mergeHistoryRange({
+            'sleep_records': [
+              {
+                'record_id': 'sleep-oct-2',
+                'start_time': '2026-10-01T16:00:00.000Z',
+                'end_time': '2026-10-02T00:00:00.000Z',
+                'wakeup_time': '2026-10-02T00:00:00.000Z',
+                'sleep_score': 90,
+              },
+            ],
+            'daily_metrics': [
+              {
+                'metric_type': 'hrv',
+                'day': '2026-10-01',
+                'avg': 89,
+              },
+              {
+                'metric_type': 'vo2_max',
+                'day': '2026-10-02',
+                'avg': 36,
+              },
+              {
+                'metric_type': 'bmi',
+                'day': '2026-10-02',
+                'avg': 23.5,
+              },
+            ],
+            'activities': [
+              {
+                'activity_id': 'act-oct-2',
+                'start_time': '2026-10-02T02:00:00.000Z',
+                'distance': 8000,
+              },
+            ],
+          })
+          .copyWithFetchedMonth('2026-10');
+
+      expect(merged.sleepRecords.length, 2);
+      expect(merged.activities.length, 2);
+      expect(merged.metricForDay('hrv', '2026-10-01')?.avg, 89);
+      expect(merged.metricForDay('hrv', '2026-10-01')?.baselineMin, 70);
+      expect(merged.metricForDay('hrv', '2026-10-01')?.baselineMax, 110);
+      expect(merged.metricForDay('vo2_max', '2026-10-02')?.avg, 36);
+      expect(merged.metricForDay('bmi', '2026-10-02')?.avg, 23.5);
+      expect(merged.latestMetricOnOrBefore('vo2_max', '2026-10-05')?.avg, 36);
+      expect(merged.trailingMetrics('hrv', '2026-10-02', days: 7).length, 1);
+      expect(merged.sleepForDay('2026-10-01')?.recordId, 'sleep-oct-1');
+      expect(merged.activitiesOnOrBefore('2026-10-01').map((a) => a.activityId), ['act-oct-1']);
+
+      final roundTripped = WearBarHealthDataset.fromJson(merged.toJson());
+      expect(roundTripped.fetchedMonths, contains('2026-10'));
+      expect(roundTripped.metricForDay('bmi', '2026-10-02')?.avg, 23.5);
+    });
+
+    testWidgets(
+      'Dashboard date navigator steps to history and Calendar jumps back',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final now = DateTime.now();
+        final y = now.subtract(const Duration(days: 1));
+        final yKey =
+            '${y.year.toString().padLeft(4, '0')}-${y.month.toString().padLeft(2, '0')}-${y.day.toString().padLeft(2, '0')}';
+
+        final dataset = const WearBarHealthDataset()
+            .mergeSyncDelta(_sampleDeltaResponse())
+            .mergeHistoryRange({
+              'daily_metrics': [
+                {'metric_type': 'resting_hr', 'day': yKey, 'avg': 53},
+                {'metric_type': 'vo2_max', 'day': yKey, 'avg': 37},
+              ],
+            })
+            .copyWithFetchedMonth(
+              '${now.year}-${now.month.toString().padLeft(2, '0')}',
+            )
+            .copyWithFetchedMonth(
+              '${y.year}-${y.month.toString().padLeft(2, '0')}',
+            );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HealthDashboardScreen(
+              username: 'test_user',
+              initialDataset: dataset,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('昨晚睡眠'), findsOneWidget);
+        await tester.tap(find.byTooltip('前一天'));
+        await tester.pumpAndSettle();
+
+        expect(find.textContaining('历史回看'), findsOneWidget);
+        expect(find.text('当日睡眠'), findsOneWidget);
+        expect(find.text('53'), findsOneWidget);
+        expect(find.text('今天'), findsOneWidget);
+
+        await tester.tap(find.text('今天'));
+        await tester.pumpAndSettle();
+        expect(find.text('昨晚睡眠'), findsOneWidget);
+
+        // Open Calendar tab and verify "在仪表盘查看" switches back to Dashboard
+        await tester.tap(find.text('日历'));
+        await tester.pumpAndSettle();
+        expect(find.text('在仪表盘查看'), findsOneWidget);
+        await tester.tap(find.text('在仪表盘查看'));
+        await tester.pumpAndSettle();
+        expect(find.text('跑力指数'), findsOneWidget);
       },
     );
   });

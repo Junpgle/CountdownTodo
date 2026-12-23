@@ -117,6 +117,34 @@ class WearBarHealthService {
     return merged;
   }
 
+  /// 从云端拉取指定日期范围的历史数据并合并到本地缓存。
+  static Future<WearBarHealthDataset?> fetchHistoryRange(
+    String username, {
+    required String startDay,
+    required String endDay,
+    String? markMonthKey,
+  }) async {
+    if (username.trim().isEmpty) return null;
+    final token = ApiService.getToken();
+    final existing = await loadCachedDataset(username);
+    if (token == null || token.isEmpty) return existing;
+
+    final raw = await ApiService.fetchWearBarHistory(
+      startDay: startDay,
+      endDay: endDay,
+    );
+    if (raw == null) return existing;
+
+    var merged = (existing ?? const WearBarHealthDataset()).mergeHistoryRange(
+      raw,
+    );
+    if (markMonthKey != null && markMonthKey.isNotEmpty) {
+      merged = merged.copyWithFetchedMonth(markMonthKey);
+    }
+    await saveDataset(username, merged);
+    return merged;
+  }
+
   /// 持久化完整健康数据集缓存。
   static Future<void> saveDataset(
     String username,

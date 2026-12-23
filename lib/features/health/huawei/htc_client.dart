@@ -103,9 +103,11 @@ class HtcClient {
   Future<List<Map<String, dynamic>>> querySleepRecords({
     int days = 30,
     DateTime? now,
+    DateTime? startDate,
+    DateTime? endDate,
   }) async {
-    final end = now ?? DateTime.now();
-    final start = end.subtract(Duration(days: days.clamp(1, 366)));
+    final end = endDate ?? now ?? DateTime.now();
+    final start = startDate ?? end.subtract(Duration(days: days.clamp(1, 366)));
     final startNs = start.millisecondsSinceEpoch * 1000000;
     final endNs = end.millisecondsSinceEpoch * 1000000;
     final uri = makeUri('$baseUrl/healthRecords', [
@@ -231,9 +233,12 @@ class HtcClient {
     int lookbackDays = 90,
     int limit = 80,
     DateTime? now,
+    DateTime? startDate,
+    DateTime? endDate,
   }) async {
-    final end = now ?? DateTime.now();
-    final start = end.subtract(Duration(days: lookbackDays.clamp(1, 730)));
+    final end = endDate ?? now ?? DateTime.now();
+    final start =
+        startDate ?? end.subtract(Duration(days: lookbackDays.clamp(1, 730)));
     final body = {
       'startTime': start.millisecondsSinceEpoch.toString(),
       'endTime': end.millisecondsSinceEpoch.toString(),

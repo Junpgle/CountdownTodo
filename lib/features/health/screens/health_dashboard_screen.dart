@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../services/api_service.dart';
 import '../../../utils/app_dialogs.dart';
 import '../../../utils/time_utils.dart';
+import '../../../widgets/floating_bottom_bar.dart';
 import '../huawei/htc_credentials.dart';
 import '../huawei/htc_credentials_store.dart';
 import '../huawei/huawei_autofill_dialog.dart';
@@ -56,10 +58,14 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
   bool _needsLogin = false;
   bool _syncing = false;
   String? _selectedActivityId;
+  late DateTime _selectedDashboardDate;
+  String? _loadingMonthKey;
 
   @override
   void initState() {
     super.initState();
+    final now = DateTime.now();
+    _selectedDashboardDate = DateTime(now.year, now.month, now.day);
     if (widget.initialDataset != null) {
       _dataset = widget.initialDataset;
     } else if (widget.initialStatus != null) {
@@ -223,6 +229,60 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     });
   }
 
+  Future<void> _ensureMonthLoaded(DateTime month, {bool force = false}) async {
+    final now = DateTime.now();
+    final monthStart = DateTime(month.year, month.month, 1);
+    if (monthStart.isAfter(now)) return;
+    final monthKey =
+        '${monthStart.year}-${monthStart.month.toString().padLeft(2, '0')}';
+    if (_loadingMonthKey == monthKey) return;
+    if (!force && (_dataset?.fetchedMonths.contains(monthKey) ?? false)) {
+      return;
+    }
+    final hasCloudToken = ApiService.getToken()?.isNotEmpty ?? false;
+    final hasHuaweiCreds = _credentials?.isValid ?? false;
+    if (!hasCloudToken && !hasHuaweiCreds) {
+      return;
+    }
+
+    setState(() => _loadingMonthKey = monthKey);
+    try {
+      final updated = await HuaweiHealthSyncService.fetchMonthHistory(
+        widget.username,
+        monthStart,
+        force: force,
+      );
+      if (mounted && updated != null) {
+        setState(() => _dataset = updated);
+      }
+    } finally {
+      if (mounted && _loadingMonthKey == monthKey) {
+        setState(() => _loadingMonthKey = null);
+      }
+    }
+  }
+
+  void _selectDashboardDate(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final normalized = DateTime(date.year, date.month, date.day);
+    final clamped = normalized.isAfter(today) ? today : normalized;
+    setState(() => _selectedDashboardDate = clamped);
+    unawaited(_ensureMonthLoaded(clamped));
+  }
+
+  void _openDateInDashboard(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final normalized = DateTime(date.year, date.month, date.day);
+    final clamped = normalized.isAfter(today) ? today : normalized;
+    setState(() {
+      _selectedDashboardDate = clamped;
+      _tab = _HealthNavTab.dashboard;
+    });
+    unawaited(_ensureMonthLoaded(clamped));
+  }
+
   WearBarHealthDataset _seedFromStatus(WearBarHealthStatus status) =>
       WearBarHealthDataset(
         sleepRecords: status.latestSleep != null ? [status.latestSleep!] : [],
@@ -265,86 +325,92 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     _HealthNavTab.calendar => palette.teal,
   };
 
+  Widget _buildFloatingBottomBar() => FloatingBottomNavigationBar(
+    mobilePortraitOnly: false,
+    selectedIndex: _tab.index,
+    onTabSelected: (index) {
+      if (index < 0 || index >= _HealthNavTab.values.length) return;
+      setState(() => _tab = _HealthNavTab.values[index]);
+    },
+    items: [
+      for (final item in _HealthNavTab.values)
+        FloatingBottomNavigationItem(icon: item.icon, label: item.label),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final palette = HealthPalette.of(context);
     final ds = _dataset ?? const WearBarHealthDataset();
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    final topBarHeight = floatingGlassTopBarHeight(context);
 
     final syncDt = ds.lastSyncedDateTime;
     final syncText = _syncing
         ? '同步中…'
         : (syncDt != null ? '已同步 ${AppTimeFormats.clock(syncDt)}' : '未同步');
 
-    final body = switch (_tab) {
+    Widget buildTabBody({
+      required double topPadding,
+      required double bottomPadding,
+    }) => switch (_tab) {
       _HealthNavTab.dashboard => HealthDashboardTab(
         dataset: ds,
+        selectedDate: _selectedDashboardDate,
+        isLoadingHistory: _loadingMonthKey != null,
+        onSelectDate: _selectDashboardDate,
+        topPadding: topPadding,
+        bottomPadding: bottomPadding,
         onOpenActivities: () => setState(() => _tab = _HealthNavTab.activities),
         onSelectActivity: _openActivity,
       ),
-      _HealthNavTab.analytics => HealthAnalyticsTab(dataset: ds),
+      _HealthNavTab.analytics => HealthAnalyticsTab(
+        dataset: ds,
+        topPadding: topPadding,
+        bottomPadding: bottomPadding,
+      ),
       _HealthNavTab.activities => HealthActivitiesTab(
         dataset: ds,
+        topPadding: topPadding,
+        bottomPadding: bottomPadding,
         initialActivityId: _selectedActivityId,
       ),
       _HealthNavTab.calendar => HealthCalendarTab(
         dataset: ds,
+        loadingMonthKey: _loadingMonthKey,
+        onMonthChanged: _ensureMonthLoaded,
+        onOpenDayInDashboard: _openDateInDashboard,
+        topPadding: topPadding,
+        bottomPadding: bottomPadding,
         onSelectActivity: _openActivity,
       ),
     };
 
     if (widget.isEmbedded) {
+      const embeddedTopFadeHeight = 48.0;
       return Scaffold(
+        extendBody: true,
         backgroundColor: cs.surface,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        bottomNavigationBar: _buildFloatingBottomBar(),
+        body: Stack(
           children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(16, 10, 12, 8),
-              decoration: BoxDecoration(
-                color: cs.surface,
-                border: Border(
-                  bottom: BorderSide(
-                    color: cs.outlineVariant.withValues(alpha: 0.35),
-                  ),
+            FloatingGlassTopBarContentFade(
+              topBarHeight: embeddedTopFadeHeight,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: buildTabBody(
+                  topPadding: embeddedTopFadeHeight + 4,
+                  bottomPadding: 108,
                 ),
               ),
+            ),
+            Positioned(
+              top: 6,
+              right: 12,
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          for (final item in _HealthNavTab.values)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: ChoiceChip(
-                                avatar: Icon(
-                                  item.icon,
-                                  size: 16,
-                                  color: _tab == item
-                                      ? cs.onPrimary
-                                      : _tabAccent(item, palette),
-                                ),
-                                label: Text(item.label),
-                                selected: _tab == item,
-                                selectedColor: cs.primary,
-                                labelStyle: TextStyle(
-                                  color: _tab == item
-                                      ? cs.onPrimary
-                                      : cs.onSurface,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                onSelected: (_) => setState(() => _tab = item),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
                   PopupMenuButton<String>(
                     icon: Icon(
                       Icons.watch_outlined,
@@ -405,12 +471,6 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                     tooltip: '刷新并同步',
                   ),
                 ],
-              ),
-            ),
-            Expanded(
-              child: Align(
-                alignment: Alignment.topLeft,
-                child: body,
               ),
             ),
           ],
@@ -544,7 +604,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
               Expanded(
                 child: Align(
                   alignment: Alignment.topLeft,
-                  child: body,
+                  child: buildTabBody(topPadding: 12, bottomPadding: 28),
                 ),
               ),
             ],
@@ -554,9 +614,15 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     }
 
     return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
       backgroundColor: cs.surface,
-      appBar: AppBar(
+      appBar: FloatingGlassAppBar(
         title: const Text('身体健康'),
+        elevation: 0,
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        flexibleSpace: const FloatingGlassTopBarBackground(),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -616,40 +682,16 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Row(
-              children: [
-                for (final item in _HealthNavTab.values) ...[
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      avatar: Icon(
-                        item.icon,
-                        size: 16,
-                        color: _tab == item
-                            ? cs.onPrimary
-                            : _tabAccent(item, palette),
-                      ),
-                      label: Text(item.label),
-                      selected: _tab == item,
-                      selectedColor: cs.primary,
-                      labelStyle: TextStyle(
-                        color: _tab == item ? cs.onPrimary : cs.onSurface,
-                        fontWeight: FontWeight.w600,
-                      ),
-                      onSelected: (_) => setState(() => _tab = item),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+      bottomNavigationBar: _buildFloatingBottomBar(),
+      body: FloatingGlassTopBarContentFade(
+        topBarHeight: topBarHeight,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: buildTabBody(
+            topPadding: topBarHeight + 8,
+            bottomPadding: 108,
           ),
-          Expanded(child: body),
-        ],
+        ),
       ),
     );
   }

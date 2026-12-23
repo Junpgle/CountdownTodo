@@ -1,4 +1,5 @@
 import '../../../utils/json_value_parser.dart';
+import '../../../utils/time_utils.dart';
 import 'wearbar_health_status.dart';
 
 /// 对应 `wearbar_daily_metrics` 表的一行数据。
@@ -361,6 +362,7 @@ class WearBarHealthDataset {
   final List<WearBarPersonalBest> personalBests;
   final List<WearBarActivityRecord> activities;
   final String? lastSyncedAt;
+  final Set<String> fetchedMonths;
 
   const WearBarHealthDataset({
     this.syncTime = 0,
@@ -371,6 +373,7 @@ class WearBarHealthDataset {
     this.personalBests = const [],
     this.activities = const [],
     this.lastSyncedAt,
+    this.fetchedMonths = const {},
   });
 
   bool get hasData =>
@@ -387,6 +390,19 @@ class WearBarHealthDataset {
   DateTime? get lastSyncedDateTime =>
       lastSyncedAt != null ? JsonValueParser.localDateTime(lastSyncedAt) : null;
 
+  WearBarHealthDataset copyWithFetchedMonth(String monthKey) =>
+      WearBarHealthDataset(
+        syncTime: syncTime,
+        sleepRecords: sleepRecords,
+        dailyMetrics: dailyMetrics,
+        athleticPerformance: athleticPerformance,
+        bodySnapshot: bodySnapshot,
+        personalBests: personalBests,
+        activities: activities,
+        lastSyncedAt: lastSyncedAt,
+        fetchedMonths: {...fetchedMonths, monthKey},
+      );
+
   List<WearBarDailyMetricRow> metricsFor(String type, {int? days}) {
     final list = dailyMetrics
         .where((m) => m.metricType == type && !m.isDeleted)
@@ -396,6 +412,177 @@ class WearBarHealthDataset {
       return list.sublist(list.length - days);
     }
     return list;
+  }
+
+  WearBarDailyMetricRow? metricForDay(String type, String dayKey) {
+    for (final m in dailyMetrics) {
+      if (m.metricType == type && !m.isDeleted && m.day == dayKey) {
+        return m;
+      }
+    }
+    return null;
+  }
+
+  WearBarDailyMetricRow? latestMetricOnOrBefore(String type, String dayKey) {
+    final list = dailyMetrics
+        .where(
+          (m) =>
+              m.metricType == type &&
+              !m.isDeleted &&
+              m.day.compareTo(dayKey) <= 0 &&
+              m.primaryValue != null,
+        )
+        .toList();
+    if (list.isEmpty) return null;
+    list.sort((a, b) => a.day.compareTo(b.day));
+    return list.last;
+  }
+
+  List<WearBarDailyMetricRow> trailingMetrics(
+    String type,
+    String endDayKey, {
+    int days = 7,
+  }) {
+    final list = dailyMetrics
+        .where(
+          (m) =>
+              m.metricType == type &&
+              !m.isDeleted &&
+              m.day.compareTo(endDayKey) <= 0,
+        )
+        .toList();
+    list.sort((a, b) => a.day.compareTo(b.day));
+    if (list.length > days) {
+      return list.sublist(list.length - days);
+    }
+    return list;
+  }
+
+  WearBarSleepSummary? sleepForDay(String dayKey) {
+    WearBarSleepSummary? match;
+    for (final s in sleepRecords) {
+      final dt = JsonValueParser.localDateTime(
+        s.wakeUpTime ?? s.endTime ?? s.startTime,
+      );
+      if (dt != null && AppTimeFormats.date(dt) == dayKey) {
+        match = s;
+      }
+    }
+    return match;
+  }
+
+  List<WearBarActivityRecord> activitiesOnOrBefore(
+    String dayKey, {
+    int limit = 4,
+  }) {
+    final list = activities.where((a) {
+      final dt = a.startDateTime;
+      if (dt == null) return false;
+      return AppTimeFormats.date(dt).compareTo(dayKey) <= 0;
+    }).toList();
+    list.sort(
+      (a, b) => (b.startTime ?? b.endTime ?? '').compareTo(
+        a.startTime ?? a.endTime ?? '',
+      ),
+    );
+    if (list.length > limit) {
+      return list.sublist(0, limit);
+    }
+    return list;
+  }
+
+  /// 非破坏性合并历史区间数据（来自 `/api/wearbar/history` 或华为按月抓取）。
+  WearBarHealthDataset mergeHistoryRange(Map<String, dynamic> history) {
+    final sleepMap = <String, WearBarSleepSummary>{
+      for (final s in sleepRecords) _sleepKey(s): s,
+    };
+    final rawSleeps = history['sleep_records'];
+    if (rawSleeps is List) {
+      for (final item in rawSleeps) {
+        final m = JsonValueParser.toMap(item);
+        if (m == null) continue;
+        if (JsonValueParser.toBool(m['is_deleted'])) continue;
+        final s = WearBarSleepSummary.fromJson(m);
+        final key = _sleepKey(s);
+        if (key.isEmpty) continue;
+        sleepMap[key] = s;
+      }
+    }
+    final mergedSleeps = sleepMap.values.toList()
+      ..sort(
+        (a, b) => (a.startTime ?? a.endTime ?? '').compareTo(
+          b.startTime ?? b.endTime ?? '',
+        ),
+      );
+
+    final metricMap = <String, WearBarDailyMetricRow>{
+      for (final m in dailyMetrics) '${m.metricType}|${m.day}': m,
+    };
+    final rawMetrics = history['daily_metrics'];
+    if (rawMetrics is List) {
+      for (final item in rawMetrics) {
+        final m = JsonValueParser.toMap(item);
+        if (m == null) continue;
+        final row = WearBarDailyMetricRow.fromJson(m);
+        if (row.isDeleted || row.metricType.isEmpty || row.day.isEmpty) {
+          continue;
+        }
+        final key = '${row.metricType}|${row.day}';
+        final existing = metricMap[key];
+        if (existing != null) {
+          metricMap[key] = WearBarDailyMetricRow(
+            metricType: row.metricType,
+            day: row.day,
+            avg: row.avg ?? existing.avg,
+            max: row.max ?? existing.max,
+            min: row.min ?? existing.min,
+            count: row.count ?? existing.count,
+            baselineMin: row.baselineMin ?? existing.baselineMin,
+            baselineMax: row.baselineMax ?? existing.baselineMax,
+          );
+        } else {
+          metricMap[key] = row;
+        }
+      }
+    }
+    final mergedMetrics = metricMap.values.toList()
+      ..sort((a, b) {
+        final cmp = a.metricType.compareTo(b.metricType);
+        return cmp != 0 ? cmp : a.day.compareTo(b.day);
+      });
+
+    final actMap = <String, WearBarActivityRecord>{
+      for (final a in activities) a.activityId: a,
+    };
+    final rawActs = history['activities'];
+    if (rawActs is List) {
+      for (final item in rawActs) {
+        final m = JsonValueParser.toMap(item);
+        if (m == null) continue;
+        if (JsonValueParser.toBool(m['is_deleted'])) continue;
+        final act = WearBarActivityRecord.fromJson(m);
+        if (act.activityId.isEmpty) continue;
+        actMap[act.activityId] = act;
+      }
+    }
+    final mergedActs = actMap.values.toList()
+      ..sort(
+        (a, b) => (b.startTime ?? b.endTime ?? '').compareTo(
+          a.startTime ?? a.endTime ?? '',
+        ),
+      );
+
+    return WearBarHealthDataset(
+      syncTime: syncTime,
+      sleepRecords: mergedSleeps,
+      dailyMetrics: mergedMetrics,
+      athleticPerformance: athleticPerformance,
+      bodySnapshot: bodySnapshot,
+      personalBests: personalBests,
+      activities: mergedActs,
+      lastSyncedAt: lastSyncedAt,
+      fetchedMonths: fetchedMonths,
+    );
   }
 
   /// 合并来自 `CDT-server` `POST /api/wearbar/sync` 的增量响应。
@@ -535,6 +722,7 @@ class WearBarHealthDataset {
       personalBests: mergedPbs,
       activities: mergedActs,
       lastSyncedAt: nextSyncedAt,
+      fetchedMonths: fetchedMonths,
     );
   }
 
@@ -625,6 +813,13 @@ class WearBarHealthDataset {
         if (m != null) acts.add(WearBarActivityRecord.fromJson(m));
       }
     }
+    final fetchedMonths = <String>{};
+    if (json['fetched_months'] is List) {
+      for (final e in json['fetched_months'] as List) {
+        final s = e?.toString().trim();
+        if (s != null && s.isNotEmpty) fetchedMonths.add(s);
+      }
+    }
     final perfMap = JsonValueParser.toMap(json['athletic_performance']);
     final bodyMap = JsonValueParser.toMap(json['body_snapshot']);
     return WearBarHealthDataset(
@@ -640,6 +835,7 @@ class WearBarHealthDataset {
       personalBests: pbs,
       activities: acts,
       lastSyncedAt: _optStr(json['last_synced_at']),
+      fetchedMonths: fetchedMonths,
     );
   }
 
@@ -652,6 +848,7 @@ class WearBarHealthDataset {
     'personal_bests': personalBests.map((e) => e.toJson()).toList(),
     'activities': activities.map((e) => e.toJson()).toList(),
     'last_synced_at': lastSyncedAt,
+    'fetched_months': fetchedMonths.toList()..sort(),
   };
 
   static String _sleepKey(WearBarSleepSummary s) =>
@@ -667,6 +864,7 @@ String? _optStr(dynamic v) {
 String _paceZoneLabel(String key) {
   switch (key.toLowerCase()) {
     case 'easy':
+    case 'romp':
     case 'zone1':
     case '1':
       return '轻松跑';
@@ -676,6 +874,7 @@ String _paceZoneLabel(String key) {
       return '马拉松配速';
     case 'threshold':
     case 'lactate':
+    case 'lacticacid':
     case 'zone3':
     case '3':
       return '乳酸阈值配速';
@@ -685,6 +884,7 @@ String _paceZoneLabel(String key) {
     case '4':
       return '无氧配速';
     case 'sprint':
+    case 'maxoxygen':
     case 'zone5':
     case '5':
       return '高强度间歇';

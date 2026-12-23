@@ -10,12 +10,22 @@ import 'health_charts.dart';
 /// 对齐 macOS WearBar 的「日历」视图。
 class HealthCalendarTab extends StatefulWidget {
   final WearBarHealthDataset dataset;
+  final String? loadingMonthKey;
+  final void Function(DateTime month, {bool force})? onMonthChanged;
+  final ValueChanged<DateTime>? onOpenDayInDashboard;
   final ValueChanged<WearBarActivityRecord>? onSelectActivity;
+  final double topPadding;
+  final double bottomPadding;
 
   const HealthCalendarTab({
     super.key,
     required this.dataset,
+    this.loadingMonthKey,
+    this.onMonthChanged,
+    this.onOpenDayInDashboard,
     this.onSelectActivity,
+    this.topPadding = 12,
+    this.bottomPadding = 28,
   });
 
   @override
@@ -32,6 +42,18 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     final now = DateTime.now();
     _month = DateTime(now.year, now.month, 1);
     _selectedDay = DateTime(now.year, now.month, now.day);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.onMonthChanged?.call(_month);
+    });
+  }
+
+  String get _currentMonthKey =>
+      '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+
+  void _shiftMonth(int delta) {
+    final next = DateTime(_month.year, _month.month + delta, 1);
+    setState(() => _month = next);
+    widget.onMonthChanged?.call(next);
   }
 
   @override
@@ -66,6 +88,10 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     final dayActs = actByDay[selectedKey] ?? const [];
     final dayRhr = rhrByDay[selectedKey];
     final dayHrv = hrvByDay[selectedKey];
+    final dayVo2 = widget.dataset.metricForDay('vo2_max', selectedKey);
+    final dayWeight = widget.dataset.metricForDay('body_weight', selectedKey);
+    final dayBmi = widget.dataset.metricForDay('bmi', selectedKey);
+    final isLoadingMonth = widget.loadingMonthKey == _currentMonthKey;
 
     final firstWeekdayOffset = _month.weekday - 1; // Mon=0..Sun=6
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
@@ -79,25 +105,44 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
             children: [
               IconButton.outlined(
                 visualDensity: VisualDensity.compact,
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month - 1, 1),
-                ),
+                onPressed: () => _shiftMonth(-1),
                 icon: const Icon(Icons.chevron_left_rounded, size: 18),
               ),
               Expanded(
-                child: Text(
-                  '${_month.year}年${_month.month}月',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${_month.year}年${_month.month}月',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    if (isLoadingMonth) ...[
+                      const SizedBox(width: 8),
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ],
+                  ],
                 ),
               ),
+              if (widget.onMonthChanged != null)
+                IconButton.outlined(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: '重新加载本月历史',
+                  onPressed: isLoadingMonth
+                      ? null
+                      : () => widget.onMonthChanged!(_month, force: true),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                ),
+              const SizedBox(width: 4),
               IconButton.outlined(
                 visualDensity: VisualDensity.compact,
-                onPressed: () => setState(
-                  () => _month = DateTime(_month.year, _month.month + 1, 1),
-                ),
+                onPressed: () => _shiftMonth(1),
                 icon: const Icon(Icons.chevron_right_rounded, size: 18),
               ),
             ],
@@ -155,17 +200,35 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          HealthCardHeader(
-            icon: Icons.event_note_outlined,
-            accent: palette.teal,
-            title:
-                '${AppTimeFormats.dateCn(_selectedDay)} ${AppTimeFormats.weekdayZh(_selectedDay.weekday)}',
+          Row(
+            children: [
+              Expanded(
+                child: HealthCardHeader(
+                  icon: Icons.event_note_outlined,
+                  accent: palette.teal,
+                  title:
+                      '${AppTimeFormats.dateCn(_selectedDay)} ${AppTimeFormats.weekdayZh(_selectedDay.weekday)}',
+                ),
+              ),
+              if (widget.onOpenDayInDashboard != null)
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => widget.onOpenDayInDashboard!(_selectedDay),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                  label: const Text('在仪表盘查看'),
+                ),
+            ],
           ),
           const SizedBox(height: 12),
           if (daySleep == null &&
               dayActs.isEmpty &&
               dayRhr == null &&
-              dayHrv == null)
+              dayHrv == null &&
+              dayVo2 == null &&
+              dayWeight == null &&
+              dayBmi == null)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Center(
@@ -215,6 +278,33 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
               ),
               const SizedBox(height: 10),
             ],
+            if (dayVo2 != null || dayWeight != null || dayBmi != null) ...[
+              Row(
+                children: [
+                  if (dayVo2 != null)
+                    Expanded(
+                      child: _InspectorMiniMetric(
+                        label: 'VO2Max',
+                        value: formatHealthNum(dayVo2.primaryValue, decimals: 0),
+                        color: palette.teal,
+                      ),
+                    ),
+                  if (dayVo2 != null && (dayWeight != null || dayBmi != null))
+                    const SizedBox(width: 8),
+                  if (dayWeight != null || dayBmi != null)
+                    Expanded(
+                      child: _InspectorMiniMetric(
+                        label: '体重 / BMI',
+                        value:
+                            '${dayWeight?.primaryValue != null ? '${dayWeight!.primaryValue!.toStringAsFixed(1)} kg' : '--'}'
+                            '${dayBmi?.primaryValue != null ? ' / ${dayBmi!.primaryValue!.toStringAsFixed(1)}' : ''}',
+                        color: palette.sky,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
             for (final a in dayActs) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(12),
@@ -240,7 +330,12 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 820;
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            widget.topPadding,
+            16,
+            widget.bottomPadding,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
