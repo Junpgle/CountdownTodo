@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import '../../features/finance/models/finance_ai_action.dart';
 import '../../features/finance/models/finance_models.dart';
+import '../../features/health/models/wearbar_health_dataset.dart';
+import '../../features/health/services/wearbar_health_service.dart';
 import '../../models/ai_todo_action.dart';
 import '../ai_action_application_service.dart';
 import '../ai_chat_service.dart';
@@ -21,6 +23,7 @@ class McpToolRegistry {
     this.queryDataSource,
     AiActionApplicationService? actionService,
     this.queryExecutor,
+    this.healthDatasetLoader,
     Future<String> Function()? resolveUsername,
     this.appVersion = '1.0.0',
   }) : resolveUsername =
@@ -37,6 +40,8 @@ class McpToolRegistry {
   final AiQueryDataSource? queryDataSource;
   final AiActionApplicationService _actionService;
   final McpQueryToolExecutor? queryExecutor;
+  final Future<WearBarHealthDataset?> Function(String username)?
+  healthDatasetLoader;
   final String appVersion;
 
   static const Map<String, bool> _readAnnotations = {
@@ -136,6 +141,49 @@ class McpToolRegistry {
       );
     }
 
+    if (settings.allowHealth) {
+      tools.add(
+        _tool(
+          name: 'query_health',
+          title: '查询运动健康数据',
+          description: '只读查询已同步的华为运动健康数据（今日概览、睡眠、静息心率、HRV、训练负荷、体能身体指标、跑力表现与运动记录）。',
+          inputSchema: {
+            'type': 'object',
+            'properties': {
+              'view': {
+                'type': 'string',
+                'enum': [
+                  'today',
+                  'sleep',
+                  'resting_hr',
+                  'hrv',
+                  'training_load',
+                  'body',
+                  'performance',
+                  'activities',
+                ],
+                'description': '查询视图，默认 today',
+              },
+              'days': {
+                'type': 'integer',
+                'minimum': 1,
+                'maximum': 365,
+                'description': '回溯天数（用于 sleep/resting_hr/hrv/training_load/activities）',
+              },
+              'limit': {
+                'type': 'integer',
+                'minimum': 1,
+                'maximum': 50,
+                'description': '返回条数上限（用于 activities）',
+              },
+            },
+            'additionalProperties': false,
+          },
+          annotations: _readAnnotations,
+        ),
+      );
+    }
+
     if (aiQueryDefs.containsKey('query_device_context')) {
       tools.add(
         _tool(
@@ -215,6 +263,7 @@ class McpToolRegistry {
             'focusAndTimeLogs': settings.allowFocusAndTimeLogs,
             'finance': settings.allowFinance,
             'screenTime': settings.allowScreenTime,
+            'health': settings.allowHealth,
             'teamData': settings.allowTeamData,
             'memory': settings.allowMemory,
           },
@@ -222,6 +271,10 @@ class McpToolRegistry {
           'toolCount': allowedNames.length,
         };
         return _asResult(payload, 'CountdownTodo MCP 服务运行中（账号: $username）');
+      }
+
+      if (name == 'query_health') {
+        return await _handleQueryHealth(arguments);
       }
 
       if (AiQueryToolService.toolNames.contains(name)) {
@@ -1170,6 +1223,108 @@ class McpToolRegistry {
       'structuredContent': structuredContent,
       'isError': false,
     };
+  }
+
+  Future<Map<String, dynamic>> _handleQueryHealth(
+    Map<String, dynamic> args,
+  ) async {
+    final username = await resolveUsername();
+    WearBarHealthDataset? dataset;
+    if (healthDatasetLoader != null) {
+      dataset = await healthDatasetLoader!(username);
+    } else {
+      dataset = await WearBarHealthService.loadCachedDataset(username);
+      if (dataset == null || !dataset.hasData) {
+        dataset = await WearBarHealthService.syncDataset(username);
+      }
+    }
+    if (dataset == null || !dataset.hasData) {
+      return _asResult(
+        {
+          'ok': true,
+          'has_data': false,
+          'message': '暂无已同步的华为运动健康数据',
+        },
+        '暂无已同步的华为运动健康数据',
+      );
+    }
+
+    final view = (args['view']?.toString().trim().isNotEmpty ?? false)
+        ? args['view'].toString().trim()
+        : 'today';
+    final rawDays = args['days'];
+    final days = (rawDays is num ? rawDays.toInt() : 28).clamp(1, 365);
+    final rawLimit = args['limit'];
+    final limit = (rawLimit is num ? rawLimit.toInt() : 10).clamp(1, 50);
+
+    Map<String, dynamic> payload;
+    switch (view) {
+      case 'today':
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': 'today',
+          ...dataset.toStatus().toJson(),
+        };
+      case 'sleep':
+        final sleeps = dataset.sleepRecords;
+        final sliced = sleeps.length > days
+            ? sleeps.sublist(sleeps.length - days)
+            : sleeps;
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': 'sleep',
+          'days': days,
+          'records': sliced.map((s) => s.toJson()).toList(),
+        };
+      case 'resting_hr':
+      case 'hrv':
+      case 'training_load':
+        final rows = dataset.metricsFor(view, days: days);
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': view,
+          'days': days,
+          'daily': rows.map((r) => r.toJson()).toList(),
+        };
+      case 'body':
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': 'body',
+          'body_snapshot': dataset.bodySnapshot?.toJson(),
+        };
+      case 'performance':
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': 'performance',
+          'athletic_performance': dataset.athleticPerformance?.toJson(),
+          'personal_bests': dataset.personalBests
+              .map((p) => p.toJson())
+              .toList(),
+        };
+      case 'activities':
+        final cutoff = DateTime.now().subtract(Duration(days: days));
+        final filtered = dataset.activities.where((a) {
+          final dt = a.startDateTime;
+          return dt == null || !dt.isBefore(cutoff);
+        }).take(limit).toList();
+        payload = {
+          'ok': true,
+          'has_data': true,
+          'view': 'activities',
+          'days': days,
+          'limit': limit,
+          'activities': filtered.map((a) => a.toJson()).toList(),
+        };
+      default:
+        return _asError('不支持的 view 参数: $view');
+    }
+
+    return _asResult(payload, '已查询运动健康数据（$view）');
   }
 
   static Map<String, dynamic> _asError(String message) => {

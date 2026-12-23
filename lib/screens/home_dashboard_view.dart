@@ -613,80 +613,84 @@ mixin _HomeDashboardViewMixin
                               ValueListenableBuilder<WearBarHealthStatus?>(
                                 valueListenable: _wearBarHealthNotifier,
                                 builder: (context, healthStatus, _) {
-                                  if (healthStatus == null ||
-                                      !healthStatus.hasData) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: 24.0,
-                                    ),
-                                    child: KeyedSubtree(
-                                      key: _healthCardKey,
-                                      child: ValueListenableBuilder<bool>(
-                                        valueListenable:
-                                            _huaweiNeedsLoginNotifier,
-                                        builder: (context, needsLogin, _) =>
-                                            HealthTodaySection(
-                                              status: healthStatus,
-                                              isLight: isLight,
-                                              needsHuaweiLogin: needsLogin,
-                                              onRefresh: () =>
+                                  return KeyedSubtree(
+                                    key: _healthCardKey,
+                                    child: ValueListenableBuilder<bool>(
+                                      valueListenable:
+                                          _huaweiNeedsLoginNotifier,
+                                      builder: (context, needsLogin, _) =>
+                                          HealthTodaySection(
+                                            status: healthStatus,
+                                            isLight: isLight,
+                                            needsHuaweiLogin: needsLogin,
+                                            onRefresh: () => _loadWearBarHealth(
+                                              forceHuawei: true,
+                                            ),
+                                            onHideSection: _hideHealthSection,
+                                            onConnectHuawei: () async {
+                                              final ok = await Navigator.of(
+                                                context,
+                                              ).push<bool>(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      HuaweiLoginScreen(
+                                                        username:
+                                                            widget.username,
+                                                      ),
+                                                ),
+                                              );
+                                              if (ok == true) {
+                                                unawaited(
                                                   _loadWearBarHealth(
                                                     forceHuawei: true,
                                                   ),
-                                              onReloginHuawei: () async {
-                                                final ok = await Navigator.of(
-                                                  context,
-                                                ).push<bool>(
-                                                  MaterialPageRoute(
-                                                    builder: (_) =>
-                                                        HuaweiLoginScreen(
-                                                          username:
-                                                              widget.username,
-                                                        ),
+                                                );
+                                              }
+                                            },
+                                            onReloginHuawei: () async {
+                                              final ok = await Navigator.of(
+                                                context,
+                                              ).push<bool>(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      HuaweiLoginScreen(
+                                                        username:
+                                                            widget.username,
+                                                      ),
+                                                ),
+                                              );
+                                              if (ok == true) {
+                                                unawaited(
+                                                  _loadWearBarHealth(
+                                                    forceHuawei: true,
                                                   ),
                                                 );
-                                                if (ok == true) {
-                                                  unawaited(
-                                                    _loadWearBarHealth(
-                                                      forceHuawei: true,
-                                                    ),
-                                                  );
-                                                }
-                                              },
-                                              onTap: () async {
-                                                await PageTransitions.pushFromRect(
-                                                  context: context,
-                                                  page: HealthDashboardScreen(
-                                                    username: widget.username,
-                                                    initialStatus: healthStatus,
-                                                  ),
-                                                  sourceKey: _healthCardKey,
-                                                  placeholderIcon: Icons
-                                                      .monitor_heart_outlined,
-                                                  sourceBorderRadius:
-                                                      BorderRadius.circular(24),
-                                                );
-                                                unawaited(_loadWearBarHealth());
-                                              },
-                                            ),
-                                      ),
+                                              }
+                                            },
+                                            onTap: () async {
+                                              await PageTransitions.pushFromRect(
+                                                context: context,
+                                                page: HealthDashboardScreen(
+                                                  username: widget.username,
+                                                  initialStatus: healthStatus,
+                                                ),
+                                                sourceKey: _healthCardKey,
+                                                placeholderIcon: Icons
+                                                    .monitor_heart_outlined,
+                                                sourceBorderRadius:
+                                                    BorderRadius.circular(24),
+                                              );
+                                              unawaited(_loadWearBarHealth());
+                                            },
+                                          ),
                                     ),
                                   );
                                 },
                               ),
                             );
 
-                            int wearBarInsertIndex(List<String> keys) {
-                              final habitsIdx = keys.indexOf('habits');
-                              if (habitsIdx >= 0) return habitsIdx + 1;
-                              final screenTimeIdx = keys.indexOf('screenTime');
-                              if (screenTimeIdx >= 0) return screenTimeIdx;
-                              return keys.length;
-                            }
-
                             Map<String, Widget Function()> sectionBuilders = {
+                              'health': buildWearBarHealth,
                               'banners': () => wrapSectionBoundary(
                                 AnimatedBuilder(
                                   animation: _bannerSectionListenable,
@@ -737,19 +741,6 @@ mixin _HomeDashboardViewMixin
 
                             if (!isTablet) {
                               Widget buildScrollableSection(String key) {
-                                if (key == 'wearbar_health') {
-                                  return HomeDashboardScrollSection(
-                                    key: const ValueKey<String>(
-                                      'wearbar_health',
-                                    ),
-                                    keepAlive: !AppPlatform.isWindows,
-                                    child: AppSystemUiRegion(
-                                      backgroundBrightness:
-                                          cardBackgroundBrightness,
-                                      child: buildWearBarHealth(),
-                                    ),
-                                  );
-                                }
                                 if (key == 'daily_ai_suggestion') {
                                   return HomeDashboardScrollSection(
                                     key: ValueKey<String>(key),
@@ -816,11 +807,6 @@ mixin _HomeDashboardViewMixin
                                   sectionKeys.insert(
                                     bannersIndex >= 0 ? bannersIndex + 1 : 0,
                                     'daily_ai_suggestion',
-                                  );
-                                } else {
-                                  sectionKeys.insert(
-                                    wearBarInsertIndex(sectionKeys),
-                                    'wearbar_health',
                                   );
                                 }
                                 final hasOnboarding = !focusPage;
@@ -1088,6 +1074,7 @@ mixin _HomeDashboardViewMixin
                                 'timeline': 480,
                                 'finance': 400,
                                 'habits': 480,
+                                'health': 320,
                               };
 
                               List<WindowsDashboardSection> buildSpecs(
@@ -1164,33 +1151,6 @@ mixin _HomeDashboardViewMixin
 
                               final rightSpecs = buildSpecs(currentRight)
                                   .toList();
-                              final winHabitsIdx = rightSpecs.indexWhere(
-                                (s) => s.id == 'habits',
-                              );
-                              final winScreenTimeIdx = rightSpecs.indexWhere(
-                                (s) => s.id == 'screenTime',
-                              );
-                              final winHealthIdx = winHabitsIdx >= 0
-                                  ? winHabitsIdx + 1
-                                  : (winScreenTimeIdx >= 0
-                                        ? winScreenTimeIdx
-                                        : rightSpecs.length);
-                              rightSpecs.insert(
-                                winHealthIdx,
-                                WindowsDashboardSection(
-                                  id: 'wearbar_health',
-                                  estimatedHeight:
-                                      (_wearBarHealthNotifier.value?.hasData ??
-                                          false)
-                                      ? 360
-                                      : 0,
-                                  builder: (context) => AppSystemUiRegion(
-                                    backgroundBrightness:
-                                        cardBackgroundBrightness,
-                                    child: buildWearBarHealth(),
-                                  ),
-                                ),
-                              );
 
                               return OptionalLiquidGlassScrollOptimizer(
                                 child: ValueListenableBuilder<double>(
@@ -1232,26 +1192,9 @@ mixin _HomeDashboardViewMixin
                                       (_sectionVisibility[key] ?? true) &&
                                       sectionBuilders.containsKey(key),
                                 )
-                                .toList();
-                            visibleRightKeys.insert(
-                              wearBarInsertIndex(visibleRightKeys),
-                              'wearbar_health',
-                            );
+                                .toList(growable: false);
 
                             Widget buildWideSection(String key) {
-                              if (key == 'wearbar_health') {
-                                return HomeDashboardScrollSection(
-                                  key: const ValueKey<String>(
-                                    'wearbar_health',
-                                  ),
-                                  keepAlive: true,
-                                  child: AppSystemUiRegion(
-                                    backgroundBrightness:
-                                        cardBackgroundBrightness,
-                                    child: buildWearBarHealth(),
-                                  ),
-                                );
-                              }
                               if (key == 'daily_ai_suggestion') {
                                 return HomeDashboardScrollSection(
                                   key: const ValueKey<String>(

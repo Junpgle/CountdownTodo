@@ -8,6 +8,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
     'finance': '记账财务（敏感）',
     'screenTime': '屏幕时间（敏感）',
     'teamData': '团队数据（敏感）',
+    'health': '运动健康（WearBar）',
   };
 
   Widget _buildCloudMcpBody(BuildContext context, {required bool isDesktop}) {
@@ -279,7 +280,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
           ),
           const SizedBox(height: 8),
           Text(
-            '无需保持桌面端开机，兼容任何支持远程 HTTP MCP 的手机/网页/云端 AI 客户端。访问已同步到云端的待办、分类、日程、规划块、时间日志、番茄钟、习惯、记账、课程与屏幕时间。',
+            '无需保持桌面端开机，兼容任何支持远程 HTTP MCP 的手机/网页/云端 AI 客户端。访问已同步到云端的待办、分类、日程、规划块、时间日志、番茄钟、习惯、记账、课程、屏幕时间与运动健康。',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colorScheme.onSecondaryContainer,
               height: 1.5,
@@ -378,6 +379,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
       'finance': false,
       'screenTime': false,
       'teamData': false,
+      'health': true,
     };
 
     final confirmed = await showAppDialog<bool>(

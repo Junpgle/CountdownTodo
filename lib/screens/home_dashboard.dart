@@ -261,6 +261,7 @@ abstract class _HomeDashboardStateBase extends State<HomeDashboard>
     'pomodoro': true,
     'timeline': true,
     'habits': true,
+    'health': true,
     'finance': true,
   };
   Timer? _dashboardMinuteTimer;

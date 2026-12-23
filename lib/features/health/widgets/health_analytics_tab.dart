@@ -10,7 +10,15 @@ import 'health_charts.dart';
 /// 对齐 macOS WearBar 的「数据分析」视图。
 class HealthAnalyticsTab extends StatefulWidget {
   final WearBarHealthDataset dataset;
-  const HealthAnalyticsTab({super.key, required this.dataset});
+  final double topPadding;
+  final double bottomPadding;
+
+  const HealthAnalyticsTab({
+    super.key,
+    required this.dataset,
+    this.topPadding = 12,
+    this.bottomPadding = 28,
+  });
 
   @override
   State<HealthAnalyticsTab> createState() => _HealthAnalyticsTabState();
@@ -257,7 +265,12 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
         ];
 
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            widget.topPadding,
+            16,
+            widget.bottomPadding,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

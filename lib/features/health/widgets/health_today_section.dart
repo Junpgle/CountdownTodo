@@ -8,14 +8,16 @@ import '../models/wearbar_health_status.dart';
 
 /// 专注 Tab「身体健康」摘要卡片。
 ///
-/// 仅在检测到云端华为健康（WearBar）数据时由上层渲染。
+/// 无数据时展示连接华为运动健康入口与「隐藏此板块」按钮。
 class HealthTodaySection extends StatelessWidget {
-  final WearBarHealthStatus status;
+  final WearBarHealthStatus? status;
   final bool isLight;
   final bool needsHuaweiLogin;
   final VoidCallback? onTap;
   final VoidCallback? onRefresh;
   final VoidCallback? onReloginHuawei;
+  final VoidCallback? onConnectHuawei;
+  final VoidCallback? onHideSection;
 
   const HealthTodaySection({
     super.key,
@@ -25,23 +27,117 @@ class HealthTodaySection extends StatelessWidget {
     this.onTap,
     this.onRefresh,
     this.onReloginHuawei,
+    this.onConnectHuawei,
+    this.onHideSection,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = colorScheme.brightness == Brightness.dark;
+    final currentStatus = status;
+
+    if (currentStatus == null || !currentStatus.hasData) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: '身体健康',
+            icon: Icons.monitor_heart_outlined,
+            isLight: isLight,
+            onAction: onRefresh,
+            actionIcon: Icons.refresh_rounded,
+            actionTooltip: '刷新健康数据',
+          ),
+          const SizedBox(height: 4),
+          OptionalLiquidGlassCard(
+            borderRadius: 24,
+            tint: colorScheme.primary.withValues(alpha: 0.14),
+            isDark: isDark,
+            fallbackDecoration: _fallbackDecoration(colorScheme, isDark),
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: colorScheme.primaryContainer.withValues(
+                            alpha: isDark ? 0.65 : 0.85,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Icon(
+                          Icons.watch_outlined,
+                          size: 20,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '连接华为运动健康',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w700),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '登录华为训练营，同步睡眠、静息心率、HRV、跑力指数与运动记录',
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: onConnectHuawei ?? onTap,
+                        icon: const Icon(Icons.login_rounded, size: 17),
+                        label: const Text('连接华为'),
+                      ),
+                      if (onHideSection != null)
+                        TextButton(
+                          onPressed: onHideSection,
+                          child: const Text('隐藏此板块'),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     final useLightStyle = isLight || isDark;
     final textColor = colorScheme.onSurface;
     final subColor = colorScheme.onSurfaceVariant;
 
-    final sleep = status.latestSleep;
-    final rhr = status.restingHrLatest;
-    final hrv = status.hrvLatest;
-    final perf = status.athleticPerformance;
-    final body = status.bodySnapshot;
-    final load = status.trainingLoadLatest;
-    final recent = status.recent7dTraining;
+    final sleep = currentStatus.latestSleep;
+    final rhr = currentStatus.restingHrLatest;
+    final hrv = currentStatus.hrvLatest;
+    final perf = currentStatus.athleticPerformance;
+    final body = currentStatus.bodySnapshot;
+    final load = currentStatus.trainingLoadLatest;
+    final recent = currentStatus.recent7dTraining;
 
     final compactStats = <_CompactMetric>[
       if (perf?.runningAbility != null)
@@ -58,7 +154,7 @@ class HealthTodaySection extends StatelessWidget {
         _CompactMetric('体重', '${body!.bodyWeightKg!.toStringAsFixed(1)}kg'),
     ];
 
-    final syncedText = _formatSyncText(status.lastSync);
+    final syncedText = _formatSyncText(currentStatus.lastSync);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,30 +172,7 @@ class HealthTodaySection extends StatelessWidget {
           borderRadius: 24,
           tint: colorScheme.primary.withValues(alpha: 0.14),
           isDark: isDark,
-          fallbackDecoration: BoxDecoration(
-            color: isLight
-                ? (isDark
-                      ? colorScheme.surfaceContainerLow.withValues(alpha: 0.78)
-                      : colorScheme.surface.withValues(alpha: 0.92))
-                : colorScheme.surface,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: isLight
-                  ? (isDark
-                        ? colorScheme.onSurface.withValues(alpha: 0.14)
-                        : colorScheme.surface.withValues(alpha: 0.65))
-                  : colorScheme.outlineVariant.withValues(alpha: 0.55),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: colorScheme.shadow.withValues(
-                  alpha: isLight ? 0.08 : (isDark ? 0.22 : 0.05),
-                ),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
+          fallbackDecoration: _fallbackDecoration(colorScheme, isDark),
           child: Material(
             color: Colors.transparent,
             borderRadius: BorderRadius.circular(24),
@@ -225,8 +298,8 @@ class HealthTodaySection extends StatelessWidget {
                                 label: '静息心率',
                                 value: _formatNumber(rhr.avg ?? rhr.min),
                                 unit: 'bpm',
-                                subtitle: status.restingHr7dAvg != null
-                                    ? '7日均 ${status.restingHr7dAvg!.toStringAsFixed(1)}'
+                                subtitle: currentStatus.restingHr7dAvg != null
+                                    ? '7日均 ${currentStatus.restingHr7dAvg!.toStringAsFixed(1)}'
                                     : (rhr.day ?? '最新'),
                               ),
                             ),
@@ -242,8 +315,8 @@ class HealthTodaySection extends StatelessWidget {
                                 unit: 'ms',
                                 subtitle: hrv.hasBaseline
                                     ? '基准 ${_formatNumber(hrv.baselineMin)}-${_formatNumber(hrv.baselineMax)}'
-                                    : (status.hrv7dAvg != null
-                                          ? '7日均 ${status.hrv7dAvg!.toStringAsFixed(1)}'
+                                    : (currentStatus.hrv7dAvg != null
+                                          ? '7日均 ${currentStatus.hrv7dAvg!.toStringAsFixed(1)}'
                                           : (hrv.day ?? '最新')),
                               ),
                             ),
@@ -356,6 +429,32 @@ class HealthTodaySection extends StatelessWidget {
       ],
     );
   }
+
+  BoxDecoration _fallbackDecoration(ColorScheme colorScheme, bool isDark) =>
+      BoxDecoration(
+        color: isLight
+            ? (isDark
+                  ? colorScheme.surfaceContainerLow.withValues(alpha: 0.78)
+                  : colorScheme.surface.withValues(alpha: 0.92))
+            : colorScheme.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isLight
+              ? (isDark
+                    ? colorScheme.onSurface.withValues(alpha: 0.14)
+                    : colorScheme.surface.withValues(alpha: 0.65))
+              : colorScheme.outlineVariant.withValues(alpha: 0.55),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: colorScheme.shadow.withValues(
+              alpha: isLight ? 0.08 : (isDark ? 0.22 : 0.05),
+            ),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      );
 
   static String _formatSyncText(WearBarSyncInfo? sync) {
     final dt = sync?.syncedAtDateTime;

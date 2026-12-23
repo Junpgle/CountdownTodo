@@ -15,7 +15,7 @@ Future<void> showWearBarHealthDetailSheet(
   return showAppModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    useSafeArea: true,
+    useSafeArea: false,
     showDragHandle: false,
     builder: (sheetContext) =>
         WearBarHealthDetailSheet(status: status, onRefresh: onRefresh),
@@ -34,7 +34,6 @@ class WearBarHealthDetailSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
     final syncDt = status.lastSync?.syncedAtDateTime;
     final subtitleParts = <String>[
@@ -44,37 +43,38 @@ class WearBarHealthDetailSheet extends StatelessWidget {
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Material(
-        color: colorScheme.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppSheetDragHandle(),
-            AppSheetHeader(
-              icon: Icons.monitor_heart_outlined,
-              title: '身体健康详情',
-              subtitle: subtitleParts.isEmpty
-                  ? '华为运动健康云端摘要'
-                  : subtitleParts.join(' · '),
-              trailing: onRefresh != null
-                  ? IconButton(
-                      onPressed: () {
-                        onRefresh?.call();
-                        Navigator.of(context).pop();
-                      },
-                      icon: const Icon(Icons.refresh_rounded),
-                      tooltip: '刷新数据',
-                    )
-                  : null,
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                shrinkWrap: true,
-                children: [
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const AppSheetDragHandle(),
+          AppSheetHeader(
+            icon: Icons.monitor_heart_outlined,
+            title: '身体健康详情',
+            subtitle: subtitleParts.isEmpty
+                ? '华为运动健康云端摘要'
+                : subtitleParts.join(' · '),
+            trailing: onRefresh != null
+                ? IconButton(
+                    onPressed: () {
+                      onRefresh?.call();
+                      Navigator.of(context).pop();
+                    },
+                    icon: const Icon(Icons.refresh_rounded),
+                    tooltip: '刷新数据',
+                  )
+                : null,
+          ),
+          const Divider(height: 1),
+          Flexible(
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                16,
+                20,
+                MediaQuery.viewPaddingOf(context).bottom + 28,
+              ),
+              shrinkWrap: true,
+              children: [
                   if (status.latestSleep != null) ...[
                     _DetailSectionCard(
                       title: '睡眠分析',
@@ -117,11 +117,10 @@ class WearBarHealthDetailSheet extends StatelessWidget {
                       rows: _buildTrainingRows(status.recent7dTraining!),
                     ),
                   ],
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

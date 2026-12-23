@@ -33,6 +33,7 @@ class HomeLayoutService {
       'pomodoro',
       'finance',
       'habits',
+      'health',
       'screenTime',
       'math',
     ],
@@ -43,6 +44,7 @@ class HomeLayoutService {
       'pomodoro',
       'finance',
       'habits',
+      'health',
       'screenTime',
       'math',
     ],
@@ -131,7 +133,21 @@ class HomeLayoutService {
       if (!first.contains(key) && !second.contains(key)) first.add(key);
     }
     for (final key in _defaults[secondTarget]!) {
-      if (!first.contains(key) && !second.contains(key)) second.add(key);
+      if (!first.contains(key) && !second.contains(key)) {
+        if (key == 'health') {
+          final habitsIdx = second.indexOf('habits');
+          final screenTimeIdx = second.indexOf('screenTime');
+          if (habitsIdx >= 0) {
+            second.insert(habitsIdx + 1, key);
+          } else if (screenTimeIdx >= 0) {
+            second.insert(screenTimeIdx, key);
+          } else {
+            second.add(key);
+          }
+        } else {
+          second.add(key);
+        }
+      }
     }
     return HomeLayoutPair(first: first, second: second);
   }

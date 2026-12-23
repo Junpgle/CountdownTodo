@@ -62,6 +62,44 @@ void main() {
     });
   });
 
+  group('CloudMcpToken.fromJson', () {
+    test('defaults health scope to true when omitted', () {
+      final token = CloudMcpToken.fromJson({
+        'uuid': 'tok-health-default',
+        'name': 'Default Token',
+        'tokenPrefix': 'cdt_mcp_abc',
+        'readOnly': true,
+        'allowDelete': false,
+        'scopes': {
+          'todosAndSchedules': true,
+          'habits': true,
+          'focusAndTimeLogs': true,
+          'finance': false,
+          'screenTime': false,
+          'teamData': false,
+        },
+        'createdAt': 1765330248000,
+        'updatedAt': 1765330248000,
+      });
+
+      expect(token.scopes['health'], isTrue);
+    });
+
+    test('honors explicit health scope values', () {
+      final disabled = CloudMcpToken.fromJson({
+        'uuid': 'tok-health-off',
+        'scopes': {'health': false},
+      });
+      final enabled = CloudMcpToken.fromJson({
+        'uuid': 'tok-health-on',
+        'scopes': {'health': true},
+      });
+
+      expect(disabled.scopes['health'], isFalse);
+      expect(enabled.scopes['health'], isTrue);
+    });
+  });
+
   group('CloudMcpOverview', () {
     test('defaults recentLogs to empty list', () {
       const overview = CloudMcpOverview(tokens: <CloudMcpToken>[]);

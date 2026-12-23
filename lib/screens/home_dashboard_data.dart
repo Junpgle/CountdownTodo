@@ -142,6 +142,32 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
     }
   }
 
+  @override
+  Future<void> _hideHealthSection() async {
+    if (!mounted) return;
+    setState(() {
+      _sectionVisibility['health'] = false;
+    });
+    await Future.wait([
+      HomeLayoutService.saveVisibility(
+        firstTarget: HomeLayoutTarget.mobileHome,
+        secondTarget: HomeLayoutTarget.mobileFocus,
+        visibility: _sectionVisibility,
+      ),
+      HomeLayoutService.saveVisibility(
+        firstTarget: HomeLayoutTarget.wideLeft,
+        secondTarget: HomeLayoutTarget.wideRight,
+        visibility: _sectionVisibility,
+      ),
+    ]);
+    if (mounted) {
+      AppSnackBars.show(
+        context,
+        '已隐藏「身体健康」板块，可在设置 → 首页布局中重新开启',
+      );
+    }
+  }
+
   String get _timeSalutation {
     // 从配置中获取时间问候语模式
     final salutationMode =

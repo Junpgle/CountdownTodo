@@ -600,6 +600,15 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
         ),
         const AppSettingsDivider(),
         _buildScopeTile(
+          icon: Icons.monitor_heart_outlined,
+          title: '运动健康（敏感）',
+          subtitle: '华为运动健康睡眠、静息心率、HRV、跑力与运动记录（只读）',
+          value: settings.allowHealth,
+          onChanged: (v) =>
+              unawaited(_updateSettings(settings.copyWith(allowHealth: v))),
+        ),
+        const AppSettingsDivider(),
+        _buildScopeTile(
           icon: Icons.groups_outlined,
           title: '团队数据（敏感）',
           subtitle: '允许读取团队列表及操作关联团队的任务/倒计时',

@@ -379,6 +379,7 @@ void main() {
     expect(parsed.effectiveAllowDelete, isTrue);
     expect(parsed.scopes['finance'], isTrue);
     expect(parsed.scopes['focusAndTimeLogs'], isFalse);
+    expect(parsed.scopes['health'], isTrue);
 
     final prompt = McpClientConfigBuilder.buildCloudAiSetupPrompt(
       endpointUrl: 'https://api-cdt.junpgle.dev/mcp',
@@ -387,11 +388,12 @@ void main() {
       allowDelete: parsed.effectiveAllowDelete,
       scopes: parsed.scopes,
     );
-    expect(prompt, contains('https://cdt.junpgle.dev/mcp'));
-    expect(prompt, contains('https://cdt.junpgle.dev/mcp/health'));
+    expect(prompt, contains('https://api-cdt.junpgle.dev/mcp'));
+    expect(prompt, contains('https://api-cdt.junpgle.dev/mcp/health'));
     expect(prompt, contains('cdt_mcp_secret_cloud_token'));
     expect(prompt, contains('可读写 + 允许删除'));
     expect(prompt, contains('记账财务'));
+    expect(prompt, contains('运动健康（WearBar）'));
     expect(prompt, contains('mcp_status'));
 
     final quota = CloudMcpQuota.fromJson({

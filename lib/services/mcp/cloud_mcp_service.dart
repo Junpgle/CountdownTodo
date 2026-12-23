@@ -41,6 +41,7 @@ class CloudMcpToken {
       'finance': false,
       'screenTime': false,
       'teamData': false,
+      'health': true,
     };
     if (rawScopes is Map) {
       for (final key in scopes.keys) {

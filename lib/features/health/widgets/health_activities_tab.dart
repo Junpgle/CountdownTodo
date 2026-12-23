@@ -23,11 +23,15 @@ enum _ActivityPeriod {
 class HealthActivitiesTab extends StatefulWidget {
   final WearBarHealthDataset dataset;
   final String? initialActivityId;
+  final double topPadding;
+  final double bottomPadding;
 
   const HealthActivitiesTab({
     super.key,
     required this.dataset,
     this.initialActivityId,
+    this.topPadding = 12,
+    this.bottomPadding = 28,
   });
 
   @override
@@ -137,7 +141,12 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
         final wide = constraints.maxWidth >= 900;
 
         final mainContent = SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            widget.topPadding,
+            16,
+            widget.bottomPadding,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -325,7 +334,12 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
             Expanded(
               flex: 4,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                padding: EdgeInsets.fromLTRB(
+            16,
+            widget.topPadding,
+            16,
+            widget.bottomPadding,
+          ),
                 child: _ActivityDetailPanel(
                   activity: selected,
                   palette: palette,
@@ -344,43 +358,42 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
     WearBarActivityRecord activity,
     HealthPalette palette,
   ) {
-    final cs = Theme.of(context).colorScheme;
     final maxH = MediaQuery.sizeOf(context).height * 0.85;
     showAppModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      useSafeArea: true,
+      useSafeArea: false,
       showDragHandle: false,
       builder: (ctx) => ConstrainedBox(
         constraints: BoxConstraints(maxHeight: maxH),
-        child: Material(
-          color: cs.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const AppSheetDragHandle(),
-              AppSheetHeader(
-                icon: Icons.directions_run_rounded,
-                title: activity.activityTypeLabel,
-                subtitle: activity.startDateTime != null
-                    ? AppTimeFormats.fullDateTime(activity.startDateTime!)
-                    : null,
-              ),
-              const Divider(height: 1),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-                  child: _ActivityDetailPanel(
-                    activity: activity,
-                    palette: palette,
-                    showHeader: false,
-                  ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const AppSheetDragHandle(),
+            AppSheetHeader(
+              icon: Icons.directions_run_rounded,
+              title: activity.activityTypeLabel,
+              subtitle: activity.startDateTime != null
+                  ? AppTimeFormats.fullDateTime(activity.startDateTime!)
+                  : null,
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.viewPaddingOf(ctx).bottom + 28,
+                ),
+                child: _ActivityDetailPanel(
+                  activity: activity,
+                  palette: palette,
+                  showHeader: false,
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
