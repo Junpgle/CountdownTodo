@@ -1,0 +1,483 @@
+import 'package:flutter/material.dart';
+
+import '../../../utils/json_value_parser.dart';
+import '../../../utils/time_utils.dart';
+import '../models/wearbar_health_dataset.dart';
+import '../models/wearbar_health_status.dart';
+import 'health_card_shell.dart';
+import 'health_charts.dart';
+
+/// 对齐 macOS WearBar 的「日历」视图。
+class HealthCalendarTab extends StatefulWidget {
+  final WearBarHealthDataset dataset;
+  final ValueChanged<WearBarActivityRecord>? onSelectActivity;
+
+  const HealthCalendarTab({
+    super.key,
+    required this.dataset,
+    this.onSelectActivity,
+  });
+
+  @override
+  State<HealthCalendarTab> createState() => _HealthCalendarTabState();
+}
+
+class _HealthCalendarTabState extends State<HealthCalendarTab> {
+  late DateTime _month;
+  late DateTime _selectedDay;
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    _month = DateTime(now.year, now.month, 1);
+    _selectedDay = DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = HealthPalette.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    // Index data by YYYY-MM-DD
+    final sleepByDay = <String, WearBarSleepSummary>{};
+    for (final s in widget.dataset.sleepRecords) {
+      final dt = JsonValueParser.localDateTime(
+        s.wakeUpTime ?? s.endTime ?? s.startTime,
+      );
+      if (dt != null) sleepByDay[AppTimeFormats.date(dt)] = s;
+    }
+    final actByDay = <String, List<WearBarActivityRecord>>{};
+    for (final a in widget.dataset.activities) {
+      final dt = a.startDateTime;
+      if (dt == null) continue;
+      final k = AppTimeFormats.date(dt);
+      actByDay.putIfAbsent(k, () => []).add(a);
+    }
+    final rhrByDay = <String, WearBarDailyMetricRow>{
+      for (final m in widget.dataset.metricsFor('resting_hr')) m.day: m,
+    };
+    final hrvByDay = <String, WearBarDailyMetricRow>{
+      for (final m in widget.dataset.metricsFor('hrv')) m.day: m,
+    };
+
+    final selectedKey = AppTimeFormats.date(_selectedDay);
+    final daySleep = sleepByDay[selectedKey];
+    final dayActs = actByDay[selectedKey] ?? const [];
+    final dayRhr = rhrByDay[selectedKey];
+    final dayHrv = hrvByDay[selectedKey];
+
+    final firstWeekdayOffset = _month.weekday - 1; // Mon=0..Sun=6
+    final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final totalCells = ((firstWeekdayOffset + daysInMonth) / 7).ceil() * 7;
+
+    final calendarCard = HealthGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton.outlined(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(
+                  () => _month = DateTime(_month.year, _month.month - 1, 1),
+                ),
+                icon: const Icon(Icons.chevron_left_rounded, size: 18),
+              ),
+              Expanded(
+                child: Text(
+                  '${_month.year}年${_month.month}月',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              IconButton.outlined(
+                visualDensity: VisualDensity.compact,
+                onPressed: () => setState(
+                  () => _month = DateTime(_month.year, _month.month + 1, 1),
+                ),
+                icon: const Icon(Icons.chevron_right_rounded, size: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final w in AppTimeFormats.weekdayShortLabelsZh)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      w,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (var r = 0; r < totalCells ~/ 7; r++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Row(
+                children: [
+                  for (var c = 0; c < 7; c++)
+                    Expanded(
+                      child: _buildDayCell(
+                        context,
+                        r * 7 + c - firstWeekdayOffset + 1,
+                        daysInMonth,
+                        sleepByDay,
+                        actByDay,
+                        palette,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _LegendDot(color: palette.sleepIndigo, label: '睡眠'),
+              const SizedBox(width: 16),
+              _LegendDot(color: palette.orange, label: '运动'),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final inspectorCard = HealthGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          HealthCardHeader(
+            icon: Icons.event_note_outlined,
+            accent: palette.teal,
+            title:
+                '${AppTimeFormats.dateCn(_selectedDay)} ${AppTimeFormats.weekdayZh(_selectedDay.weekday)}',
+          ),
+          const SizedBox(height: 12),
+          if (daySleep == null &&
+              dayActs.isEmpty &&
+              dayRhr == null &&
+              dayHrv == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Center(
+                child: Text(
+                  '当日暂无记录',
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ),
+            )
+          else ...[
+            if (daySleep != null) ...[
+              _InspectorRow(
+                icon: Icons.bedtime_outlined,
+                color: palette.sleepIndigo,
+                title: '睡眠 ${daySleep.sleepScore ?? '--'} 分',
+                subtitle: daySleep.totalSleepMinutes != null
+                    ? '总时长 ${formatHealthMinutesHM(daySleep.totalSleepMinutes!)}'
+                          '${daySleep.sleepEfficiencyPercent != null ? ' · 效率 ${daySleep.sleepEfficiencyPercent}%' : ''}'
+                    : '睡眠记录',
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (dayRhr != null || dayHrv != null) ...[
+              Row(
+                children: [
+                  if (dayRhr != null)
+                    Expanded(
+                      child: _InspectorMiniMetric(
+                        label: '静息心率',
+                        value: '${formatHealthNum(dayRhr.avg ?? dayRhr.min)} bpm',
+                        color: palette.heartRed,
+                      ),
+                    ),
+                  if (dayRhr != null && dayHrv != null)
+                    const SizedBox(width: 8),
+                  if (dayHrv != null)
+                    Expanded(
+                      child: _InspectorMiniMetric(
+                        label: '夜间 HRV',
+                        value: '${formatHealthNum(dayHrv.avg)} ms',
+                        color: palette.hrvCyan,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            for (final a in dayActs) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => widget.onSelectActivity?.call(a),
+                child: _InspectorRow(
+                  icon: Icons.directions_run_rounded,
+                  color: palette.orange,
+                  title:
+                      '${a.activityTypeLabel} · ${a.distanceKm.toStringAsFixed(2)} km',
+                  subtitle:
+                      '用时 ${formatHealthDurationClock(a.duration)}'
+                      '${a.effectiveLoad != null ? ' · 负荷 ${a.effectiveLoad!.round()}' : ''}',
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 820;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '日历',
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 14),
+              if (wide)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 6, child: calendarCard),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 4, child: inspectorCard),
+                  ],
+                )
+              else ...[
+                calendarCard,
+                const SizedBox(height: 12),
+                inspectorCard,
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDayCell(
+    BuildContext context,
+    int dayNum,
+    int daysInMonth,
+    Map<String, WearBarSleepSummary> sleepByDay,
+    Map<String, List<WearBarActivityRecord>> actByDay,
+    HealthPalette palette,
+  ) {
+    if (dayNum < 1 || dayNum > daysInMonth) {
+      return const SizedBox(height: 44);
+    }
+    final cs = Theme.of(context).colorScheme;
+    final date = DateTime(_month.year, _month.month, dayNum);
+    final key = AppTimeFormats.date(date);
+    final isSelected = AppTimeFormats.isSameDay(date, _selectedDay);
+    final isToday = AppTimeFormats.isSameDay(date, DateTime.now());
+    final hasSleep = sleepByDay.containsKey(key);
+    final hasAct = actByDay.containsKey(key);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => setState(() => _selectedDay = date),
+      child: Container(
+        height: 44,
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? cs.primary.withValues(alpha: 0.18)
+              : (isToday
+                    ? cs.surfaceContainerHighest.withValues(alpha: 0.5)
+                    : Colors.transparent),
+          borderRadius: BorderRadius.circular(12),
+          border: isSelected
+              ? Border.all(color: cs.primary, width: 1.4)
+              : null,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              '$dayNum',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: isSelected || isToday
+                    ? FontWeight.w700
+                    : FontWeight.w500,
+                color: isSelected ? cs.primary : cs.onSurface,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 3),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (hasSleep)
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: palette.sleepIndigo,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                if (hasSleep && hasAct) const SizedBox(width: 3),
+                if (hasAct)
+                  Container(
+                    width: 5,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: palette.orange,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  final Color color;
+  final String label;
+  const _LegendDot({required this.color, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InspectorRow extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+
+  const _InspectorRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, size: 17, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InspectorMiniMetric extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+
+  const _InspectorMiniMetric({
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerHighest.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: color),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

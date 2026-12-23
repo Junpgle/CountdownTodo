@@ -1268,4 +1268,89 @@ class ApiService {
       return {'ok': false, 'error': '网络错误: $e'};
     }
   }
+
+  /// 获取当前登录用户的云端华为健康（WearBar）状态摘要。
+  /// 未登录、网络异常或非 200 时静默返回 null。
+  static Future<Map<String, dynamic>?> fetchWearBarStatus() async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'GET',
+        '/api/wearbar/status',
+        timeout: const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 从 CDT-server 拉取 WearBar 增量健康数据集（含睡眠、指标历史、运动记录、PB 等）。
+  /// 仅拉取不写入，未登录或网络异常时静默返回 null。
+  static Future<Map<String, dynamic>?> pullWearBarSync({
+    int lastSyncTime = 0,
+    String deviceId = 'cdt-flutter',
+  }) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'POST',
+        '/api/wearbar/sync',
+        body: {
+          'device_id': deviceId,
+          'last_sync_time': lastSyncTime,
+        },
+        timeout: const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 上传客户端直连华为抓取到的 WearBar 健康数据到 CDT-server。
+  /// 服务端按字段比对去重并返回增量 `server_*` 与 `new_sync_time`。
+  static Future<Map<String, dynamic>?> pushWearBarSync(
+    Map<String, dynamic> payload,
+  ) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'POST',
+        '/api/wearbar/sync',
+        body: payload,
+        timeout: const Duration(seconds: 30),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 }

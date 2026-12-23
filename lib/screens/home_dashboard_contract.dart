@@ -28,6 +28,8 @@ mixin _HomeDashboardContract {
 
   void _onDailyAiSuggestionRevisionChanged();
 
+  Future<void> _loadWearBarHealth({bool forceHuawei = false});
+
   Widget _buildDailyAiSuggestionSection(bool isLight);
 
   Future<void> _handleAiTodoGroupsChanged(List<TodoGroup> groups);

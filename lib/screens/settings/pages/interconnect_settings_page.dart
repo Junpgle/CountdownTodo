@@ -4,6 +4,7 @@ import '../../../utils/app_platform.dart';
 import '../../../utils/settings_navigation.dart';
 import '../../band_sync_screen.dart';
 import '../../huawei_watch_screen.dart';
+import '../../../features/health/screens/health_dashboard_screen.dart';
 import '../../../services/band_sync_service.dart';
 import '../../../services/device_calendar_read_service.dart';
 import '../lan_sync_screen.dart';
@@ -43,6 +44,7 @@ class _InterconnectSettingsPageState extends State<InterconnectSettingsPage>
     'mcp': GlobalKey(),
     'band_sync': GlobalKey(),
     'huawei_watch': GlobalKey(),
+    'huawei_health': GlobalKey(),
     'calendar_sync': GlobalKey(),
     'calendar_read': GlobalKey(),
     'batch_tag': GlobalKey(),
@@ -256,6 +258,20 @@ class _InterconnectSettingsPageState extends State<InterconnectSettingsPage>
               settings: const RouteSettings(name: '华为手表'),
             ),
           ),
+        _buildFeatureCard(
+          id: 'huawei_health',
+          icon: Icons.monitor_heart_outlined,
+          title: '华为运动健康',
+          subtitle: '登录华为训练营直连抓取睡眠、心率、HRV 与运动记录并云端同步',
+          onTap: () => openSettingsPage(
+            'huawei_health',
+            HealthDashboardScreen(
+              username: widget.username,
+              isEmbedded: widget.isEmbedded,
+            ),
+            settings: const RouteSettings(name: '华为运动健康'),
+          ),
+        ),
         if (AppPlatform.isAndroid)
           _buildFeatureCard(
             id: 'band_sync',

@@ -130,6 +130,12 @@ import '../features/finance/services/finance_automation_service.dart';
 import '../features/finance/widgets/finance_today_section.dart';
 import '../features/habits/services/habit_reminder_service.dart';
 import '../features/habits/widgets/habit_today_section.dart';
+import '../features/health/huawei/huawei_health_sync_service.dart';
+import '../features/health/huawei/huawei_login_screen.dart';
+import '../features/health/models/wearbar_health_status.dart';
+import '../features/health/screens/health_dashboard_screen.dart';
+import '../features/health/services/wearbar_health_service.dart';
+import '../features/health/widgets/health_today_section.dart';
 import '../features/thirty_day_challenge/repositories/thirty_day_challenge_repository.dart';
 import '../features/thirty_day_challenge/models/thirty_day_challenge.dart';
 import '../features/thirty_day_challenge/screens/challenge_center_screen.dart';
@@ -278,6 +284,7 @@ abstract class _HomeDashboardStateBase extends State<HomeDashboard>
   final GlobalKey _mathCardKey = GlobalKey();
   final GlobalKey _screenTimeCardKey = GlobalKey();
   final GlobalKey _habitsCardKey = GlobalKey();
+  final GlobalKey _healthCardKey = GlobalKey();
   final GlobalKey _focusBannerKey = GlobalKey();
   final GlobalKey _homePomodoroActionKey = GlobalKey();
   final GlobalKey _financeCardKey = GlobalKey();
@@ -308,6 +315,11 @@ abstract class _HomeDashboardStateBase extends State<HomeDashboard>
       ValueNotifier<DailyAiSuggestionSnapshot>(
         const DailyAiSuggestionSnapshot(),
       );
+  final ValueNotifier<WearBarHealthStatus?> _wearBarHealthNotifier =
+      ValueNotifier<WearBarHealthStatus?>(null);
+  final ValueNotifier<bool> _huaweiNeedsLoginNotifier = ValueNotifier<bool>(
+    false,
+  );
   int _todoDataRevision = 0;
 
   Future<void> _extractColorFromProvider(

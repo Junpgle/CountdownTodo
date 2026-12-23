@@ -76,6 +76,9 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
     if (refreshAll || domains.contains(DataRefreshDomain.habits)) {
       _habitsRevision.value++;
     }
+    if (refreshAll) {
+      unawaited(_loadWearBarHealth());
+    }
     if (refreshAll || domains.contains(DataRefreshDomain.pomodoro)) {
       _pomodoroRevision.value++;
     }
@@ -99,6 +102,44 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
   void _onScreenTimeDataRefresh() {
     if (!mounted) return;
     unawaited(_loadCachedScreenTime());
+  }
+
+  @override
+  Future<void> _loadWearBarHealth({bool forceHuawei = false}) async {
+    if (!mounted) return;
+    if (_wearBarHealthNotifier.value == null) {
+      final cached = await WearBarHealthService.loadCached(widget.username);
+      if (!mounted) return;
+      if (cached != null && _wearBarHealthNotifier.value == null) {
+        _wearBarHealthNotifier.value = cached;
+      }
+    }
+    try {
+      final huaweiResult = await HuaweiHealthSyncService.sync(
+        context,
+        widget.username,
+        force: forceHuawei,
+      );
+      if (!mounted) return;
+      if (huaweiResult.status == HuaweiSyncStatus.needsLogin) {
+        _huaweiNeedsLoginNotifier.value = true;
+      } else if (huaweiResult.status == HuaweiSyncStatus.success ||
+          huaweiResult.status == HuaweiSyncStatus.notConnected) {
+        _huaweiNeedsLoginNotifier.value = false;
+      }
+      if (huaweiResult.dataset != null && huaweiResult.dataset!.hasData) {
+        _wearBarHealthNotifier.value = huaweiResult.dataset!.toStatus();
+      }
+    } catch (_) {
+      // 直连华为抓取失败不应影响云端状态读取
+    }
+    final remote = await WearBarHealthService.fetchRemote(widget.username);
+    if (!mounted) return;
+    if (remote != null) {
+      _wearBarHealthNotifier.value = remote;
+    } else if (ApiService.getToken()?.isNotEmpty != true) {
+      _wearBarHealthNotifier.value = null;
+    }
   }
 
   String get _timeSalutation {
