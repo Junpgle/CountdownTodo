@@ -173,9 +173,11 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
             provider: imageProvider,
           );
           await StorageService.setCustomThemeColor(colorScheme.primary);
-          setState(() => _customThemeColor = colorScheme.primary);
+          if (mounted) {
+            setState(() => _customThemeColor = colorScheme.primary);
+          }
           await StorageService.setThemeColorMode(val);
-          setState(() => _themeColorMode = val);
+          if (mounted) setState(() => _themeColorMode = val);
         } catch (e) {
           debugPrint('Failed to extract color from image: $e');
         }
@@ -183,10 +185,10 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
     } else if (val == 'custom') {
       _handlePickCustomThemeColor();
       await StorageService.setThemeColorMode(val);
-      setState(() => _themeColorMode = val);
+      if (mounted) setState(() => _themeColorMode = val);
     } else {
       await StorageService.setThemeColorMode(val);
-      setState(() => _themeColorMode = val);
+      if (mounted) setState(() => _themeColorMode = val);
     }
   }
 
@@ -678,6 +680,7 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
                     if (result == true && mounted) {
                       final newConfig =
                           await StorageService.getHomeTextConfig();
+                      if (!mounted) return;
                       setState(() => _homeTextConfig = newConfig);
                     }
                   },
@@ -711,6 +714,7 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
                 );
                 if (result == true && mounted) {
                   final newConfig = await StorageService.getHomeTextConfig();
+                  if (!mounted) return;
                   setState(() => _homeTextConfig = newConfig);
                 }
               },
@@ -1613,6 +1617,7 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
                       await StorageService.setThemeColorMode(
                         'system_wallpaper',
                       );
+                      if (!mounted) return;
                       setState(() => _themeColorMode = 'system_wallpaper');
                     },
                   ),
@@ -1624,6 +1629,7 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
                     isSelected: _themeColorMode == 'app_wallpaper',
                     onTap: () async {
                       await StorageService.setThemeColorMode('app_wallpaper');
+                      if (!mounted) return;
                       setState(() => _themeColorMode = 'app_wallpaper');
                     },
                   ),
@@ -1641,6 +1647,7 @@ class _PreferenceSettingsPageState extends State<PreferenceSettingsPage>
                         onTap: () async {
                           await StorageService.setCustomThemeColor(c);
                           await StorageService.setThemeColorMode('custom');
+                          if (!mounted) return;
                           setState(() {
                             _customThemeColor = c;
                             _themeColorMode = 'custom';

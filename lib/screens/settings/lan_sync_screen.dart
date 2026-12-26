@@ -12,6 +12,7 @@ import '../../services/lan_sync_service.dart';
 import 'lan_qr_scanner_screen.dart';
 import '../../services/permission_request_coordinator.dart';
 import '../../utils/app_platform.dart';
+import '../../widgets/app_state_views.dart';
 import '../../widgets/floating_glass_control.dart';
 import '../../widgets/optional_liquid_glass_surface.dart';
 import '../../utils/app_dialogs.dart';
@@ -437,55 +438,58 @@ class _LanSyncScreenState extends State<LanSyncScreen>
     final portController = TextEditingController(text: '54322');
     showAppDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('手动添加设备'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: ipController,
-              decoration: const InputDecoration(
-                labelText: 'IP地址',
-                hintText: '192.168.1.100',
+      builder: (context) => AppDialogDisposer(
+        disposables: [ipController, portController],
+        child: AlertDialog(
+          title: const Text('手动添加设备'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ipController,
+                decoration: const InputDecoration(
+                  labelText: 'IP地址',
+                  hintText: '192.168.1.100',
+                ),
               ),
+              TextField(
+                controller: portController,
+                decoration: const InputDecoration(
+                  labelText: '端口',
+                  hintText: '54322',
+                ),
+                keyboardType: TextInputType.number,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
             ),
-            TextField(
-              controller: portController,
-              decoration: const InputDecoration(
-                labelText: '端口',
-                hintText: '54322',
-              ),
-              keyboardType: TextInputType.number,
+            ElevatedButton(
+              onPressed: () {
+                final ip = ipController.text.trim();
+                final port = int.tryParse(portController.text) ?? 54322;
+                if (ip.isNotEmpty) {
+                  final device = LanDevice(
+                    deviceId: 'manual_$ip',
+                    userId: _service.devices.isNotEmpty
+                        ? _service.devices.first.userId
+                        : '',
+                    deviceName: '手动添加',
+                    ip: ip,
+                    port: port,
+                    lastSeen: DateTime.now().millisecondsSinceEpoch,
+                  );
+                  Navigator.pop(context);
+                  _showSelectSyncTypeDialog(device);
+                }
+              },
+              child: const Text('请求连接'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final ip = ipController.text.trim();
-              final port = int.tryParse(portController.text) ?? 54322;
-              if (ip.isNotEmpty) {
-                final device = LanDevice(
-                  deviceId: 'manual_$ip',
-                  userId: _service.devices.isNotEmpty
-                      ? _service.devices.first.userId
-                      : '',
-                  deviceName: '手动添加',
-                  ip: ip,
-                  port: port,
-                  lastSeen: DateTime.now().millisecondsSinceEpoch,
-                );
-                Navigator.pop(context);
-                _showSelectSyncTypeDialog(device);
-              }
-            },
-            child: const Text('请求连接'),
-          ),
-        ],
       ),
     );
   }
@@ -1211,12 +1215,12 @@ class _LanSyncScreenState extends State<LanSyncScreen>
             ],
           ),
           const SizedBox(height: 8),
-          LinearProgressIndicator(
+          AppOperationProgress(
             value: _progressValue,
-            backgroundColor: Colors.grey[300],
-            valueColor: AlwaysStoppedAnimation<Color>(
-              Theme.of(context).colorScheme.primary,
-            ),
+            backgroundColor: Theme.of(context)
+                .colorScheme
+                .surfaceContainerHighest,
+            color: Theme.of(context).colorScheme.primary,
           ),
         ],
       ),

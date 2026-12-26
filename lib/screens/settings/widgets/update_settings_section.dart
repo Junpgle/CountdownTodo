@@ -534,7 +534,9 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
                           ],
                           const SizedBox(height: 20),
                           AnimatedSize(
-                            duration: const Duration(milliseconds: 260),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
                             curve: Curves.easeInOut,
                             alignment: Alignment.topCenter,
                             child: Column(
@@ -795,7 +797,9 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 260),
                     curve: Curves.easeInOut,
                     alignment: Alignment.topCenter,
                     child: Column(
@@ -880,7 +884,7 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
             Row(
               children: [
                 Expanded(
-                  child: LinearProgressIndicator(
+                  child: AppOperationProgress(
                     value: _downloadProgress == 0 ? null : _downloadProgress,
                     minHeight: 6,
                     borderRadius: BorderRadius.circular(6),

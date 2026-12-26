@@ -5,6 +5,7 @@ import 'package:countdown_todo/screens/home_settings_screen.dart';
 import 'package:countdown_todo/screens/time_log_screen.dart';
 import 'package:countdown_todo/screens/settings/pages/preference_settings_page.dart';
 import 'package:countdown_todo/screens/settings/pages/interconnect_settings_page.dart';
+import 'package:countdown_todo/screens/settings/pages/mcp_introduction_page.dart';
 import 'package:countdown_todo/utils/page_transitions.dart';
 import 'package:countdown_todo/widgets/app_skeleton.dart';
 import 'package:flutter/material.dart';
@@ -167,13 +168,15 @@ void main() {
     await tester.tap(find.text('数据与互联'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('MCP 接入'));
-    await tester.pumpAndSettle();
+    // Local audit history reads the filesystem outside the fake test clock.
+    await _finishSettingsLoad(tester);
     expect(observer.routes, hasLength(rootRouteCount));
     expect(find.text('MCP 接入说明'), findsOneWidget);
-    expect(find.text('MCP（模型上下文协议）'), findsOneWidget);
+    expect(find.byType(McpIntroductionPage), findsOneWidget);
     await tester.tap(find.text('设置 > 数据与互联'));
     await tester.pumpAndSettle();
     expect(find.text('MCP 接入说明'), findsNothing);
+    expect(find.byType(McpIntroductionPage), findsNothing);
     expect(find.text('MCP 接入'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();

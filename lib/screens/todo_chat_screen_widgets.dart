@@ -8,6 +8,7 @@ class _StaggeredFadeSlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: Duration(milliseconds: 360 + delay.inMilliseconds),
@@ -32,11 +33,11 @@ class _StaggeredFadeSlide extends StatelessWidget {
           opacity: delayedValue,
           child: Transform.translate(
             offset: Offset(0, 18 * (1 - delayedValue)),
-            child: RepaintBoundary(child: child),
+            child: child,
           ),
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 }

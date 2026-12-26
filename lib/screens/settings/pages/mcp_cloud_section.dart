@@ -197,11 +197,14 @@ extension _McpCloudSection on _McpIntroductionPageState {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
+            child: AppAnimatedBar(
               value: quota.progress,
-              minHeight: 6,
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: accentColor,
+              builder: (animatedValue) => LinearProgressIndicator(
+                value: animatedValue,
+                minHeight: 6,
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                color: accentColor,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -829,7 +832,9 @@ extension _McpCloudSection on _McpIntroductionPageState {
     );
   }
 
-  Future<void> _showCloudActivityLogDetailDialog(CloudMcpActivityLog log) async {
+  Future<void> _showCloudActivityLogDetailDialog(
+    CloudMcpActivityLog log,
+  ) async {
     final colorScheme = Theme.of(context).colorScheme;
     final (_, statusColor, actionLabel) = _cloudLogVisualMeta(colorScheme, log);
     final timeText = log.createdAt > 0

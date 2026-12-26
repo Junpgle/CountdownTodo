@@ -289,44 +289,45 @@ class _PlatformSpecificSettingsPageState
   }
 
   Future<void> _showMacLiveActivityDemoSheet() async {
-    const items = <({String kind, String title, String subtitle, IconData icon})>[
-      (
-        kind: 'focus_countdown',
-        title: '倒计时番茄专注',
-        subtitle: '绑定任务、#标签、备注、进度条与 2/4 轮次',
-        icon: Icons.timer_outlined,
-      ),
-      (
-        kind: 'ongoing_course',
-        title: '进行中课程',
-        subtitle: '课程名、教室地点、下一节课程与开始专注按钮',
-        icon: Icons.menu_book_outlined,
-      ),
-      (
-        kind: 'ongoing_todo',
-        title: '进行中待办',
-        subtitle: '分组信息、开始专注与完成待办两个按钮',
-        icon: Icons.checklist_rounded,
-      ),
-      (
-        kind: 'reminder',
-        title: '到点提醒弹窗',
-        subtitle: '提前提醒内容与「稍后 10 分钟 / 好的」按钮',
-        icon: Icons.notifications_active_outlined,
-      ),
-      (
-        kind: 'clipboard',
-        title: '剪贴板网址',
-        subtitle: '域名预览与「打开 / 忽略」按钮（20 秒自动消失）',
-        icon: Icons.link_rounded,
-      ),
-      (
-        kind: 'clear',
-        title: '清除全部实时活动',
-        subtitle: '立即结束当前所有菜单栏实时活动',
-        icon: Icons.clear_all_rounded,
-      ),
-    ];
+    const items =
+        <({String kind, String title, String subtitle, IconData icon})>[
+          (
+            kind: 'focus_countdown',
+            title: '倒计时番茄专注',
+            subtitle: '绑定任务、#标签、备注、进度条与 2/4 轮次',
+            icon: Icons.timer_outlined,
+          ),
+          (
+            kind: 'ongoing_course',
+            title: '进行中课程',
+            subtitle: '课程名、教室地点、下一节课程与开始专注按钮',
+            icon: Icons.menu_book_outlined,
+          ),
+          (
+            kind: 'ongoing_todo',
+            title: '进行中待办',
+            subtitle: '分组信息、开始专注与完成待办两个按钮',
+            icon: Icons.checklist_rounded,
+          ),
+          (
+            kind: 'reminder',
+            title: '到点提醒弹窗',
+            subtitle: '提前提醒内容与「稍后 10 分钟 / 好的」按钮',
+            icon: Icons.notifications_active_outlined,
+          ),
+          (
+            kind: 'clipboard',
+            title: '剪贴板网址',
+            subtitle: '域名预览与「打开 / 忽略」按钮（20 秒自动消失）',
+            icon: Icons.link_rounded,
+          ),
+          (
+            kind: 'clear',
+            title: '清除全部实时活动',
+            subtitle: '立即结束当前所有菜单栏实时活动',
+            icon: Icons.clear_all_rounded,
+          ),
+        ];
 
     await showAppModalBottomSheet<void>(
       context: context,
@@ -380,9 +381,7 @@ class _PlatformSpecificSettingsPageState
                         if (ok) {
                           AppSnackBars.success(
                             context,
-                            isClear
-                                ? '已清除所有菜单栏实时活动'
-                                : '已发送「${item.title}」示例',
+                            isClear ? '已清除所有菜单栏实时活动' : '已发送「${item.title}」示例',
                           );
                         } else {
                           AppSnackBars.error(context, '触发失败，请确认已开启菜单栏实时活动');
@@ -553,11 +552,10 @@ class _PlatformSpecificSettingsPageState
     }
 
     await TaiService.saveDbPath(path);
+    if (!mounted) return;
     setState(() => _taiDbPath = path);
 
-    if (mounted) {
-      AppSnackBars.success(context, '✅ 数据库路径已保存');
-    }
+    AppSnackBars.success(context, '✅ 数据库路径已保存');
   }
 
   void _showIslandPriorityDialog() async {
@@ -611,6 +609,7 @@ class _PlatformSpecificSettingsPageState
   Future<void> _checkIslandSupport() async {
     try {
       final bool result = await platform.invokeMethod('checkIslandSupport');
+      if (!mounted) return;
       setState(() {
         if (result) {
           _islandStatus = "✅ 设备已支持超级岛！";
@@ -619,6 +618,7 @@ class _PlatformSpecificSettingsPageState
         }
       });
     } on PlatformException catch (e) {
+      if (!mounted) return;
       setState(() => _islandStatus = "检测失败: '${e.message}'.");
     }
   }
@@ -1201,8 +1201,8 @@ class _PlatformSpecificSettingsPageState
                                 ) {
                                   if (mounted) {
                                     setState(
-                                      () => _macLiveActivitiesEnabled =
-                                          isEnabled,
+                                      () =>
+                                          _macLiveActivitiesEnabled = isEnabled,
                                     );
                                   }
                                 });
@@ -1245,9 +1245,7 @@ class _PlatformSpecificSettingsPageState
                                 if (!context.mounted) return;
                                 AppSnackBars.success(
                                   context,
-                                  isEnabled
-                                      ? '菜单栏实时活动已开启'
-                                      : '菜单栏实时活动已关闭',
+                                  isEnabled ? '菜单栏实时活动已开启' : '菜单栏实时活动已关闭',
                                 );
                               }
                             : null,
@@ -1317,9 +1315,7 @@ class _PlatformSpecificSettingsPageState
                               : colorScheme.onSurfaceVariant,
                         ),
                         title: const Text('测试菜单栏实时活动'),
-                        subtitle: const Text(
-                          '一键预览专注、课程、待办、到点提醒、剪贴板网址样式与按钮',
-                        ),
+                        subtitle: const Text('一键预览专注、课程、待办、到点提醒、剪贴板网址样式与按钮'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap:
                             _macLiveActivitiesSupported &&

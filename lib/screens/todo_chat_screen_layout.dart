@@ -687,8 +687,11 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
         }
         final msg = _messages[index];
         final bubble = RepaintBoundary(child: _buildMessageBubble(msg, isDark));
-        final shouldAnimate = _animatedMessageIds.add(msg.id);
+        final shouldAnimate =
+            !MediaQuery.disableAnimationsOf(context) &&
+            _animatedMessageIds.add(msg.id);
         if (!shouldAnimate) {
+          _animatedMessageIds.add(msg.id);
           return KeyedSubtree(key: ValueKey(msg.id), child: bubble);
         }
         return TweenAnimationBuilder<double>(
@@ -1436,176 +1439,180 @@ mixin _TodoChatLayout on _TodoChatScreenStateBase {
 
     await showAppDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('聊天模型配置'),
-          content: SizedBox(
-            width: MediaQuery.sizeOf(context).width * 0.85,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  LiquidGlassSwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('使用独立模型配置'),
-                    subtitle: Text(
-                      globalConfig?.isConfigured == true
-                          ? '关闭后继承全局模型: ${globalConfig!.model}'
-                          : '关闭后继承全局配置；当前全局未配置',
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [modelCtrl, apiKeyCtrl, apiUrlCtrl],
+        child: StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('聊天模型配置'),
+            content: SizedBox(
+              width: MediaQuery.sizeOf(context).width * 0.85,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LiquidGlassSwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('使用独立模型配置'),
+                      subtitle: Text(
+                        globalConfig?.isConfigured == true
+                            ? '关闭后继承全局模型: ${globalConfig!.model}'
+                            : '关闭后继承全局配置；当前全局未配置',
+                      ),
+                      value: useCustom,
+                      onChanged: (val) {
+                        setDialogState(() => useCustom = val);
+                      },
                     ),
-                    value: useCustom,
-                    onChanged: (val) {
-                      setDialogState(() => useCustom = val);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: modelCtrl,
-                    enabled: useCustom,
-                    decoration: InputDecoration(
-                      labelText: '模型名称',
-                      hintText: '例如: glm-4.7-flash',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: modelCtrl,
+                      enabled: useCustom,
+                      decoration: InputDecoration(
+                        labelText: '模型名称',
+                        hintText: '例如: glm-4.7-flash',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: apiKeyCtrl,
-                    enabled: useCustom,
-                    obscureText: true,
-                    decoration: InputDecoration(
-                      labelText: 'API Key',
-                      hintText: '输入你的API密钥',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: apiKeyCtrl,
+                      enabled: useCustom,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: 'API Key',
+                        hintText: '输入你的API密钥',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: apiUrlCtrl,
-                    enabled: useCustom,
-                    decoration: InputDecoration(
-                      labelText: 'API地址 (可选)',
-                      hintText: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: apiUrlCtrl,
+                      enabled: useCustom,
+                      decoration: InputDecoration(
+                        labelText: 'API地址 (可选)',
+                        hintText: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    initialValue: providerLabels.containsKey(customProvider)
-                        ? customProvider
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: '提供商 (可选)',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: providerLabels.containsKey(customProvider)
+                          ? customProvider
+                          : null,
+                      decoration: InputDecoration(
+                        labelText: '提供商 (可选)',
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
+                      items: providerLabels.entries
+                          .map(
+                            (e) => DropdownMenuItem(
+                              value: e.key,
+                              child: Text(e.value),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: useCustom
+                          ? (val) {
+                              final nextProvider = val ?? '';
+                              setDialogState(() {
+                                customProvider = nextProvider;
+                                if (nextProvider ==
+                                        AiChatService.mimoTokenPlanProvider &&
+                                    (apiUrlCtrl.text.trim().isEmpty ||
+                                        apiUrlCtrl.text.trim() ==
+                                            AiChatService.defaultApiUrl)) {
+                                  apiUrlCtrl.text =
+                                      AiChatService.mimoTokenPlanOpenAiBaseUrl;
+                                }
+                              });
+                            }
+                          : null,
                     ),
-                    items: providerLabels.entries
-                        .map(
-                          (e) => DropdownMenuItem(
-                            value: e.key,
-                            child: Text(e.value),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: useCustom
-                        ? (val) {
-                            final nextProvider = val ?? '';
-                            setDialogState(() {
-                              customProvider = nextProvider;
-                              if (nextProvider ==
-                                      AiChatService.mimoTokenPlanProvider &&
-                                  (apiUrlCtrl.text.trim().isEmpty ||
-                                      apiUrlCtrl.text.trim() ==
-                                          AiChatService.defaultApiUrl)) {
-                                apiUrlCtrl.text =
-                                    AiChatService.mimoTokenPlanOpenAiBaseUrl;
-                              }
-                            });
-                          }
-                        : null,
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            if (useCustom)
+            actions: [
               TextButton(
-                onPressed: () async {
-                  await ChatStorageService.clearChatConfig();
-                  final globalConfig = await LLMService.getConfig();
-                  if (mounted) {
-                    setState(() {
-                      _chatModel = '';
-                      _chatApiKey = '';
-                      _chatApiUrl = '';
-                      _chatProvider = '';
-                      _globalModelName = globalConfig?.model ?? '';
-                      _globalProvider = globalConfig?.provider ?? '';
-                    });
-                  }
-                  if (ctx.mounted) Navigator.pop(ctx);
-                },
-                child: const Text('清除'),
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
               ),
-            FilledButton(
-              onPressed: useCustom
-                  ? () async {
-                      if (modelCtrl.text.trim().isEmpty) {
-                        if (!context.mounted) return;
-                        AppSnackBars.showSnackBar(
-                          context,
-                          const SnackBar(content: Text('请输入模型名称')),
-                        );
-                        return;
-                      }
-                      if (apiKeyCtrl.text.trim().isEmpty) {
-                        if (!context.mounted) return;
-                        AppSnackBars.showSnackBar(
-                          context,
-                          const SnackBar(content: Text('请输入API密钥')),
-                        );
-                        return;
-                      }
-                      await ChatStorageService.saveChatConfig(
-                        model: modelCtrl.text.trim(),
-                        apiKey: apiKeyCtrl.text.trim(),
-                        apiUrl: apiUrlCtrl.text.trim().isEmpty
-                            ? null
-                            : apiUrlCtrl.text.trim(),
-                        provider: useCustom && customProvider.isNotEmpty
-                            ? customProvider
-                            : null,
-                      );
-                      if (mounted) {
-                        setState(() {
-                          _chatModel = modelCtrl.text.trim();
-                          _chatApiKey = apiKeyCtrl.text.trim();
-                          _chatApiUrl = apiUrlCtrl.text.trim();
-                          _chatProvider = useCustom && customProvider.isNotEmpty
-                              ? customProvider
-                              : '';
-                          _globalModelName = globalConfig?.model ?? '';
-                          _globalProvider = globalConfig?.provider ?? '';
-                        });
-                      }
-                      if (ctx.mounted) Navigator.pop(ctx);
+              if (useCustom)
+                TextButton(
+                  onPressed: () async {
+                    await ChatStorageService.clearChatConfig();
+                    final globalConfig = await LLMService.getConfig();
+                    if (mounted) {
+                      setState(() {
+                        _chatModel = '';
+                        _chatApiKey = '';
+                        _chatApiUrl = '';
+                        _chatProvider = '';
+                        _globalModelName = globalConfig?.model ?? '';
+                        _globalProvider = globalConfig?.provider ?? '';
+                      });
                     }
-                  : null,
-              child: const Text('保存'),
-            ),
-          ],
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('清除'),
+                ),
+              FilledButton(
+                onPressed: useCustom
+                    ? () async {
+                        if (modelCtrl.text.trim().isEmpty) {
+                          if (!context.mounted) return;
+                          AppSnackBars.showSnackBar(
+                            context,
+                            const SnackBar(content: Text('请输入模型名称')),
+                          );
+                          return;
+                        }
+                        if (apiKeyCtrl.text.trim().isEmpty) {
+                          if (!context.mounted) return;
+                          AppSnackBars.showSnackBar(
+                            context,
+                            const SnackBar(content: Text('请输入API密钥')),
+                          );
+                          return;
+                        }
+                        await ChatStorageService.saveChatConfig(
+                          model: modelCtrl.text.trim(),
+                          apiKey: apiKeyCtrl.text.trim(),
+                          apiUrl: apiUrlCtrl.text.trim().isEmpty
+                              ? null
+                              : apiUrlCtrl.text.trim(),
+                          provider: useCustom && customProvider.isNotEmpty
+                              ? customProvider
+                              : null,
+                        );
+                        if (mounted) {
+                          setState(() {
+                            _chatModel = modelCtrl.text.trim();
+                            _chatApiKey = apiKeyCtrl.text.trim();
+                            _chatApiUrl = apiUrlCtrl.text.trim();
+                            _chatProvider =
+                                useCustom && customProvider.isNotEmpty
+                                ? customProvider
+                                : '';
+                            _globalModelName = globalConfig?.model ?? '';
+                            _globalProvider = globalConfig?.provider ?? '';
+                          });
+                        }
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      }
+                    : null,
+                child: const Text('保存'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -1046,7 +1046,9 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
       crossFadeState: enabled
           ? CrossFadeState.showSecond
           : CrossFadeState.showFirst,
-      duration: const Duration(milliseconds: 300),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 300),
     );
   }
 
