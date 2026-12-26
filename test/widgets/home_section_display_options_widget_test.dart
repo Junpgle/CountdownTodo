@@ -45,6 +45,36 @@ void main() {
 
   tearDown(ApiService.clearBaseUrlOverride);
 
+  testWidgets('Urgent countdown stops pulsing when reduced motion is enabled', (
+    tester,
+  ) async {
+    final today = DateTime(2026, 12, 6);
+    Widget card(bool reduced) => MaterialApp(
+      home: Scaffold(
+        body: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: SingleChildScrollView(
+            child: CountdownSectionWidget(
+              countdowns: [
+                CountdownItem(id: 'near', title: '期末答辩', targetDate: today),
+              ],
+              isLight: false,
+              username: 'cd-user',
+              now: () => today,
+              onDataChanged: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(card(false));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpWidget(card(true));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('期末答辩'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
   testWidgets(
     'CountdownSectionWidget keeps header clean without tune button and reacts live to HomeDisplaySettingsService',
     (tester) async {

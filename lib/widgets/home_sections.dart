@@ -1,9 +1,11 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import 'dart:math' as math;
 
 import '../models/home_section_display_options.dart';
 import '../utils/android_energy_policy.dart';
+import '../services/power_save_mode_service.dart';
 import '../utils/app_image_filters.dart';
 import '../utils/time_utils.dart';
 import 'floating_glass_control.dart';
@@ -224,76 +226,94 @@ class ScreenTimeCard extends StatefulWidget {
 class _ScreenTimeChartData {
   final List<dynamic> stats;
   final int totalTime;
-  final PieChartPainter devicePainter;
-  final PieChartPainter appPainter;
+  final Map<String, int> deviceMap;
+  final Map<String, int> appMap;
+  late final trigger = Object.hash(
+    Object.hashAll(deviceMap.entries.map((e) => (e.key, e.value))),
+    Object.hashAll(appMap.entries.map((e) => (e.key, e.value))),
+  );
 
-  const _ScreenTimeChartData({
+  _ScreenTimeChartData({
     required this.stats,
     required this.totalTime,
-    required this.devicePainter,
-    required this.appPainter,
+    required this.deviceMap,
+    required this.appMap,
   });
 
+  PieChartPainter? _device;
+  PieChartPainter? _apps;
+
+  PieChartPainter painter(Animation<double> motion, {bool apps = false}) {
+    final cached = apps ? _apps : _device;
+    if (cached != null && identical(cached.sweepAnimation, motion)) {
+      return cached;
+    }
+    cached?.dispose();
+    final next = PieChartPainter(
+      data: apps ? appMap : deviceMap,
+      total: totalTime,
+      isAppChart: apps,
+      sweepAnimation: motion,
+    );
+    if (apps) {
+      _apps = next;
+    } else {
+      _device = next;
+    }
+    return next;
+  }
+
   void dispose() {
-    devicePainter.dispose();
-    appPainter.dispose();
+    _device?.dispose();
+    _apps?.dispose();
   }
 }
 
 class _ScreenTimeCardState extends State<ScreenTimeCard>
     with SingleTickerProviderStateMixin {
-  static const _chartAnimationDuration = Duration(milliseconds: 1200);
-  static const _shimmerAnimationDuration = Duration(milliseconds: 1500);
-
-  late AnimationController _pieCtrl;
-  late Animation<double> _pieAnim;
-  late Animation<double> _shimmerAnim;
+  late final _shimmer = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  late final _shimmerAnim = Tween<double>(begin: -2, end: 2).animate(_shimmer);
   _ScreenTimeChartData? _chartData;
-
-  bool get _showsShimmer => widget.hasPermission && widget.isLoading;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
     super.initState();
-    _pieCtrl = AnimationController(
-      vsync: this,
-      duration: _showsShimmer
-          ? _shimmerAnimationDuration
-          : _chartAnimationDuration,
-    );
-    _pieAnim = _pieCtrl.drive(CurveTween(curve: Curves.easeInOutCubic));
-    _shimmerAnim = Tween<double>(begin: -2.0, end: 2.0).animate(_pieCtrl);
-    if (_showsShimmer && AndroidEnergyPolicy.shouldRunDecorativeMotion) {
-      _pieCtrl.repeat();
-    } else if (!_showsShimmer) {
-      _pieCtrl.forward();
+    PowerSaveModeService.enabledListenable.addListener(_syncShimmer);
+  }
+
+  void _syncShimmer() {
+    if (widget.hasPermission &&
+        widget.isLoading &&
+        !_reduceMotion &&
+        AndroidEnergyPolicy.shouldRunDecorativeMotion) {
+      if (!_shimmer.isAnimating) _shimmer.repeat();
+    } else if (_shimmer.isAnimating) {
+      _shimmer.reset();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _syncShimmer();
   }
 
   @override
   void didUpdateWidget(ScreenTimeCard old) {
     super.didUpdateWidget(old);
-    final wasShowingShimmer = old.hasPermission && old.isLoading;
-    if (wasShowingShimmer != _showsShimmer ||
-        (old.stats != widget.stats && !_showsShimmer)) {
-      _pieCtrl
-        ..stop()
-        ..duration = _showsShimmer
-            ? _shimmerAnimationDuration
-            : _chartAnimationDuration
-        ..reset();
-      if (_showsShimmer && AndroidEnergyPolicy.shouldRunDecorativeMotion) {
-        _pieCtrl.repeat();
-      } else if (!_showsShimmer) {
-        _pieCtrl.forward();
-      }
-    }
+    _syncShimmer();
   }
 
   @override
   void dispose() {
+    PowerSaveModeService.enabledListenable.removeListener(_syncShimmer);
     _chartData?.dispose();
-    _pieCtrl.dispose();
+    _shimmer.dispose();
     super.dispose();
   }
 
@@ -353,17 +373,8 @@ class _ScreenTimeCardState extends State<ScreenTimeCard>
     return _chartData = _ScreenTimeChartData(
       stats: widget.stats,
       totalTime: totalTime,
-      devicePainter: PieChartPainter(
-        data: deviceMap,
-        total: totalTime,
-        sweepAnimation: _pieAnim,
-      ),
-      appPainter: PieChartPainter(
-        data: appMap,
-        total: totalTime,
-        isAppChart: true,
-        sweepAnimation: _pieAnim,
-      ),
+      deviceMap: deviceMap,
+      appMap: appMap,
     );
   }
 
@@ -642,59 +653,67 @@ class _ScreenTimeCardState extends State<ScreenTimeCard>
                               color: secondaryColor.withValues(alpha: 0.28),
                             ),
                             const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                if (widget.displayOptions.showDeviceChart)
-                                  Expanded(
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: isTablet ? 160 : 100,
-                                          child: RepaintBoundary(
-                                            child: CustomPaint(
-                                              painter: chartData.devicePainter,
+                            AppChartReveal(
+                              trigger: chartData.trigger,
+                              builder: (motion) => Row(
+                                children: [
+                                  if (widget.displayOptions.showDeviceChart)
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: isTablet ? 160 : 100,
+                                            child: RepaintBoundary(
+                                              child: CustomPaint(
+                                                painter: chartData.painter(
+                                                  motion,
+                                                ),
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          "设备分布",
-                                          style: TextStyle(
-                                            fontSize: isTablet ? 13 : 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: foregroundColor,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                if (widget.displayOptions.showAppChart)
-                                  Expanded(
-                                    child: Column(
-                                      children: [
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: isTablet ? 160 : 100,
-                                          child: RepaintBoundary(
-                                            child: CustomPaint(
-                                              painter: chartData.appPainter,
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            "设备分布",
+                                            style: TextStyle(
+                                              fontSize: isTablet ? 13 : 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: foregroundColor,
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          "Top 应用",
-                                          style: TextStyle(
-                                            fontSize: isTablet ? 13 : 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: foregroundColor,
-                                          ),
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                              ],
+                                  if (widget.displayOptions.showAppChart)
+                                    Expanded(
+                                      child: Column(
+                                        children: [
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: isTablet ? 160 : 100,
+                                            child: RepaintBoundary(
+                                              child: CustomPaint(
+                                                painter: chartData.painter(
+                                                  motion,
+                                                  apps: true,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            "Top 应用",
+                                            style: TextStyle(
+                                              fontSize: isTablet ? 13 : 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: foregroundColor,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ),
                           ],
                         ],
@@ -926,6 +945,7 @@ class MathStatsCard extends StatelessWidget {
               : int.tryParse(stats['bestTime'].toString()) ?? 0)
         : 0;
     final accuracyInt = (accuracy * 100).toInt();
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1033,12 +1053,13 @@ class MathStatsCard extends StatelessWidget {
                                 child: todayCount <= 0
                                     ? Text("今日还未完成测验", style: todayCountStyle)
                                     : TweenAnimationBuilder<int>(
-                                        duration: const Duration(
-                                          milliseconds: 800,
-                                        ),
+                                        key: ValueKey(reduced),
+                                        duration: reduced
+                                            ? Duration.zero
+                                            : const Duration(milliseconds: 800),
                                         curve: Curves.easeOutCubic,
                                         tween: IntTween(
-                                          begin: 0,
+                                          begin: reduced ? todayCount : 0,
                                           end: todayCount,
                                         ),
                                         builder: (context, value, child) {
@@ -1081,12 +1102,17 @@ class MathStatsCard extends StatelessWidget {
                                         bestTimeVal <= 0
                                             ? Text("--", style: bestTimeStyle)
                                             : TweenAnimationBuilder<int>(
-                                                duration: const Duration(
-                                                  milliseconds: 800,
-                                                ),
+                                                key: ValueKey(reduced),
+                                                duration: reduced
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 800,
+                                                      ),
                                                 curve: Curves.easeOutCubic,
                                                 tween: IntTween(
-                                                  begin: 0,
+                                                  begin: reduced
+                                                      ? bestTimeVal
+                                                      : 0,
                                                   end: bestTimeVal,
                                                 ),
                                                 builder:
@@ -1117,12 +1143,17 @@ class MathStatsCard extends StatelessWidget {
                                         accuracyInt <= 0
                                             ? Text("0.0%", style: accuracyStyle)
                                             : TweenAnimationBuilder<int>(
-                                                duration: const Duration(
-                                                  milliseconds: 800,
-                                                ),
+                                                key: ValueKey(reduced),
+                                                duration: reduced
+                                                    ? Duration.zero
+                                                    : const Duration(
+                                                        milliseconds: 800,
+                                                      ),
                                                 curve: Curves.easeOutCubic,
                                                 tween: IntTween(
-                                                  begin: 0,
+                                                  begin: reduced
+                                                      ? accuracyInt
+                                                      : 0,
                                                   end: accuracyInt,
                                                 ),
                                                 builder:
@@ -1138,12 +1169,18 @@ class MathStatsCard extends StatelessWidget {
                                           borderRadius: BorderRadius.circular(
                                             8,
                                           ),
-                                          child: LinearProgressIndicator(
+                                          child: AppAnimatedBar(
                                             value: accuracy,
-                                            minHeight: 4,
-                                            backgroundColor: secondaryColor
-                                                .withValues(alpha: 0.18),
-                                            color: colorScheme.primary,
+                                            builder: (animatedValue) =>
+                                                LinearProgressIndicator(
+                                                  value: animatedValue,
+                                                  minHeight: 4,
+                                                  backgroundColor:
+                                                      secondaryColor.withValues(
+                                                        alpha: 0.18,
+                                                      ),
+                                                  color: colorScheme.primary,
+                                                ),
                                           ),
                                         ),
                                       ],

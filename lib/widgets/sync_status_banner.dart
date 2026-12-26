@@ -9,6 +9,7 @@ import '../services/storage/app_settings_storage.dart';
 import '../utils/android_energy_policy.dart';
 import '../utils/app_image_filters.dart';
 import 'platform_backdrop_filter.dart';
+import 'app_motion.dart';
 import '../utils/app_dialogs.dart';
 
 enum SyncPathStatus { online, connecting, offline, serverError, success }
@@ -372,24 +373,16 @@ class _SyncStatusBannerState extends State<SyncStatusBanner>
         _status == SyncPathStatus.serverError;
     bool isSuccess = _status == SyncPathStatus.success;
 
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      transitionBuilder: (Widget child, Animation<double> animation) {
-        return AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) {
-            if (animation.value >= 0.999) {
-              return child!;
-            }
-            return SizeTransition(
-              sizeFactor: animation,
-              alignment: AlignmentDirectional.topStart,
-              child: FadeTransition(opacity: animation, child: child),
-            );
-          },
-        );
-      },
+      key: ValueKey(reduced),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 400),
+      layoutBuilder: appSwitcherLayout,
+      transitionBuilder: (child, animation) => SizeTransition(
+        sizeFactor: animation,
+        alignment: AlignmentDirectional.topStart,
+        child: FadeTransition(opacity: animation, child: child),
+      ),
       child: !shouldShow
           ? const SizedBox.shrink()
           : RepaintBoundary(
@@ -426,114 +419,124 @@ class _SyncStatusBannerState extends State<SyncStatusBanner>
                       ),
                       child: InkWell(
                         onTap: () => setState(() => _isExpanded = !_isExpanded),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  _getStatusIcon(),
-                                  size: 16,
-                                  color: Colors.white.withValues(alpha: 0.95),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
+                        child: AnimatedSize(
+                          duration: reduced
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          alignment: Alignment.topCenter,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    _getStatusIcon(),
+                                    size: 16,
+                                    color: Colors.white.withValues(alpha: 0.95),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _detailMessage +
+                                          (ApiService.isTestServer
+                                              ? ' 🚀[TEST]'
+                                              : ''),
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.white,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                  ),
+                                  if (!isSuccess &&
+                                      (isUrgent ||
+                                          _status == SyncPathStatus.connecting))
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        TextButton(
+                                          onPressed: () {
+                                            PomodoroSyncService.instance
+                                                .manualReconnect();
+                                            updateStatus(
+                                              SyncPathStatus.connecting,
+                                              message: "正在尝试手动重连...",
+                                            );
+                                            AppSnackBars.showSnackBar(
+                                              context,
+                                              const SnackBar(
+                                                content: Text('已触发手动同步重连...'),
+                                                duration: Duration(seconds: 1),
+                                              ),
+                                            );
+                                          },
+                                          style: TextButton.styleFrom(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            minimumSize: const Size(50, 24),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          child: Text(
+                                            "立即重连",
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white.withValues(
+                                                alpha: 0.95,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        TextButton(
+                                          onPressed:
+                                              widget.onDiagnosticRequested,
+                                          style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            minimumSize: const Size(50, 24),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          child: Text(
+                                            "链路诊断",
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white.withValues(
+                                                alpha: 0.7,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                ],
+                              ),
+                              if (_isExpanded &&
+                                  (isUrgent ||
+                                      _status == SyncPathStatus.connecting))
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 8,
+                                    bottom: 4,
+                                  ),
                                   child: Text(
-                                    _detailMessage +
-                                        (ApiService.isTestServer
-                                            ? ' 🚀[TEST]'
-                                            : ''),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                      letterSpacing: 0.3,
+                                    "Uni-Sync 正在检测您的实时同步通道。若长时间处于连接中，请尝试切换网络或检查服务器防火墙设置。",
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.75,
+                                      ),
+                                      height: 1.4,
                                     ),
                                   ),
                                 ),
-                                if (!isSuccess &&
-                                    (isUrgent ||
-                                        _status == SyncPathStatus.connecting))
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      TextButton(
-                                        onPressed: () {
-                                          PomodoroSyncService.instance
-                                              .manualReconnect();
-                                          updateStatus(
-                                            SyncPathStatus.connecting,
-                                            message: "正在尝试手动重连...",
-                                          );
-                                          AppSnackBars.showSnackBar(
-                                            context,
-                                            const SnackBar(
-                                              content: Text('已触发手动同步重连...'),
-                                              duration: Duration(seconds: 1),
-                                            ),
-                                          );
-                                        },
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                          ),
-                                          minimumSize: const Size(50, 24),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        child: Text(
-                                          "立即重连",
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white.withValues(
-                                              alpha: 0.95,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      TextButton(
-                                        onPressed: widget.onDiagnosticRequested,
-                                        style: TextButton.styleFrom(
-                                          padding: EdgeInsets.zero,
-                                          minimumSize: const Size(50, 24),
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        child: Text(
-                                          "链路诊断",
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.white.withValues(
-                                              alpha: 0.7,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
-                            ),
-                            if (_isExpanded &&
-                                (isUrgent ||
-                                    _status == SyncPathStatus.connecting))
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: 8,
-                                  bottom: 4,
-                                ),
-                                child: Text(
-                                  "Uni-Sync 正在检测您的实时同步通道。若长时间处于连接中，请尝试切换网络或检查服务器防火墙设置。",
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    color: Colors.white.withValues(alpha: 0.75),
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),

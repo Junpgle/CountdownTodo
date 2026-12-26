@@ -173,6 +173,7 @@ void main() {
       home: Scaffold(
         body: TodoGroupWidget(
           group: group,
+          clock: () => DateTime(2026, 12, 6, 12),
           groupTodos: [todo],
           isLight: false,
           teamRoles: const {},

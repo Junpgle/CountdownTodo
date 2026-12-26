@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../optional_liquid_glass_surface.dart';
@@ -100,21 +102,42 @@ class _LiquidGlassCelebrationDialogState
     extends State<LiquidGlassCelebrationDialog>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
+  Timer? _dismissTimer;
+  bool _dismissed = false;
+  bool _skipEffects = false;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
 
-    _controller.forward().then((_) {
-      if (mounted && widget.autoDismiss) {
-        widget.onDismiss?.call();
-      }
-    });
+    // Keep the reading time independent of animation speed or cancellation.
+    if (widget.autoDismiss) _dismissTimer = Timer(widget.duration, _dismiss);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _skipEffects = true;
+      _controller.stop();
+    } else if (!_skipEffects &&
+        !_controller.isAnimating &&
+        !_controller.isCompleted) {
+      _controller.forward();
+    }
+  }
+
+  void _dismiss() {
+    if (_dismissed || !mounted) return;
+    _dismissed = true;
+    _dismissTimer?.cancel();
+    widget.onDismiss?.call();
   }
 
   @override
   void dispose() {
+    _dismissTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -124,140 +147,131 @@ class _LiquidGlassCelebrationDialogState
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
+    final card = Container(
+      margin: const EdgeInsets.symmetric(horizontal: 28),
+      constraints: const BoxConstraints(maxWidth: 380),
+      child: OptionalLiquidGlassCard(
+        borderRadius: 24,
+        tint: widget.tint ?? const Color(0xFFFFD700).withValues(alpha: 0.12),
+        fallbackDecoration: BoxDecoration(
+          color: isDark
+              ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.94)
+              : colorScheme.surface.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(
+            color: const Color(0xFFFFD700).withValues(alpha: 0.5),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.16),
+              blurRadius: 28,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // 徽章/图标底座
+              if (widget.headerBadge != null) ...[
+                widget.headerBadge!,
+                const SizedBox(height: 16),
+              ],
+
+              // 标题
+              if (widget.titleWidget != null)
+                widget.titleWidget!
+              else if (widget.title != null)
+                Text(
+                  widget.title!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: colorScheme.onSurface,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+
+              // 自定义业务内容区（如 Streak 天数徽章、任务数统计）
+              if (widget.content != null) widget.content!,
+
+              // 描述/名言/小贴士
+              if (widget.descriptionWidget != null) ...[
+                const SizedBox(height: 12),
+                widget.descriptionWidget!,
+              ] else if (widget.description != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  widget.description!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13.2,
+                    color: colorScheme.onSurface.withValues(alpha: 0.75),
+                    height: 1.45,
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: 20),
+
+              // 确认关闭按钮
+              if (widget.action != null)
+                widget.action!
+              else
+                FilledButton.tonal(
+                  key: widget.actionKey,
+                  onPressed: _dismiss,
+                  style: FilledButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 26,
+                      vertical: 10,
+                    ),
+                  ),
+                  child: Text(
+                    widget.actionLabel,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+
     return Material(
       type: MaterialType.transparency,
       child: Stack(
         fit: StackFit.expand,
         children: [
           // 1. 全屏彩带彩屑粒子层
-          ConfettiParticleCanvas(
-            controller: _controller,
-            duration: widget.duration,
-            particleCount: widget.particleCount,
-            palette: widget.palette,
-          ),
+          if (!_skipEffects)
+            ConfettiParticleCanvas(
+              controller: _controller,
+              duration: widget.duration,
+              particleCount: widget.particleCount,
+              palette: widget.palette,
+            ),
 
           // 2. 居中弹性弹出庆祝卡片
           Center(
-            child: TweenAnimationBuilder<double>(
-              tween: Tween<double>(begin: 0.78, end: 1.0),
-              duration: const Duration(milliseconds: 480),
-              curve: Curves.elasticOut,
-              builder: (context, scale, child) {
-                if ((scale - 1.0).abs() <= 0.0005) return child!;
-                return Transform.scale(scale: scale, child: child);
-              },
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 28),
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: OptionalLiquidGlassCard(
-                  borderRadius: 24,
-                  tint:
-                      widget.tint ??
-                      const Color(0xFFFFD700).withValues(alpha: 0.12),
-                  fallbackDecoration: BoxDecoration(
-                    color: isDark
-                        ? colorScheme.surfaceContainerHighest.withValues(
-                            alpha: 0.94,
-                          )
-                        : colorScheme.surface.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: const Color(0xFFFFD700).withValues(alpha: 0.5),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.16),
-                        blurRadius: 28,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
+            child: _skipEffects
+                ? card
+                : TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.78, end: 1.0),
+                    duration: const Duration(milliseconds: 480),
+                    curve: Curves.elasticOut,
+                    builder: (context, scale, child) {
+                      return Transform.scale(scale: scale, child: child);
+                    },
+                    child: card,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 24,
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // 徽章/图标底座
-                        if (widget.headerBadge != null) ...[
-                          widget.headerBadge!,
-                          const SizedBox(height: 16),
-                        ],
-
-                        // 标题
-                        if (widget.titleWidget != null)
-                          widget.titleWidget!
-                        else if (widget.title != null)
-                          Text(
-                            widget.title!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onSurface,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-
-                        // 自定义业务内容区（如 Streak 天数徽章、任务数统计）
-                        if (widget.content != null) widget.content!,
-
-                        // 描述/名言/小贴士
-                        if (widget.descriptionWidget != null) ...[
-                          const SizedBox(height: 12),
-                          widget.descriptionWidget!,
-                        ] else if (widget.description != null) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            widget.description!,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13.2,
-                              color: colorScheme.onSurface.withValues(
-                                alpha: 0.75,
-                              ),
-                              height: 1.45,
-                            ),
-                          ),
-                        ],
-
-                        const SizedBox(height: 20),
-
-                        // 确认关闭按钮
-                        if (widget.action != null)
-                          widget.action!
-                        else
-                          FilledButton.tonal(
-                            key: widget.actionKey,
-                            onPressed: () {
-                              widget.onDismiss?.call();
-                            },
-                            style: FilledButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 26,
-                                vertical: 10,
-                              ),
-                            ),
-                            child: Text(
-                              widget.actionLabel,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ),
         ],
       ),

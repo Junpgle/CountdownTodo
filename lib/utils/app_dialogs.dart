@@ -1256,3 +1256,33 @@ class AppDialogs {
     );
   }
 }
+
+/// Disposes dialog- or sheet-scoped [ChangeNotifier]s (such as
+/// [TextEditingController] and [FocusNode]) when the route subtree unmounts
+/// after its exit animation finishes.
+class AppDialogDisposer extends StatefulWidget {
+  final List<ChangeNotifier> disposables;
+  final Widget child;
+
+  const AppDialogDisposer({
+    super.key,
+    required this.disposables,
+    required this.child,
+  });
+
+  @override
+  State<AppDialogDisposer> createState() => _AppDialogDisposerState();
+}
+
+class _AppDialogDisposerState extends State<AppDialogDisposer> {
+  @override
+  void dispose() {
+    for (final disposable in widget.disposables) {
+      disposable.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

@@ -7,11 +7,13 @@ import '../services/todo_recurrence_delete_service.dart';
 import '../utils/app_dialogs.dart';
 import '../utils/calendar_date_math.dart';
 import 'ai_water_border.dart';
+import 'app_motion.dart';
 import 'optional_liquid_glass_surface.dart';
 import '../utils/time_utils.dart';
 
 class TodoGroupWidget extends StatefulWidget {
   final TodoGroup group;
+  final DateTime Function() clock;
   final List<TodoItem> groupTodos;
   final bool isLight;
   final bool onlyShowMostUrgentTodo;
@@ -31,6 +33,7 @@ class TodoGroupWidget extends StatefulWidget {
   const TodoGroupWidget({
     super.key,
     required this.group,
+    this.clock = DateTime.now,
     required this.groupTodos,
     required this.isLight,
     this.onlyShowMostUrgentTodo = false,
@@ -70,9 +73,7 @@ class _TodoGroupMetrics {
   final List<(int, int)> progressIntervals;
 }
 
-class _TodoGroupWidgetState extends State<TodoGroupWidget>
-    with TickerProviderStateMixin {
-  late AnimationController _progressController;
+class _TodoGroupWidgetState extends State<TodoGroupWidget> {
   final Map<String, GlobalKey> _todoCardKeys = <String, GlobalKey>{};
   bool _suppressTodoItemTap = false;
   bool _showAllTodos = false;
@@ -88,21 +89,6 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
 
   GlobalKey _todoCardKeyFor(String todoId) =>
       _todoCardKeys.putIfAbsent(todoId, () => GlobalKey());
-
-  @override
-  void initState() {
-    super.initState();
-    _progressController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..forward(from: 0.0);
-  }
-
-  @override
-  void dispose() {
-    _progressController.dispose();
-    super.dispose();
-  }
 
   List<TodoItem> _sortedTodosFor(List<TodoItem> groupTodos) {
     if (identical(_sortedTodosInput, groupTodos)) return _sortedTodosCache!;
@@ -254,7 +240,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
         ? <TodoItem>[urgentTodo!]
         : sortedTodos!;
 
-    final now = DateTime.now();
+    final now = widget.clock();
     final nowMicros = now.microsecondsSinceEpoch;
     final today = CalendarDateMath.dateOnly(now);
     final metrics = _metricsFor(groupTodos, today);
@@ -289,7 +275,9 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
         final isHovering = candidateData.isNotEmpty;
 
         return AnimatedSize(
-          duration: const Duration(milliseconds: 400),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 400),
           curve: Curves.fastOutSlowIn,
           alignment: Alignment.topCenter,
           child: Column(
@@ -443,78 +431,30 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
             Positioned.fill(
               child: ColoredBox(color: statusColor.withValues(alpha: 0.08)),
             ),
-          // Background progress fill
-          if (!allDone && display.showProgressBar)
+          if (display.showProgressBar)
             Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _progressController,
-                builder: (context, child) {
-                  final curveValue = Curves.easeOutQuart.transform(
-                    _progressController.value,
-                  );
-                  return FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: (effectiveProgress * curveValue).clamp(
-                      0.0,
-                      1.0,
-                    ),
-                    child: child,
-                  );
-                },
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        urgencyColor.withValues(
-                          alpha: widget.isLight ? 0.32 : 0.18,
-                        ),
-                        urgencyColor.withValues(
-                          alpha: widget.isLight ? 0.15 : 0.07,
-                        ),
-                      ],
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          // All-done gradient overlay
-          if (allDone && display.showProgressBar)
-            Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _progressController,
-                builder: (context, _) {
-                  final animValue = Curves.easeOutQuart.transform(
-                    _progressController.value,
-                  );
-                  if (animValue <= 0.001) return const SizedBox.shrink();
-                  return DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: isDark
-                            ? [
-                                Colors.green.withValues(
-                                  alpha: 0.12 * animValue,
-                                ),
-                                Colors.green.withValues(
-                                  alpha: 0.04 * animValue,
-                                ),
-                              ]
-                            : [
-                                Colors.green.withValues(
-                                  alpha: 0.06 * animValue,
-                                ),
-                                Colors.green.withValues(
-                                  alpha: 0.01 * animValue,
-                                ),
-                              ],
+              key: const ValueKey('todo-folder-progress'),
+              child: TodoProgressFill(
+                value: effectiveProgress,
+                gradient: allDone
+                    ? LinearGradient(
+                        colors: [
+                          statusColor.withValues(alpha: isDark ? .12 : .06),
+                          statusColor.withValues(alpha: isDark ? .04 : .01),
+                        ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
+                      )
+                    : LinearGradient(
+                        colors: [
+                          urgencyColor.withValues(
+                            alpha: widget.isLight ? .32 : .18,
+                          ),
+                          urgencyColor.withValues(
+                            alpha: widget.isLight ? .15 : .07,
+                          ),
+                        ],
                       ),
-                    ),
-                  );
-                },
               ),
             ),
           // Actual content
@@ -559,7 +499,7 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                         ),
                       ),
                       const SizedBox(height: 1),
-                      Text(
+                      AppMetricText(
                         allDone ? "全部任务已完成 ✨" : "$doneCount/$totalCount 已完成",
                         style: TextStyle(
                           fontSize: 11,
@@ -885,33 +825,15 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                 // Background progress fill
                 if (!todo.isDone && display.showProgressBar)
                   Positioned.fill(
-                    child: TweenAnimationBuilder<double>(
-                      duration: const Duration(milliseconds: 1200),
-                      curve: Curves.easeOutQuart,
-                      tween: Tween<double>(
-                        begin: 0.0,
-                        end: progress < 0.08 ? 0.08 : progress,
-                      ),
-                      builder: (context, value, child) {
-                        return FractionallySizedBox(
-                          alignment: Alignment.centerLeft,
-                          widthFactor: value,
-                          child: child!,
-                        );
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              fillBrush.withValues(
-                                alpha: widget.isLight ? 0.2 : 0.1,
-                              ),
-                              fillBrush.withValues(
-                                alpha: widget.isLight ? 0.1 : 0.05,
-                              ),
-                            ],
+                    child: TodoProgressFill(
+                      value: progress.clamp(.08, 1.0),
+                      gradient: LinearGradient(
+                        colors: [
+                          fillBrush.withValues(alpha: widget.isLight ? .2 : .1),
+                          fillBrush.withValues(
+                            alpha: widget.isLight ? .1 : .05,
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -942,7 +864,11 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
                           excludeSemantics: true,
                           child: GestureDetector(
                             onTap: () => widget.onTodoToggle(todo),
-                            child: Container(
+                            child: AnimatedContainer(
+                              duration: MediaQuery.disableAnimationsOf(context)
+                                  ? Duration.zero
+                                  : const Duration(milliseconds: 180),
+                              curve: Curves.easeOutCubic,
                               width: 22,
                               height: 22,
                               decoration: BoxDecoration(
@@ -1321,31 +1247,58 @@ class _TodoGroupWidgetState extends State<TodoGroupWidget>
     final ctrl = TextEditingController(text: widget.group.name);
     showAppDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text("重命名分组"),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: "输入新名称"),
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [ctrl],
+        child: AlertDialog(
+          title: const Text("重命名分组"),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            decoration: const InputDecoration(hintText: "输入新名称"),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text("取消"),
+            ),
+            TextButton(
+              onPressed: () {
+                if (ctrl.text.trim().isNotEmpty) {
+                  widget.group.name = ctrl.text.trim();
+                  widget.group.markAsChanged();
+                  // 触发保存
+                  widget.onToggle();
+                  Navigator.pop(ctx);
+                }
+              },
+              child: const Text("确定"),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text("取消"),
-          ),
-          TextButton(
-            onPressed: () {
-              if (ctrl.text.trim().isNotEmpty) {
-                widget.group.name = ctrl.text.trim();
-                widget.group.markAsChanged();
-                // 触发保存
-                widget.onToggle();
-                Navigator.pop(ctx);
-              }
-            },
-            child: const Text("确定"),
-          ),
-        ],
+      ),
+    );
+  }
+}
+
+/// Shared fill for a standalone card, a folder header, or a grouped todo.
+class TodoProgressFill extends StatelessWidget {
+  const TodoProgressFill({
+    super.key,
+    required this.value,
+    required this.gradient,
+  });
+  final double value;
+  final Gradient gradient;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = DecoratedBox(decoration: BoxDecoration(gradient: gradient));
+    return AppAnimatedBar(
+      value: value,
+      builder: (width) => FractionallySizedBox(
+        alignment: Alignment.centerLeft,
+        widthFactor: width,
+        child: fill,
       ),
     );
   }

@@ -13,6 +13,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final bool isLight = widget.isLight;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     final display = _effectiveDisplayOptions;
     final bool showTeamVisual =
         todo.teamUuid != null && display.showTeamAttribution;
@@ -202,23 +203,18 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
           }
         },
         child: Builder(
-          builder: (cardCtx) => AnimatedBuilder(
-            animation:
-                _completingAnimations[todo.id] ??
-                _TodoSectionStateBase._kIdleAnimation,
-            builder: (context, child) {
-              final anim = _completingAnimations[todo.id];
-              final isAnimating = anim != null && anim.isAnimating;
-              if (!isAnimating) return child!;
-              final value = anim.value;
-              final scale = 1.0 - (value * 0.08);
-              final opacity = 1.0 - (value * 0.7);
-
-              return Transform.scale(
-                scale: scale,
-                child: Opacity(opacity: opacity, child: child),
-              );
-            },
+          builder: (cardCtx) => TweenAnimationBuilder<double>(
+            tween: Tween(end: todo.isDone ? 1.0 : 0.0),
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 320),
+            curve: Curves.easeInOut,
+            builder: (_, t, child) => Transform.scale(
+              // A short press-and-release, without reparenting the card
+              // or leaving it dimmed when the user immediately undoes.
+              scale: reduced ? 1 : 1 - .16 * t * (1 - t),
+              child: child,
+            ),
             child: RepaintBoundary(
               child: KeyedSubtree(
                 key: _getTodoCardKey(todo.id),
@@ -276,7 +272,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                       ),
                       child: Stack(
                         children: [
-                          if (isRecentlyUpdatedByOthers)
+                          if (isRecentlyUpdatedByOthers && !reduced)
                             Positioned.fill(
                               child: IgnorePointer(
                                 child: TweenAnimationBuilder<double>(
@@ -312,7 +308,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                 ),
                               ),
                             ),
-                          if (isRecentlyUpdatedByOthers)
+                          if (isRecentlyUpdatedByOthers && !reduced)
                             Positioned.fill(
                               child: IgnorePointer(
                                 child: TweenAnimationBuilder<double>(
@@ -359,39 +355,18 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                               display.showProgressBar &&
                               progressFillColor != null)
                             Positioned.fill(
-                              child: TweenAnimationBuilder<double>(
-                                duration: const Duration(milliseconds: 600),
-                                curve: Curves.easeOutQuart,
-                                tween: Tween<double>(
-                                  begin: progress < 0.08
-                                      ? 0.08
-                                      : progress.clamp(0.0, 1.0),
-                                  end: progress < 0.08
-                                      ? 0.08
-                                      : progress.clamp(0.0, 1.0),
-                                ),
-                                builder: (context, value, child) {
-                                  return FractionallySizedBox(
-                                    alignment: Alignment.centerLeft,
-                                    widthFactor: value,
-                                    child: child!,
-                                  );
-                                },
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        progressFillColor.withValues(
-                                          alpha: isLight ? 0.32 : 0.18,
-                                        ),
-                                        progressFillColor.withValues(
-                                          alpha: isLight ? 0.15 : 0.08,
-                                        ),
-                                      ],
-                                      begin: Alignment.centerLeft,
-                                      end: Alignment.centerRight,
+                              key: const ValueKey('todo-card-progress'),
+                              child: TodoProgressFill(
+                                value: progress.clamp(.08, 1.0),
+                                gradient: LinearGradient(
+                                  colors: [
+                                    progressFillColor.withValues(
+                                      alpha: isLight ? .32 : .18,
                                     ),
-                                  ),
+                                    progressFillColor.withValues(
+                                      alpha: isLight ? .15 : .08,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -458,6 +433,7 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                   // 🚀 乐观 UI 更新：立即修改状态并通知父组件
                                                   final bool wasDone =
                                                       todo.isDone;
+                                                  final before = _cachedVm;
                                                   _invalidateTodoViewModel();
                                                   setState(() {
                                                     todo.isDone = val;
@@ -465,19 +441,6 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                       todo.isSkipped = false;
                                                       todo.isSkippedSyncPending =
                                                           true;
-                                                    }
-                                                    if (val) {
-                                                      _isCompleting[todo.id] =
-                                                          true;
-                                                    } else {
-                                                      _isCompleting.remove(
-                                                        todo.id,
-                                                      );
-                                                      _completingAnimations[todo
-                                                              .id]
-                                                          ?.dispose();
-                                                      _completingAnimations
-                                                          .remove(todo.id);
                                                     }
                                                   });
 
@@ -505,39 +468,8 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                                     TodoCompletionCelebrationService.playCompletionImpact();
                                                     _checkAndTriggerTodayAllDoneCelebration(
                                                       todo,
+                                                      before,
                                                     );
-                                                    // 播放动画后清理
-                                                    _completingAnimations[todo
-                                                            .id]
-                                                        ?.dispose();
-                                                    final controller =
-                                                        AnimationController(
-                                                          duration:
-                                                              const Duration(
-                                                                milliseconds:
-                                                                    400,
-                                                              ),
-                                                          vsync: this,
-                                                        );
-                                                    _completingAnimations[todo
-                                                            .id] =
-                                                        controller;
-                                                    controller.forward().then((
-                                                      _,
-                                                    ) {
-                                                      if (mounted) {
-                                                        setState(() {
-                                                          _isCompleting[todo
-                                                                  .id] =
-                                                              false;
-                                                          _completingAnimations[todo
-                                                                  .id]
-                                                              ?.dispose();
-                                                          _completingAnimations
-                                                              .remove(todo.id);
-                                                        });
-                                                      }
-                                                    });
                                                   }
                                                 },
                                               ),
@@ -919,11 +851,16 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
                                 key: ValueKey(
                                   'remote_update_badge_${todo.id}_${widget.remoteUpdateHighlightSignal}',
                                 ),
-                                tween: Tween<double>(begin: 0.8, end: 1.0),
-                                duration: const Duration(milliseconds: 650),
+                                tween: Tween<double>(
+                                  begin: reduced ? 1.0 : .8,
+                                  end: 1.0,
+                                ),
+                                duration: reduced
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 650),
                                 curve: Curves.easeOutCubic,
                                 builder: (context, scale, child) {
-                                  if (scale >= 0.999) return child!;
+                                  if (reduced || scale >= 0.999) return child!;
                                   return Transform.scale(
                                     scale: scale,
                                     child: child,
@@ -1021,36 +958,12 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
     );
   }
 
-  Widget _buildExpandTransition(Widget child, Animation<double> animation) {
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        if (animation.value <= 0.001) {
-          return const SizedBox.shrink();
-        }
-        if (animation.value >= 0.999) {
-          return child!;
-        }
-        return FadeTransition(
-          opacity: animation,
-          child: SizeTransition(
-            sizeFactor: animation,
-            alignment: AlignmentDirectional.topStart,
-            child: child,
-          ),
-        );
-      },
-    );
-  }
-
   Widget _buildAnimatedSection({
     required bool expanded,
     required Widget child,
   }) {
-    return AnimatedSwitcher(
+    return _TodoSectionSwitch(
       duration: const Duration(milliseconds: 300),
-      transitionBuilder: _buildExpandTransition,
       child: expanded
           ? Container(key: const ValueKey('expanded_content'), child: child)
           : const SizedBox.shrink(key: ValueKey('collapsed_empty')),
@@ -1100,5 +1013,90 @@ mixin _TodoSectionViewCardMixin on _TodoSectionStateBase {
         ),
       ),
     );
+  }
+}
+
+/// A user can reopen a section before it has finished closing. Retain just
+/// one outgoing child so the same keyed cards are never mounted twice.
+class _TodoSectionSwitch extends StatefulWidget {
+  const _TodoSectionSwitch({
+    super.key,
+    required this.duration,
+    required this.child,
+  });
+  final Duration duration;
+  final Widget child;
+
+  @override
+  State<_TodoSectionSwitch> createState() => _TodoSectionSwitchState();
+}
+
+class _TodoSectionSwitchState extends State<_TodoSectionSwitch>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: 1,
+  );
+  late final _incoming = _controller.drive(CurveTween(curve: Curves.easeInOut));
+  late final _outgoing = ReverseAnimation(_incoming);
+  Widget? _previous;
+  bool _instant = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _instant =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    if (_instant) {
+      _controller.value = 1;
+      _previous = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_TodoSectionSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_instant || Widget.canUpdate(widget.child, oldWidget.child)) return;
+    final reverse =
+        _previous != null && Widget.canUpdate(_previous!, widget.child);
+    _previous = oldWidget.child;
+    _controller.duration = widget.duration;
+    _controller.forward(from: reverse ? 1 - _controller.value : 0).then((_) {
+      if (mounted) setState(() => _previous = null);
+    });
+  }
+
+  Widget _pane(Widget child, Animation<double> progress, bool outgoing) =>
+      IgnorePointer(
+        key: ValueKey(child.key),
+        ignoring: outgoing,
+        child: ExcludeFocus(
+          excluding: outgoing,
+          child: ExcludeSemantics(
+            excluding: outgoing,
+            child: SizeTransition(
+              sizeFactor: progress,
+              alignment: AlignmentDirectional.topStart,
+              child: FadeTransition(opacity: progress, child: child),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.topCenter,
+    children: [
+      if (_previous != null) _pane(_previous!, _outgoing, true),
+      _pane(widget.child, _incoming, false),
+    ],
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 }

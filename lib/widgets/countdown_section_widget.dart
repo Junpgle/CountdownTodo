@@ -329,9 +329,7 @@ class CountdownSectionWidget extends StatefulWidget {
   State<CountdownSectionWidget> createState() => _CountdownSectionWidgetState();
 }
 
-class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
-    with TickerProviderStateMixin {
-  final Map<String, AnimationController> _pulseControllers = {};
+class _CountdownSectionWidgetState extends State<CountdownSectionWidget> {
   final Map<String, _CountdownHolidayClassification>
   _holidayClassificationsById = {};
   final GlobalKey _localHistoryKey = GlobalKey();
@@ -386,29 +384,9 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
   late final ScrollController _tabsScrollController = ScrollController();
 
   @override
-  void initState() {
-    super.initState();
-    PowerSaveModeService.enabledListenable.addListener(_onPowerSaveModeChanged);
-  }
-
-  void _onPowerSaveModeChanged() {
-    for (final controller in _pulseControllers.values) {
-      controller.dispose();
-    }
-    _pulseControllers.clear();
-    if (mounted) setState(() {});
-  }
-
-  @override
   void dispose() {
-    PowerSaveModeService.enabledListenable.removeListener(
-      _onPowerSaveModeChanged,
-    );
     _listScrollController.dispose();
     _tabsScrollController.dispose();
-    for (final controller in _pulseControllers.values) {
-      controller.dispose();
-    }
     super.dispose();
   }
 
@@ -462,10 +440,6 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
     activeCountdowns.sort((a, b) => a.targetDate.compareTo(b.targetDate));
 
     final currentIds = activeCountdowns.map((item) => item.id).toSet();
-    for (final id in _pulseControllers.keys.toList(growable: false)) {
-      if (currentIds.contains(id)) continue;
-      _pulseControllers.remove(id)?.dispose();
-    }
     for (final id in _holidayClassificationsById.keys.toList(growable: false)) {
       if (currentIds.contains(id)) continue;
       _holidayClassificationsById.remove(id);
@@ -700,24 +674,6 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                 isUrgent && !isHoliday && display.showUrgentPulse;
             final bool showUrgentColor = isUrgent && !display.useMutedColors;
 
-            if (showUrgentGlow &&
-                AndroidEnergyPolicy.shouldRunDecorativeMotion &&
-                !_pulseControllers.containsKey(item.id)) {
-              final controller =
-                  AnimationController(
-                    duration: const Duration(milliseconds: 800),
-                    vsync: this,
-                  )..repeat(
-                    reverse: true,
-                    count: AndroidEnergyPolicy.decorativeRepeatCount(),
-                  );
-              _pulseControllers[item.id] = controller;
-            } else if (!showUrgentGlow &&
-                _pulseControllers.containsKey(item.id)) {
-              _pulseControllers[item.id]?.dispose();
-              _pulseControllers.remove(item.id);
-            }
-
             // 核心修复：增加系统级别的深色模式检测
             final bool isDarkTheme =
                 Theme.of(context).brightness == Brightness.dark;
@@ -777,206 +733,187 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
                 : Theme.of(context).colorScheme.onSurface
                       .withAlpha((0.05 * 255).round());
 
-            final countdownItem = AnimatedBuilder(
-              animation:
-                  _pulseControllers[item.id] ??
-                  const AlwaysStoppedAnimation(0.0),
-              builder: (context, child) {
-                if (!showUrgentGlow) return child!;
-                final pulse = _pulseControllers[item.id]?.value ?? 0.0;
-                final glowOpacity = 0.3 + (pulse * 0.4);
-                final glowSpread = 4.0 + (pulse * 8.0);
-                final glowColor = display.useMutedColors
-                    ? Theme.of(context).colorScheme.primary
-                    : Colors.redAccent;
-                return Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: glowColor.withAlpha((glowOpacity * 255).round()),
-                        blurRadius: glowSpread,
-                        spreadRadius: glowSpread * 0.3,
-                      ),
-                    ],
-                  ),
-                  child: child,
-                );
-              },
-              child: OptionalLiquidGlassCard(
-                width: 130,
-                margin: const EdgeInsets.only(right: 12, bottom: 8),
-                borderRadius: 20,
-                tint: accentColor.withValues(alpha: 0.18),
-                isDark: useDarkUI,
-                // 🚀 微调边距
-                fallbackDecoration: BoxDecoration(
-                  color: bgColor,
+            final card = OptionalLiquidGlassCard(
+              width: 130,
+              margin: const EdgeInsets.only(right: 12, bottom: 8),
+              borderRadius: 20,
+              tint: accentColor.withValues(alpha: 0.18),
+              isDark: useDarkUI,
+              // 🚀 微调边距
+              fallbackDecoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: borderColor),
+                boxShadow: useDarkUI
+                    ? []
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withAlpha((0.04 * 255).round()),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: borderColor),
-                  boxShadow: useDarkUI
-                      ? []
-                      : [
-                          BoxShadow(
-                            color: Colors.black.withAlpha((0.04 * 255).round()),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                ),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () => _editCountdown(item),
-                    onLongPress: () => VersionHistorySheet.show(
-                      context,
-                      item.id,
-                      'countdowns',
-                      item.title,
-                    ),
-                    child: RepaintBoundary(
-                      child: Padding(
-                        padding: const EdgeInsets.all(12.0),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    item.title,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 13,
-                                      height: 1.2,
+                  onTap: () => _editCountdown(item),
+                  onLongPress: () => VersionHistorySheet.show(
+                    context,
+                    item.id,
+                    'countdowns',
+                    item.title,
+                  ),
+                  child: RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12.0),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ),
+                              if (display.showDeleteButton) ...[
+                                const SizedBox(width: 8),
+                                Semantics(
+                                  button: true,
+                                  label: '删除 ${item.title}',
+                                  excludeSemantics: true,
+                                  child: InkWell(
+                                    onTap: () => _deleteCountdown(item),
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: BoxDecoration(
+                                        color: closeBgColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        Icons.close,
+                                        size: 12,
+                                        color: subTextColor,
+                                      ),
                                     ),
                                   ),
                                 ),
-                                if (display.showDeleteButton) ...[
-                                  const SizedBox(width: 8),
-                                  Semantics(
-                                    button: true,
-                                    label: '删除 ${item.title}',
-                                    excludeSemantics: true,
-                                    child: InkWell(
-                                      onTap: () => _deleteCountdown(item),
-                                      borderRadius: BorderRadius.circular(12),
-                                      child: Container(
-                                        padding: const EdgeInsets.all(4),
-                                        decoration: BoxDecoration(
-                                          color: closeBgColor,
-                                          shape: BoxShape.circle,
+                              ],
+                            ],
+                          ),
+                          MergeSemantics(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (display.showTeamAttribution) ...[
+                                  if (item.teamUuid != null) ...[
+                                    const SizedBox(height: 2), // 🚀 紧凑化
+                                    Row(
+                                      children: [
+                                        ExcludeSemantics(
+                                          child: Icon(
+                                            Icons.groups_rounded,
+                                            size: 10,
+                                            color: accentColor.withValues(
+                                              alpha: 0.6,
+                                            ),
+                                          ),
                                         ),
-                                        child: Icon(
-                                          Icons.close,
-                                          size: 12,
+                                        const SizedBox(width: 3),
+                                        Expanded(
+                                          child: Text(
+                                            "${item.teamName ?? '团队'} · ${item.creatorName ?? '成员'}",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 8,
+                                              color: subTextColor.withValues(
+                                                alpha: 0.8,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ] else ...[
+                                    const SizedBox(height: 12),
+                                    // 填补未绑定团队时的空白，保持与其他卡片高度一致 (2 + 10)
+                                  ],
+                                ],
+                                const SizedBox(height: 6),
+                                // 🚀 取代 Spacer()，提供稳定间距
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      "$diff",
+                                      style: TextStyle(
+                                        fontSize: 28, // 🚀 稍微缩小，防止垂直挤压
+                                        height: 1.0,
+                                        fontWeight: FontWeight.bold,
+                                        color: accentColor,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 4.0,
+                                      ),
+                                      child: Text(
+                                        "天",
+                                        style: TextStyle(
+                                          fontSize: 11,
                                           color: subTextColor,
+                                          fontWeight: FontWeight.w500,
                                         ),
                                       ),
+                                    ),
+                                  ],
+                                ),
+                                if (display.showTargetDate) ...[
+                                  const SizedBox(height: 2),
+                                  // 🚀 紧凑化
+                                  Text(
+                                    "目标日: ${AppTimeFormats.dateFormatter('yyyy-MM-dd').format(item.targetDate)}",
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      color: subTextColor,
+                                      letterSpacing: 0.2,
                                     ),
                                   ),
                                 ],
                               ],
                             ),
-                            MergeSemantics(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (display.showTeamAttribution) ...[
-                                    if (item.teamUuid != null) ...[
-                                      const SizedBox(height: 2), // 🚀 紧凑化
-                                      Row(
-                                        children: [
-                                          ExcludeSemantics(
-                                            child: Icon(
-                                              Icons.groups_rounded,
-                                              size: 10,
-                                              color: accentColor.withValues(
-                                                alpha: 0.6,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 3),
-                                          Expanded(
-                                            child: Text(
-                                              "${item.teamName ?? '团队'} · ${item.creatorName ?? '成员'}",
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 8,
-                                                color: subTextColor.withValues(
-                                                  alpha: 0.8,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ] else ...[
-                                      const SizedBox(height: 12),
-                                      // 填补未绑定团队时的空白，保持与其他卡片高度一致 (2 + 10)
-                                    ],
-                                  ],
-                                  const SizedBox(height: 6),
-                                  // 🚀 取代 Spacer()，提供稳定间距
-                                  Row(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      Text(
-                                        "$diff",
-                                        style: TextStyle(
-                                          fontSize: 28, // 🚀 稍微缩小，防止垂直挤压
-                                          height: 1.0,
-                                          fontWeight: FontWeight.bold,
-                                          color: accentColor,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 4.0,
-                                        ),
-                                        child: Text(
-                                          "天",
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: subTextColor,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  if (display.showTargetDate) ...[
-                                    const SizedBox(height: 2),
-                                    // 🚀 紧凑化
-                                    Text(
-                                      "目标日: ${AppTimeFormats.dateFormatter('yyyy-MM-dd').format(item.targetDate)}",
-                                      style: TextStyle(
-                                        fontSize: 9,
-                                        color: subTextColor,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
             );
+            final countdownItem = showUrgentGlow
+                ? _CountdownGlow(
+                    color: display.useMutedColors
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context).colorScheme.error,
+                    child: card,
+                  )
+                : card;
             final rootItem = (widget.isLight || !showUrgentGlow)
                 ? countdownItem
                 : RepaintBoundary(child: countdownItem);
@@ -987,6 +924,85 @@ class _CountdownSectionWidgetState extends State<CountdownSectionWidget>
           },
         ),
       ),
+    );
+  }
+}
+
+// A recycled list tile must release its ticker even if the countdown
+// is still present in the underlying collection.
+class _CountdownGlow extends StatefulWidget {
+  const _CountdownGlow({required this.color, required this.child});
+  final Color color;
+  final Widget child;
+  @override
+  State<_CountdownGlow> createState() => _CountdownGlowState();
+}
+
+class _CountdownGlowState extends State<_CountdownGlow>
+    with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
+  bool _reduced = false;
+  bool _running = false;
+
+  @override
+  void initState() {
+    super.initState();
+    PowerSaveModeService.enabledListenable.addListener(_sync);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    _sync();
+  }
+
+  void _sync() {
+    final active = !_reduced && AndroidEnergyPolicy.shouldRunDecorativeMotion;
+    if (active == _running) return;
+    _running = active;
+    if (!active) {
+      _pulse.reset();
+      return;
+    }
+    _pulse.repeat(
+      reverse: true,
+      count: AndroidEnergyPolicy.decorativeRepeatCount(),
+    );
+  }
+
+  @override
+  void dispose() {
+    PowerSaveModeService.enabledListenable.removeListener(_sync);
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _pulse,
+      child: widget.child,
+      builder: (context, child) {
+        final t = _pulse.value;
+        final spread = 4.0 + t * 8.0;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: widget.color.withValues(alpha: .3 + t * .4),
+                blurRadius: spread,
+                spreadRadius: spread * .3,
+              ),
+            ],
+          ),
+          child: child,
+        );
+      },
     );
   }
 }

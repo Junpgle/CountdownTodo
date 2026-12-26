@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 import '../utils/calendar_date_math.dart';
 import '../utils/time_utils.dart';
+import 'app_motion.dart';
 
 final _invalidUtf16SurrogatePattern = RegExp(
   r'[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(^|[^\uD800-\uDBFF])[\uDC00-\uDFFF]',
@@ -39,7 +40,7 @@ class _TeamGanttWidgetState extends State<TeamGanttWidget> {
     var activeDatedTodoCount = 0;
     for (final todo in todos) {
       final dueDate = todo.dueDate;
-      if (dueDate == null || todo.isDone) continue;
+      if (dueDate == null || todo.isDone || todo.isDeleted) continue;
 
       activeDatedTodoCount++;
       var insertAt = 0;
@@ -108,7 +109,7 @@ class _TeamGanttWidgetState extends State<TeamGanttWidget> {
                   color: Colors.grey,
                 ),
               ),
-              Text(
+              AppMetricText(
                 "$activeDatedTodoCount 活跃",
                 style: const TextStyle(fontSize: 9, color: Colors.grey),
               ),
@@ -153,22 +154,24 @@ class _TeamGanttWidgetState extends State<TeamGanttWidget> {
                   ).toLocal();
                   final end = todo.dueDate!;
 
-                  // 计算偏移与长度 (相对于 timelineStart)
-                  double startPos =
-                      CalendarDateMath.dayOffset(timelineStart, start) /
-                      totalDays;
-                  double duration =
-                      CalendarDateMath.dayOffset(start, end) / totalDays;
-
-                  startPos = startPos.clamp(0.0, 1.0);
-                  if (startPos + duration > 1.0) duration = 1.0 - startPos;
-                  if (duration < 0.05) duration = 0.05; // 最小可见宽度
+                  // 分别裁剪两端，避免把窗口之前的工期算入可见长度。
+                  const minWidth = 0.05;
+                  final startPos =
+                      (CalendarDateMath.dayOffset(timelineStart, start) /
+                              totalDays)
+                          .clamp(0.0, 1.0 - minWidth);
+                  final endPos =
+                      (CalendarDateMath.dayOffset(timelineStart, end) /
+                              totalDays)
+                          .clamp(0.0, 1.0);
+                  final duration = (endPos - startPos).clamp(minWidth, 1.0);
 
                   final color = todo.teamUuid != null
                       ? Theme.of(context).colorScheme.secondary
                       : Colors.orangeAccent;
 
                   return Container(
+                    key: ValueKey(todo.id),
                     margin: const EdgeInsets.symmetric(vertical: 4),
                     child: Stack(
                       children: [
@@ -185,31 +188,45 @@ class _TeamGanttWidgetState extends State<TeamGanttWidget> {
                           width: timelineWidth * duration,
                           child: GestureDetector(
                             key: ValueKey('team-gantt-bar-${todo.id}'),
+                            behavior: HitTestBehavior.opaque,
                             onTap: () => onTodoTap?.call(todo),
-                            child: Container(
-                              height: 14,
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [color.withValues(alpha: 0.8), color],
-                                ),
-                                borderRadius: BorderRadius.circular(4),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: color.withValues(alpha: 0.3),
-                                    blurRadius: 4,
-                                  ),
-                                ],
+                            child: AppTrendReveal(
+                              trigger: Object.hash(
+                                timelineStart,
+                                viewDays,
+                                startPos,
+                                duration,
                               ),
-                              alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.only(left: 4),
-                              child: Text(
-                                _safeStr(todo.title),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.bold,
+                              child: RepaintBoundary(
+                                child: Container(
+                                  height: 14,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        color.withValues(alpha: 0.8),
+                                        color,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: color.withValues(alpha: 0.3),
+                                        blurRadius: 4,
+                                      ),
+                                    ],
+                                  ),
+                                  alignment: Alignment.centerLeft,
+                                  padding: const EdgeInsets.only(left: 4),
+                                  child: Text(
+                                    _safeStr(todo.title),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 8,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ),

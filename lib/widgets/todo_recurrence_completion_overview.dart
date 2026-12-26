@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -162,13 +163,16 @@ class TodoRecurrenceCompletionOverview extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 9),
-            LinearProgressIndicator(
-              key: const ValueKey('recurrence_completion_progress'),
-              value: summary.completionRate,
-              minHeight: 7,
-              borderRadius: BorderRadius.circular(99),
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: colorScheme.primary,
+            AppTrendReveal(
+              trigger: summary.completionRate.hashCode,
+              child: LinearProgressIndicator(
+                key: const ValueKey('recurrence_completion_progress'),
+                value: summary.completionRate,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(99),
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                color: colorScheme.primary,
+              ),
             ),
             const SizedBox(height: 5),
             Text(

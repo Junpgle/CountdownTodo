@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../services/feature_tip_service.dart';
@@ -327,13 +328,16 @@ class _OnboardingChecklistCardState extends State<OnboardingChecklistCard> {
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
+                  child: AppAnimatedBar(
                     value: snap.progress,
-                    minHeight: 5,
-                    backgroundColor: widget.isLight
-                        ? Colors.white.withValues(alpha: 0.16)
-                        : scheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      value: animatedValue,
+                      minHeight: 5,
+                      backgroundColor: widget.isLight
+                          ? Colors.white.withValues(alpha: 0.16)
+                          : scheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(accentColor),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 10),

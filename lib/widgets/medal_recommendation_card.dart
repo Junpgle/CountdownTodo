@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../services/medal_recommendation_service.dart';
@@ -235,12 +236,15 @@ class MedalRecommendationCard extends StatelessWidget {
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: LinearProgressIndicator(
+                  child: AppAnimatedBar(
                     value: medal.progress,
-                    minHeight: 6,
-                    backgroundColor: Colors.grey[200],
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      medal.medal.color,
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      value: animatedValue,
+                      minHeight: 6,
+                      backgroundColor: Colors.grey[200],
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        medal.medal.color,
+                      ),
                     ),
                   ),
                 ),
@@ -427,13 +431,17 @@ class _MedalListDialogState extends State<MedalListDialog>
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: LinearProgressIndicator(
+                              child: AppAnimatedBar(
                                 value: medal.progress,
-                                minHeight: 8,
-                                backgroundColor: Colors.grey[200],
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  medal.medal.color,
-                                ),
+                                builder: (animatedValue) =>
+                                    LinearProgressIndicator(
+                                      value: animatedValue,
+                                      minHeight: 8,
+                                      backgroundColor: Colors.grey[200],
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        medal.medal.color,
+                                      ),
+                                    ),
                               ),
                             ),
                             const SizedBox(height: 8),

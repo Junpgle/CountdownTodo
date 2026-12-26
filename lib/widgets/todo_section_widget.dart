@@ -321,8 +321,7 @@ _calculateRecurrenceSummary({
 }
 
 abstract class _TodoSectionStateBase extends State<TodoSectionWidget>
-    with TickerProviderStateMixin, _TodoSectionContract {
-  static const _kIdleAnimation = AlwaysStoppedAnimation(0.0);
+    with _TodoSectionContract {
   bool _isWholeListExpanded = true;
   bool _isTodayExpanded = true;
   bool _isTodayManuallyExpanded = false;
@@ -335,8 +334,6 @@ abstract class _TodoSectionStateBase extends State<TodoSectionWidget>
   final GlobalKey _folderManagementButtonKey = GlobalKey();
   final GlobalKey _historicalTodosButtonKey = GlobalKey();
   final Map<String, Key> _todoDismissKeys = {};
-  final Map<String, AnimationController> _completingAnimations = {};
-  final Map<String, bool> _isCompleting = {};
   bool _inlineFolders = true;
   _TodoFolderDisplayMode _folderDisplayMode = _TodoFolderDisplayMode.inline;
   _TodoSectionViewModel? _cachedVm;

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import '../models.dart';
 import '../utils/calendar_date_math.dart';
+import 'app_motion.dart';
 
 const _teamHeatmapColorLevels = <Color>[
   Color(0xFFBBDEFB),
@@ -56,6 +57,10 @@ class _TeamHeatmapWidgetState extends State<TeamHeatmapWidget> {
     final now = DateTime.now();
     final today = CalendarDateMath.dateOnly(now);
     final weeks = (viewDays / 7).ceil();
+    final counts = List.generate(weeks * 7, (i) {
+      final day = CalendarDateMath.addDays(today, i + 1 - weeks * 7);
+      return density[_dateKey(day)] ?? 0;
+    }, growable: false);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,50 +83,47 @@ class _TeamHeatmapWidgetState extends State<TeamHeatmapWidget> {
         const SizedBox(height: 12),
         SizedBox(
           height: 90,
-          child: ListView.builder(
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            itemExtent: 16.0,
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: weeks, // 动态周数
-            itemBuilder: (context, weekIdx) {
-              return RepaintBoundary(
-                key: ValueKey<int>(weekIdx),
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Column(
-                    children: List.generate(7, (dayIdx) {
-                      final date = today.subtract(
-                        Duration(
-                          days: ((weeks - 1 - weekIdx) * 7 + (6 - dayIdx))
-                              .toInt(),
-                        ),
-                      );
-                      final count = density[_dateKey(date)] ?? 0;
-                      int intensity = 0;
-                      if (count > 0 && count <= 2) {
-                        intensity = 1;
-                      } else if (count > 2 && count <= 5) {
-                        intensity = 2;
-                      } else if (count > 5 && count <= 9) {
-                        intensity = 3;
-                      } else if (count > 9) {
-                        intensity = 4;
-                      }
+            child: AppTrendReveal(
+              trigger: Object.hash(today, viewDays, Object.hashAll(counts)),
+              child: RepaintBoundary(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: List.generate(weeks, (weekIdx) {
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: Column(
+                        children: List.generate(7, (dayIdx) {
+                          final count = counts[weekIdx * 7 + dayIdx];
+                          int intensity = 0;
+                          if (count > 0 && count <= 2) {
+                            intensity = 1;
+                          } else if (count > 2 && count <= 5) {
+                            intensity = 2;
+                          } else if (count > 5 && count <= 9) {
+                            intensity = 3;
+                          } else if (count > 9) {
+                            intensity = 4;
+                          }
 
-                      return Container(
-                        width: 10,
-                        height: 10,
-                        margin: const EdgeInsets.only(bottom: 2),
-                        decoration: BoxDecoration(
-                          color: _getHeatmapColor(intensity, isDark),
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      );
-                    }),
-                  ),
+                          return Container(
+                            width: 10,
+                            height: 10,
+                            margin: const EdgeInsets.only(bottom: 2),
+                            decoration: BoxDecoration(
+                              color: _getHeatmapColor(intensity, isDark),
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          );
+                        }),
+                      ),
+                    );
+                  }),
                 ),
-              );
-            },
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 4),

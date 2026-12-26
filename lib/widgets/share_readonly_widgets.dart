@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -1073,13 +1074,15 @@ class _ShareTodoSectionState extends State<ShareTodoSection> {
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
+              child: AppAnimatedBar(
                 value: progress,
-                minHeight: 4,
-                backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.3,
+                builder: (animatedValue) => LinearProgressIndicator(
+                  value: animatedValue,
+                  minHeight: 4,
+                  backgroundColor: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.3),
+                  color: isOverdue ? Colors.redAccent : colorScheme.primary,
                 ),
-                color: isOverdue ? Colors.redAccent : colorScheme.primary,
               ),
             ),
           ],

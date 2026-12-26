@@ -5,6 +5,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:countdown_todo/screens/settings/pages/home_layout_settings_page.dart';
 
 void main() {
+  Future<void> showMobileLayout(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const MaterialApp(home: HomeLayoutSettingsPage()));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('wide settings only show wide layout groups', (tester) async {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(
@@ -23,14 +33,7 @@ void main() {
   });
 
   testWidgets('mobile settings only show mobile layout groups', (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      const MediaQuery(
-        data: MediaQueryData(size: Size(390, 844)),
-        child: MaterialApp(home: HomeLayoutSettingsPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await showMobileLayout(tester);
     expect(find.textContaining('仅显示手机布局'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('专注'),
@@ -47,18 +50,11 @@ void main() {
   testWidgets('moving a component between groups keeps the list tree stable', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      const MediaQuery(
-        data: MediaQueryData(size: Size(390, 844)),
-        child: MaterialApp(home: HomeLayoutSettingsPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await showMobileLayout(tester);
     final moveToFocus = find.byIcon(Icons.arrow_forward_rounded).first;
 
     await tester.scrollUntilVisible(
-      moveToFocus,
+      moveToFocus.hitTestable(),
       300,
       scrollable: find.byType(Scrollable).first,
     );
@@ -70,23 +66,22 @@ void main() {
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('顶部横幅'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(ListTile, '顶部横幅'),
+        matching: find.byTooltip('移到首页'),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a component can be hidden without leaving the settings list', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues({});
-    await tester.pumpWidget(
-      const MediaQuery(
-        data: MediaQueryData(size: Size(390, 844)),
-        child: MaterialApp(home: HomeLayoutSettingsPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await showMobileLayout(tester);
 
     await tester.scrollUntilVisible(
-      find.byTooltip('隐藏组件').first,
+      find.byTooltip('隐藏组件').first.hitTestable(),
       300,
       scrollable: find.byType(Scrollable).first,
     );

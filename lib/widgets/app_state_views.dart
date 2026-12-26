@@ -16,6 +16,52 @@ class AppLoadingIndicator extends StatelessWidget {
   }
 }
 
+/// Smooth incremental reports from a running operation. The first report,
+/// reset and completion must be accurate on the frame they arrive.
+class AppOperationProgress extends StatelessWidget {
+  const AppOperationProgress({
+    super.key,
+    required this.value,
+    this.minHeight,
+    this.color,
+    this.backgroundColor,
+    this.borderRadius,
+  });
+
+  final double? value;
+  final double? minHeight;
+  final Color? color;
+  final Color? backgroundColor;
+  final BorderRadiusGeometry? borderRadius;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = value?.clamp(0.0, 1.0);
+    Widget indicator(double? displayed) => LinearProgressIndicator(
+      value: displayed,
+      semanticsValue: target == null ? null : '${(target * 100).round()}%',
+      minHeight: minHeight,
+      color: color,
+      backgroundColor: backgroundColor,
+      borderRadius: borderRadius,
+    );
+
+    if (target == null ||
+        target == 0 ||
+        target == 1 ||
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled) {
+      return indicator(target);
+    }
+    return TweenAnimationBuilder<double>(
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      tween: Tween(end: target),
+      builder: (_, progress, _) => indicator(progress),
+    );
+  }
+}
+
 class AppLoadingView extends StatelessWidget {
   final String? message;
   final EdgeInsetsGeometry padding;

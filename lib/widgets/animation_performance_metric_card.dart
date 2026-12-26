@@ -75,6 +75,8 @@ class _AnimationPerformanceMetricCardState
   double _avgRasterMs = 2.4;
   double _smoothnessPercent = 100.0;
   int _jankFrameCount = 0;
+  bool _timingsDirty = false;
+  double? _lastTargetRate;
 
   @override
   void initState() {
@@ -83,6 +85,9 @@ class _AnimationPerformanceMetricCardState
     AnimationPerformanceMonitorService.registerConsumer();
     if (widget.initialTimingsForTesting != null) {
       _recentTimings.addAll(widget.initialTimingsForTesting!);
+      if (widget.initialTimingsForTesting!.isNotEmpty) {
+        _timingsDirty = true;
+      }
     }
     try {
       SchedulerBinding.instance.addTimingsCallback(_handleTimings);
@@ -109,6 +114,9 @@ class _AnimationPerformanceMetricCardState
 
   void _handleTimings(List<FrameTiming> timings) {
     if (!mounted) return;
+    if (timings.isNotEmpty) {
+      _timingsDirty = true;
+    }
     _recentTimings.addAll(timings);
     if (_recentTimings.length > _maxFrameWindow) {
       _recentTimings.removeRange(0, _recentTimings.length - _maxFrameWindow);
@@ -133,38 +141,55 @@ class _AnimationPerformanceMetricCardState
 
   void _updateMetrics() {
     final targetRate = _detectRefreshRate();
-    final frameBudgetMs = 1000.0 / targetRate;
-
-    if (_recentTimings.isEmpty) {
-      setState(() {
-        _currentFps = targetRate;
-        _avgBuildMs = 1.6;
-        _avgRasterMs = 2.2;
-        _smoothnessPercent = 100.0;
-        _jankFrameCount = 0;
-      });
+    if (!_timingsDirty && _lastTargetRate == targetRate) {
       return;
     }
+    _timingsDirty = false;
+    _lastTargetRate = targetRate;
+    final frameBudgetMs = 1000.0 / targetRate;
 
-    double totalBuildUs = 0;
-    double totalRasterUs = 0;
-    int janks = 0;
+    final double fps;
+    final double avgBuild;
+    final double avgRaster;
+    final double smoothness;
+    final int janks;
 
-    for (final timing in _recentTimings) {
-      final buildMs = timing.buildDuration.inMicroseconds / 1000.0;
-      final rasterMs = timing.rasterDuration.inMicroseconds / 1000.0;
-      totalBuildUs += timing.buildDuration.inMicroseconds;
-      totalRasterUs += timing.rasterDuration.inMicroseconds;
-      if ((buildMs + rasterMs) > frameBudgetMs) {
-        janks++;
+    if (_recentTimings.isEmpty) {
+      fps = targetRate;
+      avgBuild = 1.6;
+      avgRaster = 2.2;
+      smoothness = 100.0;
+      janks = 0;
+    } else {
+      double totalBuildUs = 0;
+      double totalRasterUs = 0;
+      int jankCount = 0;
+
+      for (final timing in _recentTimings) {
+        final buildMs = timing.buildDuration.inMicroseconds / 1000.0;
+        final rasterMs = timing.rasterDuration.inMicroseconds / 1000.0;
+        totalBuildUs += timing.buildDuration.inMicroseconds;
+        totalRasterUs += timing.rasterDuration.inMicroseconds;
+        if ((buildMs + rasterMs) > frameBudgetMs) {
+          jankCount++;
+        }
       }
+
+      final count = _recentTimings.length;
+      avgBuild = (totalBuildUs / count) / 1000.0;
+      avgRaster = (totalRasterUs / count) / 1000.0;
+      smoothness = ((count - jankCount) / count * 100.0).clamp(0.0, 100.0);
+      fps = (targetRate * (smoothness / 100.0)).clamp(0.0, targetRate);
+      janks = jankCount;
     }
 
-    final count = _recentTimings.length;
-    final avgBuild = (totalBuildUs / count) / 1000.0;
-    final avgRaster = (totalRasterUs / count) / 1000.0;
-    final smoothness = ((count - janks) / count * 100.0).clamp(0.0, 100.0);
-    final fps = (targetRate * (smoothness / 100.0)).clamp(0.0, targetRate);
+    if (_currentFps == fps &&
+        _avgBuildMs == avgBuild &&
+        _avgRasterMs == avgRaster &&
+        _smoothnessPercent == smoothness &&
+        _jankFrameCount == janks) {
+      return;
+    }
 
     setState(() {
       _currentFps = fps;

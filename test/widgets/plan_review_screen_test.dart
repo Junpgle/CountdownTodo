@@ -5,6 +5,7 @@ import 'package:countdown_todo/screens/course_screens.dart';
 import 'package:countdown_todo/screens/plan_block_stats_screen.dart';
 import 'package:countdown_todo/services/liquid_glass_effect_service.dart';
 import 'package:countdown_todo/services/plan_review_repository.dart';
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -152,6 +153,34 @@ void main() {
     GlassPerformanceMonitor.stop();
     await f.dispose();
   });
+
+  testWidgets(
+    'The two review series grow together without moving day targets',
+    (tester) async {
+      await show(tester, size: const Size(360, 540));
+      final chart = find.byType(AppColumnGrowth);
+      double scale() => tester
+          .widget<Transform>(
+            find.descendant(of: chart, matching: find.byType(Transform)),
+          )
+          .transform
+          .entry(1, 1);
+      expect(chart, findsOneWidget);
+      expect(scale(), 0);
+      // Center the plot clear of the overlay toolbar before tapping it.
+      await Scrollable.ensureVisible(tester.element(chart), alignment: .5);
+      await tester.pump();
+      await tester.pump();
+      final dayPosition = tester.getCenter(find.text('8'));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(scale(), inExclusiveRange(0, 1));
+      expect(tester.getCenter(find.text('8')), dayPosition);
+      await tester.tapAt(tester.getCenter(chart));
+      await drain(tester);
+      expect(find.text('10/8专注明细'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('overview explains metrics and scope, no old AI label', (
     tester,
@@ -311,9 +340,11 @@ void main() {
       await show(tester);
       await tap(tester, find.text('月'));
       expect(find.text('2026年10月'), findsOneWidget);
+      expect(find.byType(AppColumnGrowth), findsOneWidget);
       await tap(tester, find.byTooltip('下一时段'));
       expect(find.text('2026年11月'), findsOneWidget);
       expect(find.text('暂无已结束规划'), findsOneWidget);
+      expect(find.byType(AppColumnGrowth), findsNothing);
       expect(find.text('0%'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     },
