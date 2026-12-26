@@ -6,21 +6,31 @@ interface IndependentCompletion {
   updated_at: number;
 }
 
+function readLocalJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
 export const SyncEngine = {
   // --- 带用户 ID 隔离的存储键 ---
 
-  getLocalTodos: (userId: number): TodoItem[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'web_todos')) || '[]'),
-  getLocalCountdowns: (userId: number): CountdownItem[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'web_countdowns')) || '[]'),
-  getLocalTodoGroups: (userId: number): TodoGroup[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'web_todo_groups')) || '[]'),
-  getLocalPlanBlocks: (userId: number): TodoPlanBlock[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'web_plan_blocks')) || '[]'),
-  getLocalTimeLogs: (userId: number): TimeLogItem[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'web_time_logs')) || '[]'),
-  getLocalPomodoroRecords: (userId: number): PomodoroRecord[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'pom_records')) || '[]'),
-  getLocalPomodoroTags: (userId: number): PomodoroTag[] => JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'pom_tags')) || '[]'),
+  getLocalTodos: (userId: number): TodoItem[] => readLocalJson<TodoItem[]>(ApiService.getUserKey(userId, 'web_todos'), []),
+  getLocalCountdowns: (userId: number): CountdownItem[] => readLocalJson<CountdownItem[]>(ApiService.getUserKey(userId, 'web_countdowns'), []),
+  getLocalTodoGroups: (userId: number): TodoGroup[] => readLocalJson<TodoGroup[]>(ApiService.getUserKey(userId, 'web_todo_groups'), []),
+  getLocalPlanBlocks: (userId: number): TodoPlanBlock[] => readLocalJson<TodoPlanBlock[]>(ApiService.getUserKey(userId, 'web_plan_blocks'), []),
+  getLocalTimeLogs: (userId: number): TimeLogItem[] => readLocalJson<TimeLogItem[]>(ApiService.getUserKey(userId, 'web_time_logs'), []),
+  getLocalPomodoroRecords: (userId: number): PomodoroRecord[] => readLocalJson<PomodoroRecord[]>(ApiService.getUserKey(userId, 'pom_records'), []),
+  getLocalPomodoroTags: (userId: number): PomodoroTag[] => readLocalJson<PomodoroTag[]>(ApiService.getUserKey(userId, 'pom_tags'), []),
   getLastSyncTime: (userId: number) => parseInt(localStorage.getItem(ApiService.getUserKey(userId, 'last_sync_time')) || '0', 10),
 
   // 🚀 独立完成状态存储 (collabType=1)
   getLocalIndependentCompletions: (userId: number): Record<string, IndependentCompletion> =>
-    JSON.parse(localStorage.getItem(ApiService.getUserKey(userId, 'independent_completions')) || '{}'),
+    readLocalJson<Record<string, IndependentCompletion>>(ApiService.getUserKey(userId, 'independent_completions'), {}),
   setLocalIndependentCompletions: (userId: number, completions: Record<string, IndependentCompletion>) =>
     localStorage.setItem(ApiService.getUserKey(userId, 'independent_completions'), JSON.stringify(completions)),
 

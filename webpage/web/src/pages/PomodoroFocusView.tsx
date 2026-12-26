@@ -143,11 +143,11 @@ export const PomodoroFocusView = ({
   useEffect(() => {
     if (!pomState) { setIsRunning(false); return; }
     setIsRunning(true);
+    if (pomState.isPaused) {
+      setRemainMs(Math.max(0, pomState.endTimeMs - (pomState.pausedAtMs || Date.now())));
+      return;
+    }
     const update = () => {
-      // 🚀 暂停状态下不更新倒计时
-      if (pomState.isPaused) {
-        return;
-      }
       const now = Date.now();
       const remain = pomState.endTimeMs - now;
       if (remain <= 0) {
@@ -162,8 +162,14 @@ export const PomodoroFocusView = ({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pomState]);
 
+  const getActualFocusSecs = (state: PomodoroState, endMs: number) => {
+    const extraPausedMs = state.isPaused && state.pausedAtMs ? Math.max(0, endMs - state.pausedAtMs) : 0;
+    const totalPausedMs = Math.max(0, (state.accumulatedMs || 0) + extraPausedMs);
+    return Math.max(0, Math.round((endMs - state.startTimeMs - totalPausedMs) / 1000));
+  };
+
   const handlePhaseEnd = (state: PomodoroState) => {
-    const actualSecs = Math.round((state.endTimeMs - state.startTimeMs) / 1000);
+    const actualSecs = getActualFocusSecs(state, state.endTimeMs);
     if (state.phase === 'focus') {
       // Upload record then show completion dialog
       uploadRecord({
@@ -255,13 +261,14 @@ export const PomodoroFocusView = ({
   const stopSession = () => {
     if (!pomState) return;
     if (!window.confirm('确定要放弃当前番茄钟吗？')) return;
-    const actualSecs = Math.round((Date.now() - pomState.startTimeMs) / 1000);
+    const nowMs = Date.now();
+    const actualSecs = getActualFocusSecs(pomState, nowMs);
     if (pomState.phase === 'focus' && actualSecs > 60) {
       uploadRecord({
         uuid: pomState.recordUuid,
         todo_uuid: pomState.todoUuid,
         start_time: pomState.startTimeMs,
-        end_time: Date.now(),
+        end_time: nowMs,
         planned_duration: settings.focusDuration,
         actual_duration: actualSecs,
         status: 'interrupted',
@@ -272,18 +279,18 @@ export const PomodoroFocusView = ({
       action: 'STOP',
       session_uuid: pomState.recordUuid,
       todo_uuid: pomState.todoUuid,
-      timestamp: Date.now(),
+      timestamp: nowMs,
     });
     savePomodoroState(userId, null);
     setPomState(null);
     setIsRunning(false);
   };
 
-  // 🚀 新增：暂停专注
+  // 🚀 新增：暂停专注（accumulatedMs 与 Flutter / 后端协议对齐，表示累计已暂停毫秒数）
   const pauseFocus = () => {
     if (!pomState || pomState.phase !== 'focus' || pomState.isPaused) return;
     const nowMs = Date.now();
-    const accumulatedMs = (pomState.accumulatedMs || 0) + (nowMs - (pomState.pauseStartMs || pomState.startTimeMs));
+    const accumulatedMs = Math.max(0, pomState.accumulatedMs || 0);
     const updatedState: PomodoroState = {
       ...pomState,
       isPaused: true,
@@ -308,36 +315,39 @@ export const PomodoroFocusView = ({
   const resumeFocus = () => {
     if (!pomState || !pomState.isPaused) return;
     const nowMs = Date.now();
-    const pausedDuration = nowMs - (pomState.pausedAtMs || nowMs);
+    const pausedDuration = Math.max(0, nowMs - (pomState.pausedAtMs || nowMs));
+    const accumulatedMs = Math.max(0, pomState.accumulatedMs || 0) + pausedDuration;
     const newEndTimeMs = pomState.endTimeMs + pausedDuration;
     const updatedState: PomodoroState = {
       ...pomState,
       isPaused: false,
       pausedAtMs: undefined,
       pauseStartMs: undefined,
+      accumulatedMs,
       endTimeMs: newEndTimeMs,
     };
     savePomodoroState(userId, updatedState);
     setPomState(updatedState);
-    setRemainMs(newEndTimeMs - nowMs);
+    setRemainMs(Math.max(0, newEndTimeMs - nowMs));
 
     WsService.getInstance().send({
       action: 'RESUME',
       session_uuid: pomState.recordUuid,
       target_end_ms: newEndTimeMs,
-      accumulatedMs: pomState.accumulatedMs || 0,
+      accumulatedMs,
       timestamp: nowMs,
     });
   };
 
   const handleSwitchTask = () => {
     if (!pomState || !switchTargetUuid) return;
-    const actualSecs = Math.round((Date.now() - pomState.startTimeMs) / 1000);
+    const nowMs = Date.now();
+    const actualSecs = getActualFocusSecs(pomState, nowMs);
     uploadRecord({
       uuid: pomState.recordUuid,
       todo_uuid: pomState.todoUuid,
       start_time: pomState.startTimeMs,
-      end_time: Date.now(),
+      end_time: nowMs,
       planned_duration: settings.focusDuration,
       actual_duration: actualSecs,
       status: 'switched',
@@ -347,7 +357,7 @@ export const PomodoroFocusView = ({
       action: 'SWITCH',
       session_uuid: pomState.recordUuid,
       todo_uuid: switchTargetUuid,
-      timestamp: Date.now(),
+      timestamp: nowMs,
     });
     setShowSwitchDialog(false);
     startFocus(switchTargetUuid, pomState.tagUuids, pomState.loopIndex);
@@ -429,7 +439,7 @@ export const PomodoroFocusView = ({
     try {
       const tag = tags.find(t => t.uuid === uuid);
       if (!tag) return;
-      const fullTag = { ...tag, is_deleted: 1, version: 2, updated_at: Date.now() };
+      const fullTag = { ...tag, is_deleted: 1, version: (tag.version || 1) + 1, updated_at: Date.now() };
       await ApiService.request('/api/pomodoro/tags', {
         method: 'POST',
         body: JSON.stringify({ tags: [fullTag] }),
@@ -462,8 +472,9 @@ export const PomodoroFocusView = ({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
+  const todoByUuid = useMemo(() => new Map(todos.map(t => [t.uuid, t])), [todos]);
   const activeTodosForPom = todos.filter(t => !t.is_completed && !t.is_deleted);
-  const currentTodo = pomState?.todoUuid ? todos.find(t => t.uuid === pomState.todoUuid) : null;
+  const currentTodo = pomState?.todoUuid ? todoByUuid.get(pomState.todoUuid) ?? null : null;
 
   const totalPhaseSecs = pomState
     ? (pomState.phase === 'focus' ? settings.focusDuration : settings.restDuration)
@@ -793,7 +804,7 @@ export const PomodoroFocusView = ({
                 </div>
               ) : (
                 filteredRecords.map(record => {
-                  const todo = todos.find(t => t.uuid === record.todo_uuid);
+                  const todo = record.todo_uuid ? todoByUuid.get(record.todo_uuid) : undefined;
                   const isCompleted = record.status === 'completed';
                   return (
                     <div key={record.uuid} className="flex items-center justify-between p-3 border border-slate-100 rounded-xl hover:border-amber-200 transition group">
@@ -927,7 +938,7 @@ export const PomodoroFocusView = ({
               </div>
             ) : (
               <button
-                onClick={() => { setShowCompleteDialog(false); if (completedPhase === 'rest') startFocus(selectedTodoUuid, selectedTagUuids); }}
+                onClick={() => { setShowCompleteDialog(false); if (completedPhase === 'rest') startFocus(completedTodoUuid ?? selectedTodoUuid, selectedTagUuids, completedLoopIndex); }}
                 className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-2xl transition shadow-lg shadow-indigo-500/30"
               >
                 {completedPhase === 'rest' ? '🚀 开始下一轮专注' : '好的，继续'}
