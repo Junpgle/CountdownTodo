@@ -172,6 +172,7 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomPadding = financeBottomContentPaddingFor(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -227,27 +228,27 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
             ),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) {
-                  return AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, child) {
-                      if (animation.value <= 0.001) {
-                        return const SizedBox.shrink();
-                      }
-                      if (animation.value >= 0.999) {
-                        return child!;
-                      }
-                      return FadeTransition(
-                        opacity: animation,
-                        child: RepaintBoundary(child: child),
-                      );
-                    },
-                  );
-                },
+                // Only the latest outgoing mode can coexist with the current
+                // report. Older copies reuse the same action GlobalKeys.
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!reduced && previous.isNotEmpty) previous.last,
+                    ?current,
+                  ],
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    child: RepaintBoundary(child: child),
+                  ),
+                ),
                 child: _mode == _FinanceOverviewMode.calendar
                     ? KeyedSubtree(
                         key: const ValueKey('finance-overview-calendar-view'),

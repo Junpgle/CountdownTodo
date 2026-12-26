@@ -159,11 +159,28 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
                         },
                         child: RepaintBoundary(
                           child: CustomPaint(
-                            size: Size(constraints.maxWidth, 148),
                             painter: _FinanceCumulativeBalanceTrendPainter(
                               points: points,
                               selectedIndex: selectedIndex,
                               colorScheme: colorScheme,
+                              paintAxes: true,
+                            ),
+                            child: AppTrendReveal(
+                              trigger: Object.hashAll(
+                                points.map((p) => (p.month, p.balanceMinor)),
+                              ),
+                              child: RepaintBoundary(
+                                child: CustomPaint(
+                                  size: Size(constraints.maxWidth, 148),
+                                  painter:
+                                      _FinanceCumulativeBalanceTrendPainter(
+                                        points: points,
+                                        selectedIndex: selectedIndex,
+                                        colorScheme: colorScheme,
+                                        paintAxes: false,
+                                      ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -775,6 +792,7 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
       return _buildBarChart(
         context,
         colorScheme,
+        periodStart: period.from,
         values: values,
         labels: [
           for (var hour = 0; hour < values.length; hour++)
@@ -806,6 +824,7 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
       return _buildBarChart(
         context,
         colorScheme,
+        periodStart: period.from,
         values: values,
         labels: [
           for (var index = 0; index < values.length; index++) '${index + 1}',
@@ -838,6 +857,7 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
     return _buildBarChart(
       context,
       colorScheme,
+      periodStart: period.from,
       values: values,
       labels: [for (final date in dates) _formatFinanceChartDayLabel(date)],
       tooltips: [
@@ -867,6 +887,7 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
   Widget _buildBarChart(
     BuildContext context,
     ColorScheme colorScheme, {
+    required DateTime periodStart,
     required List<int> values,
     required List<String> labels,
     required List<String> tooltips,
@@ -893,6 +914,30 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
         : hasPositive
         ? plotHeight
         : 0.0;
+    Widget buildBar(int index) {
+      final value = values[index];
+      final space = value < 0 ? plotHeight - baseline : baseline;
+      final bar = Container(
+        width: 12,
+        height: value == 0
+            ? 2
+            : (value.abs() / maxMagnitude * space)
+                  .clamp(2.0, plotHeight)
+                  .toDouble(),
+        decoration: BoxDecoration(
+          color: value < 0 ? colorScheme.primary : colorScheme.error,
+          borderRadius: BorderRadius.circular(6),
+        ),
+      );
+      // Empty slots are baseline markers, not data bars.
+      if (value == 0) return bar;
+      return AppColumnGrowth(
+        trigger: Object.hash(periodStart, _view, value, maxMagnitude, baseline),
+        downward: value < 0,
+        child: bar,
+      );
+    }
+
     return SizedBox(
       height: 142,
       child: SingleChildScrollView(
@@ -936,23 +981,7 @@ extension _FinanceOverviewChartsExt on _FinanceOverviewPanelState {
                               child: Tooltip(
                                 message: tooltips[index],
                                 preferBelow: false,
-                                child: Container(
-                                  width: 12,
-                                  height: values[index] == 0
-                                      ? 2
-                                      : ((values[index].abs() / maxMagnitude) *
-                                                (values[index] < 0
-                                                    ? plotHeight - baseline
-                                                    : baseline))
-                                            .clamp(2, plotHeight)
-                                            .toDouble(),
-                                  decoration: BoxDecoration(
-                                    color: values[index] < 0
-                                        ? colorScheme.primary
-                                        : colorScheme.error,
-                                    borderRadius: BorderRadius.circular(6),
-                                  ),
-                                ),
+                                child: buildBar(index),
                               ),
                             ),
                           ],

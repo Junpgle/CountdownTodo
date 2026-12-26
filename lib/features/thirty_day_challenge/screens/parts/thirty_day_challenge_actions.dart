@@ -779,6 +779,11 @@ extension _ThirtyDayChallengeActionsExt on _ThirtyDayChallengeScreenState {
         .clamp(0, state.tasks.length - 1)
         .toInt();
     if (nextIndex == _currentIndex) return;
+    if (!_pageController.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(nextIndex);
+      return;
+    }
     await _pageController.animateToPage(
       nextIndex,
       duration: const Duration(milliseconds: 420),

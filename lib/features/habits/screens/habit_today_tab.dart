@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/app_motion.dart';
 import '../../../utils/page_transitions.dart';
 import '../../../utils/app_image_filters.dart';
 import '../../../utils/app_dialogs.dart';
@@ -546,20 +547,22 @@ class _HabitTodayTabState extends State<HabitTodayTab> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    CircularProgressIndicator(
-                      value: planned == 0 ? 0 : met / planned,
-                      strokeWidth: 8,
-                      strokeCap: StrokeCap.round,
-                      backgroundColor: colorScheme.onSurface.withValues(
-                        alpha: 0.1,
+                    AppAnimatedBar(
+                      value: met / planned,
+                      builder: (progress) => CircularProgressIndicator(
+                        value: progress,
+                        semanticsValue: '${(met / planned * 100).round()}%',
+                        strokeWidth: 8,
+                        strokeCap: StrokeCap.round,
+                        backgroundColor: colorScheme.onSurface.withValues(
+                          alpha: 0.1,
+                        ),
+                        valueColor: AlwaysStoppedAnimation(colorScheme.primary),
                       ),
-                      valueColor: AlwaysStoppedAnimation(colorScheme.primary),
                     ),
                     Center(
-                      child: Text(
-                        planned == 0
-                            ? '0%'
-                            : '${(met / planned * 100).round()}%',
+                      child: AppMetricText(
+                        '${(met / planned * 100).round()}%',
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models/finance_models.dart';
@@ -861,12 +862,15 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
             style: TextStyle(color: foreground),
           ),
           const SizedBox(height: 20),
-          LinearProgressIndicator(
+          AppAnimatedBar(
             value: progress,
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
-            color: foreground,
-            backgroundColor: foreground.withValues(alpha: 0.14),
+            builder: (animatedValue) => LinearProgressIndicator(
+              value: animatedValue,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              color: foreground,
+              backgroundColor: foreground.withValues(alpha: 0.14),
+            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -981,12 +985,15 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
           ),
           if (!budget.isPaymentMethod) ...[
             const SizedBox(height: 18),
-            LinearProgressIndicator(
+            AppAnimatedBar(
               value: progress,
-              minHeight: 7,
-              borderRadius: BorderRadius.circular(8),
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: progressColor,
+              builder: (animatedValue) => LinearProgressIndicator(
+                value: animatedValue,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(8),
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                color: progressColor,
+              ),
             ),
           ],
           const SizedBox(height: 12),

@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models/journal_entry.dart';
@@ -493,11 +494,14 @@ class _Timeline extends StatelessWidget {
                 ),
                 itemBuilder: (_, gridIndex) {
                   final entry = group.value[gridIndex];
-                  return _JournalCard(
+                  return AppEntrance(
                     key: ValueKey<String>(entry.id),
-                    entry: entry,
-                    accountId: accountId,
-                    onTap: () => onTap(entry),
+                    index: gridIndex < 6 ? gridIndex : 0,
+                    child: _JournalCard(
+                      entry: entry,
+                      accountId: accountId,
+                      onTap: () => onTap(entry),
+                    ),
                   );
                 },
               ),
@@ -510,11 +514,14 @@ class _Timeline extends StatelessWidget {
                 separatorBuilder: (_, _) => const SizedBox(height: 14),
                 itemBuilder: (_, idx) {
                   final entry = group.value[idx];
-                  return _JournalCard(
+                  return AppEntrance(
                     key: ValueKey<String>(entry.id),
-                    entry: entry,
-                    accountId: accountId,
-                    onTap: () => onTap(entry),
+                    index: idx < 6 ? idx : 0,
+                    child: _JournalCard(
+                      entry: entry,
+                      accountId: accountId,
+                      onTap: () => onTap(entry),
+                    ),
                   );
                 },
               ),
@@ -579,11 +586,14 @@ class _PhotoWall extends StatelessWidget {
         mainAxisSpacing: 12,
         childAspectRatio: isWide ? 0.92 : 0.82,
       ),
-      itemBuilder: (_, index) => _PhotoWallCard(
+      itemBuilder: (_, index) => AppEntrance(
         key: ValueKey<String>(entries[index].id),
-        entry: entries[index],
-        accountId: accountId,
-        onTap: () => onTap(entries[index]),
+        index: index < 6 ? index : 0,
+        child: _PhotoWallCard(
+          entry: entries[index],
+          accountId: accountId,
+          onTap: () => onTap(entries[index]),
+        ),
       ),
     );
   }
@@ -597,7 +607,6 @@ class _JournalCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _JournalCard({
-    super.key,
     required this.entry,
     required this.accountId,
     required this.onTap,
@@ -711,7 +720,6 @@ class _PhotoWallCard extends StatelessWidget {
   final VoidCallback onTap;
 
   const _PhotoWallCard({
-    super.key,
     required this.entry,
     required this.accountId,
     required this.onTap,

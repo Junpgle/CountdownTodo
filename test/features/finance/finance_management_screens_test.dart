@@ -4482,9 +4482,9 @@ void main() {
       amountMinor: 3200,
       categoryUuid: 'deleted-overview-category',
       transactionDate: dateKey(now),
+      occurredAt: now.millisecondsSinceEpoch,
       merchant: '保留分类关联的历史支出',
     );
-
     await _pump(
       tester,
       Scaffold(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../utils/page_transitions.dart';
@@ -758,11 +759,14 @@ class _ChallengeCenterScreenState extends State<ChallengeCenterScreen> {
                     const SizedBox(height: 9),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
+                      child: AppAnimatedBar(
                         value: progress,
-                        minHeight: 10,
-                        color: foreground,
-                        backgroundColor: foreground.withValues(alpha: 0.16),
+                        builder: (animatedValue) => LinearProgressIndicator(
+                          value: animatedValue,
+                          minHeight: 10,
+                          color: foreground,
+                          backgroundColor: foreground.withValues(alpha: 0.16),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 16),

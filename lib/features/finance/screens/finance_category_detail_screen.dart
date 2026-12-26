@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../utils/app_platform.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/floating_glass_control.dart';
 import '../models/finance_models.dart';
 import '../services/finance_repository.dart';
@@ -65,17 +66,13 @@ class FinanceCategoryDetailScreen extends StatefulWidget {
 
 class _FinanceCategoryDetailScreenState
     extends State<FinanceCategoryDetailScreen>
-    with
-        SingleTickerProviderStateMixin,
-        FinanceRevisionRefreshMixin<FinanceCategoryDetailScreen> {
+    with FinanceRevisionRefreshMixin<FinanceCategoryDetailScreen> {
   final Map<String, GlobalKey> _itemSourceKeys = {};
   final Map<String, GlobalKey> _billSourceKeys = {};
   bool _openingCategoryLedger = false;
   bool _openingBillDetail = false;
   String? _expandedCategoryUuid;
   String? _selectedCategoryUuid;
-  late final AnimationController _donutAnimationController;
-  late final Animation<double> _donutAnimation;
   late List<FinanceTransaction> _transactions;
   late Map<String, FinanceCategory> _categories;
   Map<String, FinanceCategory>? _categoryRootCacheSource;
@@ -103,14 +100,6 @@ class _FinanceCategoryDetailScreenState
     super.initState();
     _transactions = widget.transactions;
     _categories = widget.categories;
-    _donutAnimationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 480),
-    );
-    _donutAnimation = _donutAnimationController.drive(
-      CurveTween(curve: Curves.easeOutCubic),
-    );
-    _donutAnimationController.forward();
     startListeningToFinanceRevision();
     unawaited(_reloadPeriodData());
   }
@@ -124,7 +113,6 @@ class _FinanceCategoryDetailScreenState
     if (periodChanged || oldWidget.categoryType != widget.categoryType) {
       _selectedCategoryUuid = null;
       _expandedCategoryUuid = null;
-      _donutAnimationController.forward(from: 0.0);
     }
     if (periodChanged) {
       _upcomingTransactionTimer?.cancel();
@@ -141,7 +129,6 @@ class _FinanceCategoryDetailScreenState
 
   @override
   void dispose() {
-    _donutAnimationController.dispose();
     _upcomingTransactionTimer?.cancel();
     super.dispose();
   }
@@ -196,7 +183,6 @@ class _FinanceCategoryDetailScreenState
         _categories = nextCategories;
         _selectedCategoryUuid = null;
       });
-      _donutAnimationController.forward(from: 0.0);
     } catch (error) {
       if (!mounted) return;
       debugPrint('刷新${_isIncome ? '收入' : '支出'}分类详情失败：$error');
@@ -545,24 +531,35 @@ class _FinanceCategoryDetailScreenState
                     if (hasSubcategories &&
                         slices.length >= 2 &&
                         total > 0) ...[
-                      FinanceCategoryDonutChart(
-                        slices: slices,
-                        total: total,
-                        donutSize: donutSize,
-                        sweepAnimation: _donutAnimation,
-                        colorScheme: colorScheme,
-                        selectedCategoryUuid: _selectedCategoryUuid,
-                        onSelectCategory: (uuid) =>
-                            setState(() => _selectedCategoryUuid = uuid),
-                        totalTitle: _isIncome
-                            ? (isPlanned ? '计划小类收入' : '小类收入')
-                            : (isPlanned ? '计划小类支出' : '小类净支出'),
-                        countLabel: '共 ${items.length} 项小类',
-                        totalContentKey: 'subcategory-total',
-                        largeRadiusInset: 18.0,
-                        totalTitleFontWeight: FontWeight.w600,
-                        countLabelColor: colorScheme.onSurfaceVariant
-                            .withValues(alpha: 0.8),
+                      AppChartReveal(
+                        trigger: Object.hash(
+                          widget.periodStart,
+                          widget.periodEnd,
+                          widget.rootCategoryUuid,
+                          widget.categoryType,
+                          Object.hashAll(
+                            slices.map((s) => (s.categoryUuid, s.value)),
+                          ),
+                        ),
+                        builder: (sweep) => FinanceCategoryDonutChart(
+                          slices: slices,
+                          total: total,
+                          donutSize: donutSize,
+                          sweepAnimation: sweep,
+                          colorScheme: colorScheme,
+                          selectedCategoryUuid: _selectedCategoryUuid,
+                          onSelectCategory: (uuid) =>
+                              setState(() => _selectedCategoryUuid = uuid),
+                          totalTitle: _isIncome
+                              ? (isPlanned ? '计划小类收入' : '小类收入')
+                              : (isPlanned ? '计划小类支出' : '小类净支出'),
+                          countLabel: '共 ${items.length} 项小类',
+                          totalContentKey: 'subcategory-total',
+                          largeRadiusInset: 18.0,
+                          totalTitleFontWeight: FontWeight.w600,
+                          countLabelColor: colorScheme.onSurfaceVariant
+                              .withValues(alpha: 0.8),
+                        ),
                       ),
                       const Divider(height: 14),
                     ],
@@ -820,7 +817,9 @@ class _FinanceCategoryDetailScreenState
         ? _transactionsForItem(item)
         : const <FinanceTransaction>[];
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       curve: Curves.easeInOut,
       alignment: Alignment.topCenter,
       child: !expanded

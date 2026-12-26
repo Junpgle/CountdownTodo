@@ -42,6 +42,49 @@ void main() {
         previousVisibilityInterval;
   });
 
+  testWidgets('已完成的静态印章不发送完成事件，中断后不补播', (tester) async {
+    var completed = 0;
+    Future<void> stamp(bool animate, {bool reduced = false}) =>
+      tester.pumpWidget(MaterialApp(home: MediaQuery(
+        data: MediaQueryData(disableAnimations:reduced),
+        child: Scaffold(body:HabitStampBadge(animate:animate,onAnimationComplete:()=>completed++))
+      )));
+    await stamp(false);
+    expect(completed,0);
+    expect(tester.hasRunningAnimations,isFalse);
+    await stamp(true);
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(tester.hasRunningAnimations,isTrue);
+    await stamp(true,reduced:true);
+    expect(tester.hasRunningAnimations,isFalse);
+    await stamp(true);
+    await tester.pumpAndSettle();
+    expect(completed,0);
+    await stamp(false);
+    await stamp(true);
+    await tester.pumpAndSettle();
+    expect(completed,1);
+  });
+
+  testWidgets('关闭动画时习惯直接显示完成水印和状态，重新启用不会补播', (tester) async {
+    Future<void> show(bool met, bool reduce) => tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data:MediaQueryData(disableAnimations:reduce),
+        child:Scaffold(body:_buildCard(goal,rule,met:met)),
+      ),
+    ));
+    await show(false,true);
+    await show(true,true);
+    await tester.pump();
+    expect(_stamp(tester).animate,isFalse);
+    expect(find.text('已达成'),findsOneWidget);
+    expect(find.text('进行中'),findsNothing);
+    await show(true,false);
+    await tester.pump(const Duration(milliseconds: 320));
+    expect(_stamp(tester).animate,isFalse);
+    expect(tester.hasRunningAnimations,isFalse);
+  });
+
   testWidgets('hidden-tab completion waits until the card is visible', (
     tester,
   ) async {

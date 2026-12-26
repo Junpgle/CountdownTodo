@@ -36,24 +36,8 @@ class _FinanceUnifiedCategoryCard extends StatefulWidget {
 }
 
 class _FinanceUnifiedCategoryCardState
-    extends State<_FinanceUnifiedCategoryCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _animationController;
-  late final Animation<double> _animation;
+    extends State<_FinanceUnifiedCategoryCard> {
   String? _selectedCategoryUuid;
-
-  @override
-  void initState() {
-    super.initState();
-    _animationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 480),
-    );
-    _animation = _animationController.drive(
-      CurveTween(curve: Curves.easeOutCubic),
-    );
-    _animationController.forward();
-  }
 
   @override
   void didUpdateWidget(covariant _FinanceUnifiedCategoryCard oldWidget) {
@@ -63,14 +47,7 @@ class _FinanceUnifiedCategoryCardState
         oldWidget.view != widget.view ||
         oldWidget.categoryType != widget.categoryType) {
       _selectedCategoryUuid = null;
-      _animationController.forward(from: 0.0);
     }
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
   }
 
   Color _categoryShareColor(
@@ -157,22 +134,33 @@ class _FinanceUnifiedCategoryCardState
                         : (widget.period.isPlanned
                               ? '计划支出占比：$semanticSummary'
                               : '各类别支出占比：$semanticSummary'),
-                    child: FinanceCategoryDonutChart(
-                      slices: slices,
-                      total: total,
-                      donutSize: donutSize,
-                      sweepAnimation: _animation,
-                      colorScheme: colorScheme,
-                      selectedCategoryUuid: _selectedCategoryUuid,
-                      onSelectCategory: (uuid) =>
-                          setState(() => _selectedCategoryUuid = uuid),
-                      totalTitle: isIncome
-                          ? (widget.period.isPlanned ? '计划总收入' : '总收入')
-                          : (widget.period.isPlanned ? '计划总额' : '总净支出'),
-                      countLabel: '共 ${slices.length} 项分类',
-                      totalContentKey:
-                          '${widget.categoryType.name}-total-overview',
-                      selectedKeyPrefix: '${widget.categoryType.name}-',
+                    child: AppChartReveal(
+                      trigger: Object.hash(
+                        widget.period.from,
+                        widget.period.to,
+                        widget.view,
+                        widget.categoryType,
+                        Object.hashAll(
+                          slices.map((s) => (s.categoryUuid, s.value)),
+                        ),
+                      ),
+                      builder: (sweep) => FinanceCategoryDonutChart(
+                        slices: slices,
+                        total: total,
+                        donutSize: donutSize,
+                        sweepAnimation: sweep,
+                        colorScheme: colorScheme,
+                        selectedCategoryUuid: _selectedCategoryUuid,
+                        onSelectCategory: (uuid) =>
+                            setState(() => _selectedCategoryUuid = uuid),
+                        totalTitle: isIncome
+                            ? (widget.period.isPlanned ? '计划总收入' : '总收入')
+                            : (widget.period.isPlanned ? '计划总额' : '总净支出'),
+                        countLabel: '共 ${slices.length} 项分类',
+                        totalContentKey:
+                            '${widget.categoryType.name}-total-overview',
+                        selectedKeyPrefix: '${widget.categoryType.name}-',
+                      ),
                     ),
                   )
                 : const SizedBox.shrink();
@@ -288,7 +276,9 @@ class _FinanceUnifiedCategoryCardState
       button: true,
       label: isIncome ? '查看$categoryLabel收入详情' : '查看$categoryLabel支出详情',
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
         margin: const EdgeInsets.symmetric(vertical: 1.5),
         decoration: BoxDecoration(
