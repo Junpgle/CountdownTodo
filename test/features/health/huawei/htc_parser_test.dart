@@ -42,6 +42,92 @@ void main() {
       expect(r['dream_sleep_minutes'], 106);
       expect(r['wakeup_count'], 1);
       expect(r['start_time'], isA<String>());
+      expect(r['is_nap'], isFalse);
+      expect(r.containsKey('fragments'), isFalse);
+    });
+
+    test('parses sleep fragments and distinguishes naps from overnight sleep', () {
+      final raw = {
+        'healthRecords': [
+          {
+            'id': 'sleep-night-frag',
+            'startTime': 1766419200000000000,
+            'endTime': 1766448000000000000,
+            'value': [
+              {'fieldName': 'all_sleep_time', 'integerValue': 470},
+              {'fieldName': 'sleep_score', 'integerValue': 88},
+            ],
+            'subData': {
+              'com.huawei.continuous.sleep.fragment': {
+                'samplePoints': [
+                  {
+                    'startTime': 1766422800000000000,
+                    'endTime': 1766426400000000000,
+                    'value': [
+                      {'fieldName': 'sleep_state', 'integerValue': 3},
+                    ],
+                  },
+                  {
+                    'startTime': 1766419200000000000,
+                    'endTime': 1766422800000000000,
+                    'value': [
+                      {'fieldName': 'sleep_state', 'integerValue': 1},
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+          {
+            'id': 'sleep-nap-frag',
+            'startTime': 1766466000000000000,
+            'endTime': 1766467500000000000,
+            'value': [
+              {'fieldName': 'all_sleep_time', 'integerValue': 25},
+            ],
+            'subData': {
+              'com.huawei.continuous.sleep.fragment': {
+                'samplePoints': [
+                  {
+                    'startTime': 1766466000000000000,
+                    'endTime': 1766467500000000000,
+                    'value': [
+                      {'fieldName': 'sleep_state', 'integerValue': 5},
+                    ],
+                  },
+                  // Invalid interval (end <= start) must be skipped
+                  {
+                    'startTime': 1766467500000000000,
+                    'endTime': 1766467500000000000,
+                    'value': [
+                      {'fieldName': 'sleep_state', 'integerValue': 1},
+                    ],
+                  },
+                ],
+              },
+            },
+          },
+        ],
+      };
+
+      final rows = HtcParser.parseSleepRecords(raw);
+      expect(rows.length, 2);
+
+      final night = rows.first;
+      expect(night['record_id'], 'sleep-night-frag');
+      expect(night['is_nap'], isFalse);
+      final nightFrags = night['fragments'] as List<Map<String, dynamic>>;
+      expect(nightFrags.length, 2);
+      // Sorted ascending by start_time
+      expect(nightFrags.first['state'], 1);
+      expect(nightFrags.last['state'], 3);
+
+      final nap = rows.last;
+      expect(nap['record_id'], 'sleep-nap-frag');
+      expect(nap['is_nap'], isTrue);
+      final napFrags = nap['fragments'] as List<Map<String, dynamic>>;
+      expect(napFrags.length, 1);
+      expect(napFrags.first['state'], 5);
     });
 
     test('parses resting HR and HRV with baseline', () {

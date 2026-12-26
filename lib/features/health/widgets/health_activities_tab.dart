@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../utils/app_dialogs.dart';
 import '../../../utils/time_utils.dart';
 import '../../../widgets/app_sheet_widgets.dart';
@@ -66,7 +68,9 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
         final today = DateTime(now.year, now.month, now.day);
         final monday = today.subtract(Duration(days: today.weekday - 1));
         final start = monday.add(Duration(days: _offset * 7));
-        final end = start.add(const Duration(days: 6, hours: 23, minutes: 59, seconds: 59));
+        final end = start.add(
+          const Duration(days: 6, hours: 23, minutes: 59, seconds: 59),
+        );
         return (
           start,
           end,
@@ -113,10 +117,7 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
       0,
       (s, a) => s + (a.effectiveLoad ?? 0),
     );
-    final totalAscent = filtered.fold<double>(
-      0,
-      (s, a) => s + (a.ascent ?? 0),
-    );
+    final totalAscent = filtered.fold<double>(0, (s, a) => s + (a.ascent ?? 0));
     final avgPace = totalDistKm > 0 && totalActiveMs > 0
         ? (totalActiveMs / 1000.0) / totalDistKm
         : null;
@@ -198,7 +199,10 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
                         IconButton.outlined(
                           visualDensity: VisualDensity.compact,
                           onPressed: () => setState(() => _offset -= 1),
-                          icon: const Icon(Icons.chevron_left_rounded, size: 18),
+                          icon: const Icon(
+                            Icons.chevron_left_rounded,
+                            size: 18,
+                          ),
                           tooltip: '上一周期',
                         ),
                         IconButton.outlined(
@@ -224,6 +228,7 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
               ),
               const SizedBox(height: 14),
               HealthGlassCard(
+                entranceIndex: 0,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -238,7 +243,10 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
                       spacing: 20,
                       runSpacing: 10,
                       children: [
-                        _PeriodMetric('总距离', '${totalDistKm.toStringAsFixed(2)} km'),
+                        _PeriodMetric(
+                          '总距离',
+                          '${totalDistKm.toStringAsFixed(2)} km',
+                        ),
                         _PeriodMetric(
                           '总时间',
                           formatHealthDurationClock(
@@ -255,6 +263,7 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
                     ),
                     const SizedBox(height: 14),
                     HealthBarChart(
+                      key: ValueKey((_period, _runningOnly)),
                       points: barPoints,
                       color: palette.orange,
                       height: 150,
@@ -264,6 +273,7 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
               ),
               const SizedBox(height: 12),
               HealthGlassCard(
+                entranceIndex: 1,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -335,15 +345,20 @@ class _HealthActivitiesTabState extends State<HealthActivitiesTab> {
               flex: 4,
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
-            16,
-            widget.topPadding,
-            16,
-            widget.bottomPadding,
-          ),
-                child: _ActivityDetailPanel(
-                  activity: selected,
-                  palette: palette,
-                  onClose: () => setState(() => _selectedId = null),
+                  16,
+                  widget.topPadding,
+                  16,
+                  widget.bottomPadding,
+                ),
+                child: AppEntrance(
+                  key: ValueKey(selected.activityId),
+                  card: false,
+                  offset: const Offset(24, 0),
+                  child: _ActivityDetailPanel(
+                    activity: selected,
+                    palette: palette,
+                    onClose: () => setState(() => _selectedId = null),
+                  ),
                 ),
               ),
             ),
@@ -414,12 +429,11 @@ class _PeriodMetric extends StatelessWidget {
       children: [
         Text(
           label,
-          style: Theme.of(
-            context,
-          ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 2),
-        Text(
+        AppMetricText(
           value,
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w800,
@@ -448,88 +462,100 @@ class _ActivityListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final dt = activity.startDateTime;
-    final pace = activity.avgPace ??
+    final pace =
+        activity.avgPace ??
         (activity.distanceKm > 0 && (activity.activeTimeMs ?? 0) > 0
             ? (activity.activeTimeMs! / 1000.0) / activity.distanceKm
             : null);
 
-    return Material(
-      color: selected
-          ? cs.primaryContainer.withValues(alpha: 0.35)
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: palette.orange.withValues(alpha: 0.16),
-                  shape: BoxShape.circle,
+    return AnimatedContainer(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 320),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(14),
+        color: selected
+            ? cs.primaryContainer.withValues(alpha: 0.35)
+            : Colors.transparent,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: palette.orange.withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.directions_run_rounded,
+                    size: 18,
+                    color: palette.orange,
+                  ),
                 ),
-                child: Icon(
-                  Icons.directions_run_rounded,
-                  size: 18,
-                  color: palette.orange,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        activity.activityTypeLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      if (dt != null)
+                        Text(
+                          AppTimeFormats.compactDateTime(dt),
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(
+                                color: cs.onSurfaceVariant,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      activity.activityTypeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      '${activity.distanceKm.toStringAsFixed(2)} km',
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                    if (dt != null)
-                      Text(
-                        AppTimeFormats.compactDateTime(dt),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
+                    Text(
+                      '${formatHealthDurationClock(activity.duration)} · ${formatHealthPace(pace)}',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    '${activity.distanceKm.toStringAsFixed(2)} km',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  Text(
-                    '${formatHealthDurationClock(activity.duration)} · ${formatHealthPace(pace)}',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
+                if (activity.effectiveLoad != null) ...[
+                  const SizedBox(width: 8),
+                  HealthPill(
+                    text: '负荷 ${activity.effectiveLoad!.round()}',
+                    color: palette.orange,
                   ),
                 ],
-              ),
-              if (activity.effectiveLoad != null) ...[
-                const SizedBox(width: 8),
-                HealthPill(
-                  text: '负荷 ${activity.effectiveLoad!.round()}',
-                  color: palette.orange,
-                ),
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -553,7 +579,8 @@ class _ActivityDetailPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final pace = activity.avgPace ??
+    final pace =
+        activity.avgPace ??
         (activity.distanceKm > 0 && (activity.activeTimeMs ?? 0) > 0
             ? (activity.activeTimeMs! / 1000.0) / activity.distanceKm
             : null);
@@ -613,16 +640,14 @@ class _ActivityDetailPanel extends StatelessWidget {
                   children: [
                     Text(
                       activity.activityTypeLabel,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                      style: Theme.of(context).textTheme.titleLarge
+                          ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     if (activity.startDateTime != null)
                       Text(
                         AppTimeFormats.compactDateTime(activity.startDateTime!),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
                       ),
                   ],
                 ),
@@ -653,9 +678,8 @@ class _ActivityDetailPanel extends StatelessWidget {
                   children: [
                     Text(
                       s.$1,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                     const SizedBox(height: 3),
                     Text(
@@ -675,6 +699,7 @@ class _ActivityDetailPanel extends StatelessWidget {
         if (splits.isNotEmpty) ...[
           const SizedBox(height: 14),
           HealthGlassCard(
+            entranceIndex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -700,12 +725,15 @@ class _ActivityDetailPanel extends StatelessWidget {
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
+                            child: AppAnimatedBar(
                               value: maxSplit > 0 ? (sp.$2 / maxSplit) : 0,
-                              minHeight: 8,
-                              color: palette.orange,
-                              backgroundColor: cs.onSurface.withValues(
-                                alpha: 0.08,
+                              builder: (fraction) => LinearProgressIndicator(
+                                value: fraction,
+                                minHeight: 8,
+                                color: palette.orange,
+                                backgroundColor: cs.onSurface.withValues(
+                                  alpha: 0.08,
+                                ),
                               ),
                             ),
                           ),
@@ -736,6 +764,7 @@ class _ActivityDetailPanel extends StatelessWidget {
         if (zones.isNotEmpty && totalZoneSec > 0) ...[
           const SizedBox(height: 12),
           HealthGlassCard(
+            entranceIndex: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -763,12 +792,15 @@ class _ActivityDetailPanel extends StatelessWidget {
                         Expanded(
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
+                            child: AppAnimatedBar(
                               value: (z.$2 / totalZoneSec).clamp(0.0, 1.0),
-                              minHeight: 8,
-                              color: palette.hrvCyan,
-                              backgroundColor: cs.onSurface.withValues(
-                                alpha: 0.08,
+                              builder: (fraction) => LinearProgressIndicator(
+                                value: fraction,
+                                minHeight: 8,
+                                color: palette.hrvCyan,
+                                backgroundColor: cs.onSurface.withValues(
+                                  alpha: 0.08,
+                                ),
                               ),
                             ),
                           ),

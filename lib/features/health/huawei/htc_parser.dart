@@ -30,10 +30,14 @@ abstract final class HtcParser {
       final item = JsonValueParser.toMap(entry);
       if (item == null) continue;
       final values = _valueMap(item['value']);
+      final fragments = _parseSleepFragments(item['subData']);
       final recordId = _optStr(item['id']);
       final startTime = _nsToIso(item['startTime']);
       final endTime = _nsToIso(item['endTime']);
       if (recordId == null && startTime == null && endTime == null) continue;
+
+      final isNap =
+          fragments.isNotEmpty && fragments.every((f) => f['state'] == 5);
 
       records.add({
         'record_id': ?recordId,
@@ -51,6 +55,8 @@ abstract final class HtcParser {
         'sleep_efficiency_percent': _asInt(values['sleep_efficiency']),
         'sleep_latency_minutes': _asInt(values['sleep_latency']),
         'wakeup_count': _asInt(values['wakeup_count']),
+        'is_nap': isNap,
+        if (fragments.isNotEmpty) 'fragments': fragments,
       });
     }
 
@@ -60,6 +66,42 @@ abstract final class HtcParser {
       ),
     );
     return records;
+  }
+
+  static List<Map<String, dynamic>> _parseSleepFragments(dynamic rawSubData) {
+    final subData = JsonValueParser.toMap(rawSubData);
+    final fragContainer = JsonValueParser.toMap(
+      subData?['com.huawei.continuous.sleep.fragment'],
+    );
+    final points = fragContainer?['samplePoints'];
+    if (points is! List) return const [];
+
+    final fragments = <Map<String, dynamic>>[];
+    for (final entry in points) {
+      final pt = JsonValueParser.toMap(entry);
+      if (pt == null) continue;
+      final startNs = _asInt(pt['startTime']);
+      final endNs = _asInt(pt['endTime']);
+      if (startNs == null || endNs == null || endNs <= startNs) continue;
+      final startIso = _nsToIso(startNs);
+      final endIso = _nsToIso(endNs);
+      if (startIso == null || endIso == null) continue;
+      final values = _valueMap(pt['value']);
+      final state = _asInt(values['sleep_state']);
+      if (state == null) continue;
+      fragments.add({
+        'start_time': startIso,
+        'end_time': endIso,
+        'state': state,
+      });
+    }
+
+    fragments.sort(
+      (a, b) => ((a['start_time'] ?? '') as String).compareTo(
+        (b['start_time'] ?? '') as String,
+      ),
+    );
+    return fragments;
   }
 
   // ── 每日统计指标（静息心率、负荷、跑力、训练指数等）────────────────────────

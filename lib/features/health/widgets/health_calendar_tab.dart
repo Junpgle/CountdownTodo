@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../utils/json_value_parser.dart';
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../utils/time_utils.dart';
 import '../models/wearbar_health_dataset.dart';
 import '../models/wearbar_health_status.dart';
@@ -35,6 +36,7 @@ class HealthCalendarTab extends StatefulWidget {
 class _HealthCalendarTabState extends State<HealthCalendarTab> {
   late DateTime _month;
   late DateTime _selectedDay;
+  int _monthDirection = 1;
 
   @override
   void initState() {
@@ -47,12 +49,14 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     });
   }
 
-  String get _currentMonthKey =>
-      '${_month.year}-${_month.month.toString().padLeft(2, '0')}';
+  String get _currentMonthKey => AppTimeFormats.yearMonth(_month);
 
   void _shiftMonth(int delta) {
     final next = DateTime(_month.year, _month.month + delta, 1);
-    setState(() => _month = next);
+    setState(() {
+      _month = next;
+      _monthDirection = delta.sign;
+    });
     widget.onMonthChanged?.call(next);
   }
 
@@ -62,13 +66,17 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     final cs = Theme.of(context).colorScheme;
 
     // Index data by YYYY-MM-DD
-    final sleepByDay = <String, WearBarSleepSummary>{};
+    final sleepRecordsByDay = <String, List<WearBarSleepSummary>>{};
     for (final s in widget.dataset.sleepRecords) {
-      final dt = JsonValueParser.localDateTime(
-        s.wakeUpTime ?? s.endTime ?? s.startTime,
-      );
-      if (dt != null) sleepByDay[AppTimeFormats.date(dt)] = s;
+      final key = s.localDayKey;
+      if (key != null) {
+        sleepRecordsByDay.putIfAbsent(key, () => []).add(s);
+      }
     }
+    final sleepByDay = <String, WearBarDailySleep>{
+      for (final entry in sleepRecordsByDay.entries)
+        entry.key: WearBarDailySleep.fromRecords(entry.value),
+    };
     final actByDay = <String, List<WearBarActivityRecord>>{};
     for (final a in widget.dataset.activities) {
       final dt = a.startDateTime;
@@ -85,6 +93,9 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
 
     final selectedKey = AppTimeFormats.date(_selectedDay);
     final daySleep = sleepByDay[selectedKey];
+    final dayNightSleep = daySleep?.night;
+    final dayNaps = daySleep?.naps ?? const <WearBarSleepSummary>[];
+    final dayNapMinutes = daySleep?.napMinutes;
     final dayActs = actByDay[selectedKey] ?? const [];
     final dayRhr = rhrByDay[selectedKey];
     final dayHrv = hrvByDay[selectedKey];
@@ -98,6 +109,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     final totalCells = ((firstWeekdayOffset + daysInMonth) / 7).ceil() * 7;
 
     final calendarCard = HealthGlassCard(
+      entranceIndex: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -115,9 +127,8 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                     Text(
                       '${_month.year}年${_month.month}月',
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                     if (isLoadingMonth) ...[
                       const SizedBox(width: 8),
@@ -155,34 +166,42 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                   child: Center(
                     child: Text(
                       w,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ),
                 ),
             ],
           ),
           const SizedBox(height: 6),
-          for (var r = 0; r < totalCells ~/ 7; r++)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Row(
-                children: [
-                  for (var c = 0; c < 7; c++)
-                    Expanded(
-                      child: _buildDayCell(
-                        context,
-                        r * 7 + c - firstWeekdayOffset + 1,
-                        daysInMonth,
-                        sleepByDay,
-                        actByDay,
-                        palette,
-                      ),
+          AppEntrance(
+            key: ValueKey(_month),
+            card: false,
+            offset: Offset(10.0 * _monthDirection, 0),
+            child: Column(
+              children: [
+                for (var r = 0; r < totalCells ~/ 7; r++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        for (var c = 0; c < 7; c++)
+                          Expanded(
+                            child: _buildDayCell(
+                              context,
+                              r * 7 + c - firstWeekdayOffset + 1,
+                              daysInMonth,
+                              sleepByDay,
+                              actByDay,
+                              palette,
+                            ),
+                          ),
+                      ],
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
+          ),
           const SizedBox(height: 10),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -197,6 +216,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     );
 
     final inspectorCard = HealthGlassCard(
+      entranceIndex: 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -222,7 +242,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
             ],
           ),
           const SizedBox(height: 12),
-          if (daySleep == null &&
+          if ((daySleep == null || daySleep.isEmpty) &&
               dayActs.isEmpty &&
               dayRhr == null &&
               dayHrv == null &&
@@ -234,22 +254,34 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
               child: Center(
                 child: Text(
                   '当日暂无记录',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             )
           else ...[
-            if (daySleep != null) ...[
+            if (dayNightSleep != null) ...[
               _InspectorRow(
                 icon: Icons.bedtime_outlined,
                 color: palette.sleepIndigo,
-                title: '睡眠 ${daySleep.sleepScore ?? '--'} 分',
-                subtitle: daySleep.totalSleepMinutes != null
-                    ? '总时长 ${formatHealthMinutesHM(daySleep.totalSleepMinutes!)}'
-                          '${daySleep.sleepEfficiencyPercent != null ? ' · 效率 ${daySleep.sleepEfficiencyPercent}%' : ''}'
+                title: '睡眠 ${dayNightSleep.sleepScore ?? '--'} 分',
+                subtitle: dayNightSleep.totalSleepMinutes != null
+                    ? '总时长 ${formatHealthMinutesHM(dayNightSleep.totalSleepMinutes!)}'
+                          '${dayNightSleep.sleepEfficiencyPercent != null ? ' · 效率 ${dayNightSleep.sleepEfficiencyPercent}%' : ''}'
                     : '睡眠记录',
+              ),
+              const SizedBox(height: 10),
+            ],
+            if (dayNaps.isNotEmpty) ...[
+              _InspectorRow(
+                icon: Icons.nights_stay_outlined,
+                color: palette.teal,
+                title: dayNaps.length > 1
+                    ? '零星小睡 · ${dayNaps.length} 次'
+                    : '零星小睡',
+                subtitle: dayNapMinutes != null
+                    ? '共 $dayNapMinutes 分钟'
+                    : '时长未记录',
               ),
               const SizedBox(height: 10),
             ],
@@ -259,8 +291,10 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                   if (dayRhr != null)
                     Expanded(
                       child: _InspectorMiniMetric(
+                        key: const ValueKey('静息心率'),
                         label: '静息心率',
-                        value: '${formatHealthNum(dayRhr.avg ?? dayRhr.min)} bpm',
+                        value:
+                            '${formatHealthNum(dayRhr.avg ?? dayRhr.min)} bpm',
                         color: palette.heartRed,
                       ),
                     ),
@@ -269,6 +303,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                   if (dayHrv != null)
                     Expanded(
                       child: _InspectorMiniMetric(
+                        key: const ValueKey('夜间 HRV'),
                         label: '夜间 HRV',
                         value: '${formatHealthNum(dayHrv.avg)} ms',
                         color: palette.hrvCyan,
@@ -284,8 +319,12 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                   if (dayVo2 != null)
                     Expanded(
                       child: _InspectorMiniMetric(
+                        key: const ValueKey('VO2Max'),
                         label: 'VO2Max',
-                        value: formatHealthNum(dayVo2.primaryValue, decimals: 0),
+                        value: formatHealthNum(
+                          dayVo2.primaryValue,
+                          decimals: 0,
+                        ),
                         color: palette.teal,
                       ),
                     ),
@@ -294,6 +333,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                   if (dayWeight != null || dayBmi != null)
                     Expanded(
                       child: _InspectorMiniMetric(
+                        key: const ValueKey('体重 / BMI'),
                         label: '体重 / BMI',
                         value:
                             '${dayWeight?.primaryValue != null ? '${dayWeight!.primaryValue!.toStringAsFixed(1)} kg' : '--'}'
@@ -341,9 +381,8 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
             children: [
               Text(
                 '日历',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const SizedBox(height: 14),
               if (wide)
@@ -371,7 +410,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     BuildContext context,
     int dayNum,
     int daysInMonth,
-    Map<String, WearBarSleepSummary> sleepByDay,
+    Map<String, WearBarDailySleep> sleepByDay,
     Map<String, List<WearBarActivityRecord>> actByDay,
     HealthPalette palette,
   ) {
@@ -383,13 +422,18 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
     final key = AppTimeFormats.date(date);
     final isSelected = AppTimeFormats.isSameDay(date, _selectedDay);
     final isToday = AppTimeFormats.isSameDay(date, DateTime.now());
-    final hasSleep = sleepByDay.containsKey(key);
+    final daySleep = sleepByDay[key];
+    final hasSleep = daySleep != null && !daySleep.isEmpty;
     final hasAct = actByDay.containsKey(key);
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => setState(() => _selectedDay = date),
-      child: Container(
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
         height: 44,
         margin: const EdgeInsets.symmetric(horizontal: 1),
         decoration: BoxDecoration(
@@ -399,9 +443,7 @@ class _HealthCalendarTabState extends State<HealthCalendarTab> {
                     ? cs.surfaceContainerHighest.withValues(alpha: 0.5)
                     : Colors.transparent),
           borderRadius: BorderRadius.circular(12),
-          border: isSelected
-              ? Border.all(color: cs.primary, width: 1.4)
-              : null,
+          border: isSelected ? Border.all(color: cs.primary, width: 1.4) : null,
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -466,9 +508,8 @@ class _LegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     );
@@ -515,15 +556,13 @@ class _InspectorRow extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   subtitle,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ],
             ),
@@ -540,6 +579,7 @@ class _InspectorMiniMetric extends StatelessWidget {
   final Color color;
 
   const _InspectorMiniMetric({
+    super.key,
     required this.label,
     required this.value,
     required this.color,
@@ -559,12 +599,11 @@ class _InspectorMiniMetric extends StatelessWidget {
         children: [
           Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: color),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: color),
           ),
           const SizedBox(height: 2),
-          Text(
+          AppMetricText(
             value,
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w800,

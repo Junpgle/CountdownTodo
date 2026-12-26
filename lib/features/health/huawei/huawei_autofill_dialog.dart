@@ -14,111 +14,140 @@ Future<HtcSavedAccount?> showHuaweiAutofillDialog(
   final accountCtrl = TextEditingController(text: existing?.account ?? '');
   final passwordCtrl = TextEditingController(text: existing?.password ?? '');
   var obscure = true;
+  var isSubmitting = false;
   String? errorText;
 
-  final result = await showAppDialog<HtcSavedAccount?>(
+  return showAppDialog<HtcSavedAccount?>(
     context: context,
-    builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setDialogState) {
-        final cs = Theme.of(ctx).colorScheme;
-        return AlertDialog(
-          title: const Text('自动填充账号设置'),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 380),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  '仅加密保存于本机系统钥匙串/Keystore，仅在华为登录页用于自动填充，不会上传服务器或自动绕过验证。',
-                  style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                    color: cs.onSurfaceVariant,
+    builder: (ctx) => AppDialogDisposer(
+      disposables: [accountCtrl, passwordCtrl],
+      child: StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final cs = Theme.of(ctx).colorScheme;
+          return AlertDialog(
+            title: const Text('自动填充账号设置'),
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 380),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '仅加密保存于本机系统钥匙串/Keystore，仅在华为登录页用于自动填充，不会上传服务器或自动绕过验证。',
+                    style: Theme.of(ctx).textTheme.bodySmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: accountCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '华为账号（手机号 / 邮箱）',
-                    border: OutlineInputBorder(),
-                    isDense: true,
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: accountCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '华为账号（手机号 / 邮箱）',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    autofillHints: const [AutofillHints.username],
+                    textInputAction: TextInputAction.next,
                   ),
-                  autofillHints: const [AutofillHints.username],
-                  textInputAction: TextInputAction.next,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: passwordCtrl,
-                  obscureText: obscure,
-                  decoration: InputDecoration(
-                    labelText: '密码',
-                    border: const OutlineInputBorder(),
-                    isDense: true,
-                    suffixIcon: IconButton(
-                      onPressed: () =>
-                          setDialogState(() => obscure = !obscure),
-                      icon: Icon(
-                        obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: passwordCtrl,
+                    obscureText: obscure,
+                    decoration: InputDecoration(
+                      labelText: '密码',
+                      border: const OutlineInputBorder(),
+                      isDense: true,
+                      suffixIcon: IconButton(
+                        onPressed: () =>
+                            setDialogState(() => obscure = !obscure),
+                        icon: Icon(
+                          obscure
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                        ),
                       ),
                     ),
+                    autofillHints: const [AutofillHints.password],
                   ),
-                  autofillHints: const [AutofillHints.password],
-                ),
-                if (errorText != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    errorText!,
-                    style: Theme.of(ctx).textTheme.bodySmall?.copyWith(
-                      color: cs.error,
+                  if (errorText != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      errorText!,
+                      style: Theme.of(ctx).textTheme.bodySmall
+                          ?.copyWith(color: cs.error),
                     ),
-                  ),
+                  ],
                 ],
-              ],
-            ),
-          ),
-          actions: [
-            if (existing != null)
-              TextButton(
-                onPressed: () async {
-                  await HtcCredentialsStore.clearSavedAccount(username);
-                  if (ctx.mounted) {
-                    Navigator.of(ctx).pop(
-                      const HtcSavedAccount(account: '', password: ''),
-                    );
-                  }
-                },
-                style: TextButton.styleFrom(foregroundColor: cs.error),
-                child: const Text('清除'),
               ),
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(null),
-              child: const Text('取消'),
             ),
-            FilledButton(
-              onPressed: () async {
-                final acc = accountCtrl.text.trim();
-                final pwd = passwordCtrl.text;
-                if (acc.isEmpty || pwd.isEmpty) {
-                  setDialogState(() => errorText = '请输入账号和密码');
-                  return;
-                }
-                final saved = HtcSavedAccount(account: acc, password: pwd);
-                await HtcCredentialsStore.saveSavedAccount(username, saved);
-                if (ctx.mounted) {
-                  Navigator.of(ctx).pop(saved);
-                }
-              },
-              child: const Text('保存'),
-            ),
-          ],
-        );
-      },
+            actions: [
+              if (existing != null)
+                TextButton(
+                  onPressed: isSubmitting
+                      ? null
+                      : () async {
+                          setDialogState(() => isSubmitting = true);
+                          try {
+                            await HtcCredentialsStore.clearSavedAccount(
+                              username,
+                            );
+                            if (ctx.mounted) {
+                              Navigator.of(ctx).pop(
+                                const HtcSavedAccount(
+                                  account: '',
+                                  password: '',
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (ctx.mounted) {
+                              setDialogState(() => isSubmitting = false);
+                            }
+                          }
+                        },
+                  style: TextButton.styleFrom(foregroundColor: cs.error),
+                  child: const Text('清除'),
+                ),
+              TextButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () => Navigator.of(ctx).pop(null),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: isSubmitting
+                    ? null
+                    : () async {
+                        final acc = accountCtrl.text.trim();
+                        final pwd = passwordCtrl.text;
+                        if (acc.isEmpty || pwd.isEmpty) {
+                          setDialogState(() => errorText = '请输入账号和密码');
+                          return;
+                        }
+                        final saved = HtcSavedAccount(
+                          account: acc,
+                          password: pwd,
+                        );
+                        setDialogState(() => isSubmitting = true);
+                        try {
+                          await HtcCredentialsStore.saveSavedAccount(
+                            username,
+                            saved,
+                          );
+                          if (ctx.mounted) {
+                            Navigator.of(ctx).pop(saved);
+                          }
+                        } finally {
+                          if (ctx.mounted) {
+                            setDialogState(() => isSubmitting = false);
+                          }
+                        }
+                      },
+                child: const Text('保存'),
+              ),
+            ],
+          );
+        },
+      ),
     ),
   );
-
-  accountCtrl.dispose();
-  passwordCtrl.dispose();
-  return result;
 }

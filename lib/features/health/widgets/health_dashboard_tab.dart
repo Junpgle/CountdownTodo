@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../utils/app_dialogs.dart';
 import '../../../utils/json_value_parser.dart';
 import '../../../utils/time_utils.dart';
@@ -46,9 +48,11 @@ class HealthDashboardTab extends StatelessWidget {
 
     final perf = isViewingToday ? dataset.athleticPerformance : null;
     final body = isViewingToday ? dataset.bodySnapshot : null;
+    final dailySleep = dataset.dailySleepForDay(dayKey);
     final sleep =
-        dataset.sleepForDay(dayKey) ??
-        (isViewingToday ? dataset.latestSleep : null);
+        dailySleep.night ?? (isViewingToday ? dataset.latestSleep : null);
+    final dayNaps = dailySleep.naps;
+    final dayNapMinutes = dailySleep.napMinutes;
     final rhr7 = dataset.trailingMetrics('resting_hr', dayKey, days: 7);
     final hrv7 = dataset.trailingMetrics('hrv', dayKey, days: 7);
     final load7 = dataset.trailingMetrics('training_load', dayKey, days: 7);
@@ -68,7 +72,10 @@ class HealthDashboardTab extends StatelessWidget {
     final dayVo2Exact = dataset.metricForDay('vo2_max', dayKey);
     final dayVo2Prior = dataset.latestMetricOnOrBefore('vo2_max', dayKey);
     final dayWeightExact = dataset.metricForDay('body_weight', dayKey);
-    final dayWeightPrior = dataset.latestMetricOnOrBefore('body_weight', dayKey);
+    final dayWeightPrior = dataset.latestMetricOnOrBefore(
+      'body_weight',
+      dayKey,
+    );
     final dayBmiExact = dataset.metricForDay('bmi', dayKey);
     final dayBmiPrior = dataset.latestMetricOnOrBefore('bmi', dayKey);
 
@@ -126,19 +133,13 @@ class HealthDashboardTab extends StatelessWidget {
         final midCards = <Widget>[
           _SleepCard(
             sleep: sleep,
+            naps: dayNaps,
+            napMinutes: dayNapMinutes,
             title: isViewingToday ? '昨晚睡眠' : '当日睡眠',
             palette: palette,
           ),
-          _RestingHrCard(
-            rows: rhr7,
-            primaryRow: dayRhr,
-            palette: palette,
-          ),
-          _HrvCard(
-            rows: hrv7,
-            primaryRow: dayHrv,
-            palette: palette,
-          ),
+          _RestingHrCard(rows: rhr7, primaryRow: dayRhr, palette: palette),
+          _HrvCard(rows: hrv7, primaryRow: dayHrv, palette: palette),
         ];
 
         final trainCards = <Widget>[
@@ -157,10 +158,7 @@ class HealthDashboardTab extends StatelessWidget {
             onViewAll: onOpenActivities,
             onSelectActivity: onSelectActivity,
           ),
-          _PredictionsCard(
-            perf: dataset.athleticPerformance,
-            palette: palette,
-          ),
+          _PredictionsCard(perf: dataset.athleticPerformance, palette: palette),
         ];
 
         final zoneRows = _extractHeartRateZones(
@@ -205,9 +203,8 @@ class HealthDashboardTab extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitleParts.join(' · '),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant),
                       ),
                     ],
                   ),
@@ -286,9 +283,8 @@ class _DashboardDateNavigator extends StatelessWidget {
           avatar: const Icon(Icons.calendar_today_rounded, size: 14),
           label: Text(
             AppTimeFormats.date(date),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: Theme.of(context).textTheme.labelMedium
+                ?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
           onPressed: () async {
             final picked = await showAppDatePicker(
@@ -351,6 +347,7 @@ class _RunningAbilityKpi extends StatelessWidget {
               : (dayMetric != null ? '当日记录' : '当日无记录'));
 
     return HealthGlassCard(
+      entranceIndex: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -367,7 +364,7 @@ class _RunningAbilityKpi extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    AppMetricText(
                       ra != null ? ra.toStringAsFixed(1) : '--',
                       style: Theme.of(context).textTheme.headlineMedium
                           ?.copyWith(
@@ -380,9 +377,8 @@ class _RunningAbilityKpi extends StatelessWidget {
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                      ),
+                      style: Theme.of(context).textTheme.labelSmall
+                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
@@ -435,6 +431,7 @@ class _TrainingIndexKpi extends StatelessWidget {
         ? '--'
         : '${cond >= 0 ? '+' : ''}${cond.toStringAsFixed(1)}';
     return HealthGlassCard(
+      entranceIndex: 1,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -445,7 +442,7 @@ class _TrainingIndexKpi extends StatelessWidget {
             badge: label,
           ),
           const SizedBox(height: 12),
-          Text(
+          AppMetricText(
             valueText,
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.w800,
@@ -473,9 +470,8 @@ class _TrainingIndexKpi extends StatelessWidget {
           else
             Text(
               isViewingToday ? '暂无体能/疲劳数据' : '当日无体能/疲劳数据',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: cs.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
             ),
         ],
       ),
@@ -512,7 +508,8 @@ class _Vo2MaxKpi extends StatelessWidget {
     final dt = body?.vo2MaxTime != null
         ? JsonValueParser.localDateTime(body!.vo2MaxTime)
         : null;
-    final value = body?.vo2Max ?? (exactMetric ?? priorMetric)?.primaryValue?.round();
+    final value =
+        body?.vo2Max ?? (exactMetric ?? priorMetric)?.primaryValue?.round();
     final subtitle = isViewingToday && dt != null
         ? '更新于 ${AppTimeFormats.monthDaySlash(dt)}'
         : (exactMetric != null
@@ -521,6 +518,7 @@ class _Vo2MaxKpi extends StatelessWidget {
                     ? '记录于 ${formatHealthDayShort(priorMetric!.day)}'
                     : '心肺耐力评估'));
     return HealthGlassCard(
+      entranceIndex: 2,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -533,7 +531,7 @@ class _Vo2MaxKpi extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 value?.toString() ?? '--',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -546,9 +544,8 @@ class _Vo2MaxKpi extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   'ml/kg/min',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
@@ -556,9 +553,8 @@ class _Vo2MaxKpi extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
@@ -601,6 +597,7 @@ class _WeightBmiKpi extends StatelessWidget {
                     ? '记录于 ${formatHealthDayShort(priorWeight!.day)}'
                     : '体成分快照'));
     return HealthGlassCard(
+      entranceIndex: 3,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -614,7 +611,7 @@ class _WeightBmiKpi extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 weightVal != null ? weightVal.toStringAsFixed(1) : '--',
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -627,9 +624,8 @@ class _WeightBmiKpi extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   'kg',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
@@ -637,9 +633,8 @@ class _WeightBmiKpi extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             subtitle,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ],
       ),
@@ -649,10 +644,14 @@ class _WeightBmiKpi extends StatelessWidget {
 
 class _SleepCard extends StatelessWidget {
   final WearBarSleepSummary? sleep;
+  final List<WearBarSleepSummary> naps;
+  final int? napMinutes;
   final String title;
   final HealthPalette palette;
   const _SleepCard({
     required this.sleep,
+    this.naps = const [],
+    this.napMinutes,
     this.title = '昨晚睡眠',
     required this.palette,
   });
@@ -669,6 +668,7 @@ class _SleepCard extends StatelessWidget {
         : null;
 
     return HealthGlassCard(
+      entranceIndex: 4,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -683,13 +683,12 @@ class _SleepCard extends StatelessWidget {
           const SizedBox(height: 10),
           if (s == null)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 32),
+              padding: EdgeInsets.symmetric(vertical: naps.isEmpty ? 32 : 16),
               child: Center(
                 child: Text(
                   '暂无睡眠数据',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             )
@@ -697,7 +696,7 @@ class _SleepCard extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
+                AppMetricText(
                   s.sleepScore?.toString() ?? '--',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w800,
@@ -710,9 +709,8 @@ class _SleepCard extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 2),
                   child: Text(
                     '分',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ),
                 const Spacer(),
@@ -750,6 +748,53 @@ class _SleepCard extends StatelessWidget {
               rangeEnd: wakeUp != null ? AppTimeFormats.clock(wakeUp) : null,
             ),
           ],
+          if (naps.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: palette.teal.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.nights_stay_outlined,
+                    size: 14,
+                    color: palette.teal,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    '零星小睡',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.teal,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (naps.length > 1) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '${naps.length} 次',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.teal,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(width: 8),
+                  Text(
+                    napMinutes != null ? '$napMinutes 分钟' : '时长未记录',
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: palette.teal,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -769,10 +814,7 @@ class _RestingHrCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final vals = rows
-        .map((e) => e.avg ?? e.min)
-        .whereType<double>()
-        .toList();
+    final vals = rows.map((e) => e.avg ?? e.min).whereType<double>().toList();
     final latest = primaryRow?.avg ?? primaryRow?.min;
     final badge = vals.length >= 2
         ? '7日 ${vals.reduce(math.min).round()}-${vals.reduce(math.max).round()}'
@@ -788,6 +830,7 @@ class _RestingHrCard extends StatelessWidget {
         .toList();
 
     return HealthGlassCard(
+      entranceIndex: 5,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -801,7 +844,7 @@ class _RestingHrCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 formatHealthNum(latest),
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -814,9 +857,8 @@ class _RestingHrCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
                   'bpm',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
@@ -833,11 +875,7 @@ class _HrvCard extends StatelessWidget {
   final List<WearBarDailyMetricRow> rows;
   final WearBarDailyMetricRow? primaryRow;
   final HealthPalette palette;
-  const _HrvCard({
-    required this.rows,
-    this.primaryRow,
-    required this.palette,
-  });
+  const _HrvCard({required this.rows, this.primaryRow, required this.palette});
 
   @override
   Widget build(BuildContext context) {
@@ -859,6 +897,7 @@ class _HrvCard extends StatelessWidget {
         .toList();
 
     return HealthGlassCard(
+      entranceIndex: 6,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -872,7 +911,7 @@ class _HrvCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 formatHealthNum(latestRow?.avg),
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -885,9 +924,8 @@ class _HrvCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 2),
                 child: Text(
                   'ms',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelMedium
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
@@ -931,6 +969,7 @@ class _TrainingLoadCard extends StatelessWidget {
         .toList();
 
     return HealthGlassCard(
+      entranceIndex: 7,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -944,7 +983,7 @@ class _TrainingLoadCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 formatHealthNum(latest, decimals: 0),
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -957,19 +996,14 @@ class _TrainingLoadCard extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 3),
                 child: Text(
                   '当前负荷',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
-          HealthAreaLineChart(
-            points: points,
-            color: palette.loadRose,
-            minY: 0,
-          ),
+          HealthAreaLineChart(points: points, color: palette.loadRose, minY: 0),
         ],
       ),
     );
@@ -995,6 +1029,7 @@ class _RecentActivitiesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return HealthGlassCard(
+      entranceIndex: 8,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1012,9 +1047,8 @@ class _RecentActivitiesCard extends StatelessWidget {
               child: Center(
                 child: Text(
                   '暂无运动记录',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             )
@@ -1111,6 +1145,7 @@ class _PredictionsCard extends StatelessWidget {
     final rows = _extractPredictions(perf?.predictedTimes);
 
     return HealthGlassCard(
+      entranceIndex: 9,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1126,9 +1161,8 @@ class _PredictionsCard extends StatelessWidget {
               child: Center(
                 child: Text(
                   '暂无预测成绩',
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ),
             )
@@ -1144,9 +1178,8 @@ class _PredictionsCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       rows[i].label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
                   Text(
@@ -1222,6 +1255,7 @@ class _HeartRateZonesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return HealthGlassCard(
+      entranceIndex: 10,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1251,9 +1285,8 @@ class _HeartRateZonesCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(
                   rows[i].name,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: Theme.of(context).textTheme.bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.w500),
                 ),
                 const Spacer(),
                 Text(
@@ -1281,6 +1314,7 @@ class _PersonalBestsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return HealthGlassCard(
+      entranceIndex: 11,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1347,8 +1381,8 @@ List<({String name, String range, Color color})> _extractHeartRateZones(
   ].whereType<int>().toList();
 
   if (maxHr != null && bounds.length >= 4) {
-    final sorted =
-        bounds.where((b) => b > 0 && b < maxHr).toSet().toList()..sort();
+    final sorted = bounds.where((b) => b > 0 && b < maxHr).toSet().toList()
+      ..sort();
     while (sorted.length > 5) {
       sorted.removeLast();
     }
@@ -1362,7 +1396,9 @@ List<({String name, String range, Color color})> _extractHeartRateZones(
     final rows = <({String name, String range, Color color})>[];
     for (var i = 0; i < sorted.length; i++) {
       final low = sorted[i];
-      final high = i + 1 < sorted.length ? math.max(low, sorted[i + 1] - 1) : maxHr;
+      final high = i + 1 < sorted.length
+          ? math.max(low, sorted[i + 1] - 1)
+          : maxHr;
       final meta = labels[math.min(i, labels.length - 1)];
       rows.add((name: meta.$1, range: '$low ~ $high', color: meta.$2));
     }

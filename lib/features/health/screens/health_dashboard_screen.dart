@@ -2,8 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../services/api_service.dart';
 import '../../../utils/app_dialogs.dart';
+import '../../../utils/calendar_date_math.dart';
 import '../../../utils/time_utils.dart';
 import '../../../widgets/floating_bottom_bar.dart';
 import '../huawei/htc_credentials.dart';
@@ -64,14 +67,35 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
   @override
   void initState() {
     super.initState();
-    final now = DateTime.now();
-    _selectedDashboardDate = DateTime(now.year, now.month, now.day);
+    _selectedDashboardDate = CalendarDateMath.dateOnly(DateTime.now());
     if (widget.initialDataset != null) {
       _dataset = widget.initialDataset;
     } else if (widget.initialStatus != null) {
       _dataset = _seedFromStatus(widget.initialStatus!);
     }
+    WearBarHealthService.datasetRevision.addListener(_onDatasetRevisionChanged);
     unawaited(_initAndSync());
+  }
+
+  @override
+  void dispose() {
+    WearBarHealthService.datasetRevision.removeListener(
+      _onDatasetRevisionChanged,
+    );
+    super.dispose();
+  }
+
+  void _onDatasetRevisionChanged() {
+    if (!mounted || _syncing) return;
+    unawaited(_reloadCachedDataset());
+  }
+
+  Future<void> _reloadCachedDataset() async {
+    final cached = await WearBarHealthService.loadCachedDataset(
+      widget.username,
+    );
+    if (!mounted || cached == null) return;
+    setState(() => _dataset = cached);
   }
 
   Future<void> _loadConnectionState() async {
@@ -233,8 +257,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     final now = DateTime.now();
     final monthStart = DateTime(month.year, month.month, 1);
     if (monthStart.isAfter(now)) return;
-    final monthKey =
-        '${monthStart.year}-${monthStart.month.toString().padLeft(2, '0')}';
+    final monthKey = AppTimeFormats.yearMonth(monthStart);
     if (_loadingMonthKey == monthKey) return;
     if (!force && (_dataset?.fetchedMonths.contains(monthKey) ?? false)) {
       return;
@@ -263,18 +286,16 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
   }
 
   void _selectDashboardDate(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final normalized = DateTime(date.year, date.month, date.day);
+    final today = CalendarDateMath.dateOnly(DateTime.now());
+    final normalized = CalendarDateMath.dateOnly(date);
     final clamped = normalized.isAfter(today) ? today : normalized;
     setState(() => _selectedDashboardDate = clamped);
     unawaited(_ensureMonthLoaded(clamped));
   }
 
   void _openDateInDashboard(DateTime date) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final normalized = DateTime(date.year, date.month, date.day);
+    final today = CalendarDateMath.dateOnly(DateTime.now());
+    final normalized = CalendarDateMath.dateOnly(date);
     final clamped = normalized.isAfter(today) ? today : normalized;
     setState(() {
       _selectedDashboardDate = clamped;
@@ -354,38 +375,44 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
     Widget buildTabBody({
       required double topPadding,
       required double bottomPadding,
-    }) => switch (_tab) {
-      _HealthNavTab.dashboard => HealthDashboardTab(
-        dataset: ds,
-        selectedDate: _selectedDashboardDate,
-        isLoadingHistory: _loadingMonthKey != null,
-        onSelectDate: _selectDashboardDate,
-        topPadding: topPadding,
-        bottomPadding: bottomPadding,
-        onOpenActivities: () => setState(() => _tab = _HealthNavTab.activities),
-        onSelectActivity: _openActivity,
-      ),
-      _HealthNavTab.analytics => HealthAnalyticsTab(
-        dataset: ds,
-        topPadding: topPadding,
-        bottomPadding: bottomPadding,
-      ),
-      _HealthNavTab.activities => HealthActivitiesTab(
-        dataset: ds,
-        topPadding: topPadding,
-        bottomPadding: bottomPadding,
-        initialActivityId: _selectedActivityId,
-      ),
-      _HealthNavTab.calendar => HealthCalendarTab(
-        dataset: ds,
-        loadingMonthKey: _loadingMonthKey,
-        onMonthChanged: _ensureMonthLoaded,
-        onOpenDayInDashboard: _openDateInDashboard,
-        topPadding: topPadding,
-        bottomPadding: bottomPadding,
-        onSelectActivity: _openActivity,
-      ),
-    };
+    }) => AppEntrance(
+      key: ValueKey(_tab),
+      card: false,
+      offset: const Offset(0, 6),
+      child: switch (_tab) {
+        _HealthNavTab.dashboard => HealthDashboardTab(
+          dataset: ds,
+          selectedDate: _selectedDashboardDate,
+          isLoadingHistory: _loadingMonthKey != null,
+          onSelectDate: _selectDashboardDate,
+          topPadding: topPadding,
+          bottomPadding: bottomPadding,
+          onOpenActivities: () =>
+              setState(() => _tab = _HealthNavTab.activities),
+          onSelectActivity: _openActivity,
+        ),
+        _HealthNavTab.analytics => HealthAnalyticsTab(
+          dataset: ds,
+          topPadding: topPadding,
+          bottomPadding: bottomPadding,
+        ),
+        _HealthNavTab.activities => HealthActivitiesTab(
+          dataset: ds,
+          topPadding: topPadding,
+          bottomPadding: bottomPadding,
+          initialActivityId: _selectedActivityId,
+        ),
+        _HealthNavTab.calendar => HealthCalendarTab(
+          dataset: ds,
+          loadingMonthKey: _loadingMonthKey,
+          onMonthChanged: _ensureMonthLoaded,
+          onOpenDayInDashboard: _openDateInDashboard,
+          topPadding: topPadding,
+          bottomPadding: bottomPadding,
+          onSelectActivity: _openActivity,
+        ),
+      },
+    );
 
     if (widget.isEmbedded) {
       const embeddedTopFadeHeight = 48.0;
@@ -417,9 +444,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                       size: 20,
                       color: _needsLogin
                           ? cs.error
-                          : (_credentials != null
-                                ? palette.green
-                                : cs.primary),
+                          : (_credentials != null ? palette.green : cs.primary),
                     ),
                     tooltip: '华为运动健康连接',
                     onSelected: (value) {
@@ -437,9 +462,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
                         ),
                       PopupMenuItem(
                         value: 'relogin',
-                        child: Text(
-                          _credentials != null ? '重新登录华为' : '连接华为账号',
-                        ),
+                        child: Text(_credentials != null ? '重新登录华为' : '连接华为账号'),
                       ),
                       const PopupMenuItem(
                         value: 'autofill',
@@ -638,10 +661,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
           ),
           if (_credentials != null && !_needsLogin)
             PopupMenuButton<String>(
-              icon: Icon(
-                Icons.watch_outlined,
-                color: palette.green,
-              ),
+              icon: Icon(Icons.watch_outlined, color: palette.green),
               tooltip: '华为运动健康连接',
               onSelected: (value) {
                 if (value == 'relogin') _openHuaweiLogin();
@@ -687,10 +707,7 @@ class _HealthDashboardScreenState extends State<HealthDashboardScreen> {
         topBarHeight: topBarHeight,
         child: Align(
           alignment: Alignment.topLeft,
-          child: buildTabBody(
-            topPadding: topBarHeight + 8,
-            bottomPadding: 108,
-          ),
+          child: buildTabBody(topPadding: topBarHeight + 8, bottomPadding: 108),
         ),
       ),
     );
@@ -718,9 +735,7 @@ class _HuaweiConnectionTile extends StatelessWidget {
     final palette = HealthPalette.of(context);
     final creds = credentials;
     final connected = creds != null && !needsLogin;
-    final title = needsLogin
-        ? '重新登录华为'
-        : (connected ? '华为已连接' : '连接华为');
+    final title = needsLogin ? '重新登录华为' : (connected ? '华为已连接' : '连接华为');
     final subtitle = needsLogin
         ? '会话已过期，点击重登'
         : (connected
@@ -730,61 +745,77 @@ class _HuaweiConnectionTile extends StatelessWidget {
         ? cs.error
         : (connected ? palette.green : cs.primary);
 
-    return Material(
-      color: accent.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onConnect,
-        onLongPress: creds != null ? onDisconnect : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Icon(Icons.watch_outlined, size: 18, color: accent),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: accent,
-                        fontWeight: FontWeight.w700,
-                      ),
+    return AppHover(
+      child: AppEntrance(
+        key: ValueKey((connected, needsLogin)),
+        card: false,
+        offset: const Offset(0, 3),
+        child: Material(
+          color: accent.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onConnect,
+            onLongPress: creds != null ? onDisconnect : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(Icons.watch_outlined, size: 18, color: accent),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.labelSmall
+                              ?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ],
                     ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  ),
+                  if (creds != null)
+                    PopupMenuButton<String>(
+                      padding: EdgeInsets.zero,
+                      iconSize: 16,
+                      icon: Icon(
+                        Icons.more_vert_rounded,
                         color: cs.onSurfaceVariant,
                       ),
+                      onSelected: (v) {
+                        if (v == 'relogin') onConnect();
+                        if (v == 'autofill') onAutofill();
+                        if (v == 'disconnect') onDisconnect();
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'relogin', child: Text('重新登录华为')),
+                        PopupMenuItem(
+                          value: 'autofill',
+                          child: Text('自动填充账号设置'),
+                        ),
+                        PopupMenuItem(
+                          value: 'disconnect',
+                          child: Text('断开华为连接'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                ],
               ),
-              if (creds != null)
-                PopupMenuButton<String>(
-                  padding: EdgeInsets.zero,
-                  iconSize: 16,
-                  icon: Icon(Icons.more_vert_rounded, color: cs.onSurfaceVariant),
-                  onSelected: (v) {
-                    if (v == 'relogin') onConnect();
-                    if (v == 'autofill') onAutofill();
-                    if (v == 'disconnect') onDisconnect();
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'relogin', child: Text('重新登录华为')),
-                    PopupMenuItem(value: 'autofill', child: Text('自动填充账号设置')),
-                    PopupMenuItem(value: 'disconnect', child: Text('断开华为连接')),
-                  ],
-                ),
-            ],
+            ),
           ),
         ),
       ),
@@ -810,40 +841,47 @@ class _SidebarNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? cs.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          child: Row(
-            children: [
-              Container(
-                width: 26,
-                height: 26,
-                decoration: BoxDecoration(
-                  color: selected
-                      ? cs.onPrimary.withValues(alpha: 0.2)
-                      : iconColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  icon,
-                  size: 15,
-                  color: selected ? cs.onPrimary : iconColor,
-                ),
+    return AppHover(
+      child: AppEntrance(
+        key: ValueKey(selected),
+        card: false,
+        offset: const Offset(0, 3),
+        child: Material(
+          color: selected ? cs.primary : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? cs.onPrimary.withValues(alpha: 0.2)
+                          : iconColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      icon,
+                      size: 15,
+                      color: selected ? cs.onPrimary : iconColor,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: selected ? cs.onPrimary : cs.onSurface,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 10),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: selected ? cs.onPrimary : cs.onSurface,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

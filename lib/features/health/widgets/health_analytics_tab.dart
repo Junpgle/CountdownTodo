@@ -59,10 +59,20 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
     final fitRows = slice('fitness_index');
     final fatRows = slice('fatigue_index');
 
-    final sleepSlice = widget.dataset.sleepRecords.where((s) {
-      final dt = JsonValueParser.localDateTime(s.endTime ?? s.startTime);
-      return dt != null && !dt.isBefore(start);
-    }).toList();
+    final sleepByDay = <String, List<WearBarSleepSummary>>{};
+    for (final s in widget.dataset.mainSleepRecords) {
+      final dt = JsonValueParser.localDateTime(
+        s.wakeUpTime ?? s.endTime ?? s.startTime,
+      );
+      if (dt == null || dt.isBefore(start)) continue;
+      final key = s.localDayKey ?? AppTimeFormats.date(dt);
+      sleepByDay.putIfAbsent(key, () => []).add(s);
+    }
+    final sleepSlice = <WearBarSleepSummary>[
+      for (final key in sleepByDay.keys.toList()..sort())
+        if (WearBarDailySleep.fromRecords(sleepByDay[key]!).night != null)
+          WearBarDailySleep.fromRecords(sleepByDay[key]!).night!,
+    ];
 
     // Align multi-line index series by day union
     final indexDays = <String>{
@@ -98,6 +108,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
 
         final cards = <Widget>[
           HealthGlassCard(
+            entranceIndex: 0,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -109,6 +120,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthAreaLineChart(
+                  key: ValueKey(_range),
                   points: raRows
                       .where((e) => (e.avg ?? e.max) != null)
                       .map(
@@ -125,6 +137,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
             ),
           ),
           HealthGlassCard(
+            entranceIndex: 1,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -136,6 +149,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthAreaLineChart(
+                  key: ValueKey(_range),
                   points: loadRows
                       .where((e) => (e.avg ?? e.max) != null)
                       .map(
@@ -153,6 +167,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
             ),
           ),
           HealthGlassCard(
+            entranceIndex: 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -163,6 +178,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthMultiLineChart(
+                  key: ValueKey(_range),
                   labels: indexDays.map(formatHealthDayShort).toList(),
                   series: [
                     HealthLineSeries(
@@ -187,6 +203,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
             ),
           ),
           HealthGlassCard(
+            entranceIndex: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -198,6 +215,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthAreaLineChart(
+                  key: ValueKey(_range),
                   points: rhrRows
                       .where((e) => (e.avg ?? e.min) != null)
                       .map(
@@ -214,6 +232,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
             ),
           ),
           HealthGlassCard(
+            entranceIndex: 4,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -225,6 +244,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthAreaLineChart(
+                  key: ValueKey(_range),
                   points: hrvRows
                       .where((e) => e.avg != null)
                       .map(
@@ -243,6 +263,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
             ),
           ),
           HealthGlassCard(
+            entranceIndex: 5,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -254,6 +275,7 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
                 ),
                 const SizedBox(height: 12),
                 HealthBarChart(
+                  key: ValueKey(_range),
                   points: _buildSleepBars(sleepSlice),
                   color: palette.sleepIndigo,
                   maxY: 100,
@@ -322,16 +344,10 @@ class _HealthAnalyticsTabState extends State<HealthAnalyticsTab> {
   static List<HealthChartPoint> _buildSleepBars(
     List<WearBarSleepSummary> sleeps,
   ) {
-    return sleeps
-        .where((s) => s.sleepScore != null)
-        .map((s) {
-          final dt = JsonValueParser.localDateTime(s.endTime ?? s.startTime);
-          final label = dt != null ? AppTimeFormats.monthDaySlash(dt) : '';
-          return HealthChartPoint(
-            label: label,
-            value: s.sleepScore!.toDouble(),
-          );
-        })
-        .toList();
+    return sleeps.where((s) => s.sleepScore != null).map((s) {
+      final dt = JsonValueParser.localDateTime(s.endTime ?? s.startTime);
+      final label = dt != null ? AppTimeFormats.monthDaySlash(dt) : '';
+      return HealthChartPoint(label: label, value: s.sleepScore!.toDouble());
+    }).toList();
   }
 }

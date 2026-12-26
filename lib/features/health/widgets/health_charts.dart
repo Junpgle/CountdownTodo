@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 /// 健康仪表盘通用配色（根据浅/深色模式自动适配对比度，基于 ColorScheme）。
 class HealthPalette {
   final Color orange;
@@ -84,19 +86,21 @@ class HealthRingGauge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trackColor = Theme.of(
-      context,
-    ).colorScheme.onSurface.withValues(alpha: 0.1);
+    final trackColor = Theme.of(context).colorScheme.onSurface
+        .withValues(alpha: 0.1);
     return RepaintBoundary(
       child: SizedBox(
         width: size,
         height: size,
-        child: CustomPaint(
-          painter: _RingGaugePainter(
-            progress: progress.clamp(0.0, 1.0),
-            color: color,
-            trackColor: trackColor,
-            strokeWidth: strokeWidth,
+        child: AppAnimatedBar(
+          value: progress.clamp(0.0, 1.0),
+          builder: (value) => CustomPaint(
+            painter: _RingGaugePainter(
+              progress: value,
+              color: color,
+              trackColor: trackColor,
+              strokeWidth: strokeWidth,
+            ),
           ),
         ),
       ),
@@ -135,7 +139,13 @@ class _RingGaugePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round;
-      canvas.drawArc(rect, -math.pi / 2, math.pi * 2 * progress, false, valuePaint);
+      canvas.drawArc(
+        rect,
+        -math.pi / 2,
+        math.pi * 2 * progress,
+        false,
+        valuePaint,
+      );
     }
   }
 
@@ -193,28 +203,33 @@ class HealthAreaLineChart extends StatelessWidget {
         child: Center(
           child: Text(
             '暂无足够历史数据',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
       );
     }
-    return RepaintBoundary(
-      child: SizedBox(
-        height: height,
-        width: double.infinity,
-        child: CustomPaint(
-          painter: _AreaLineChartPainter(
-            points: points,
-            color: color,
-            bandColor: bandColor ?? color.withValues(alpha: 0.16),
-            gridColor: cs.onSurface.withValues(alpha: 0.08),
-            labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
-            showArea: showArea,
-            explicitMinY: minY,
-            explicitMaxY: maxY,
-            yTicks: yTicks,
+    return AppChartReveal(
+      trigger: Object.hashAll(
+        points.map((p) => (p.label, p.value, p.bandMin, p.bandMax)),
+      ),
+      builder: (progress) => RepaintBoundary(
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _AreaLineChartPainter(
+              progress: progress,
+              points: points,
+              color: color,
+              bandColor: bandColor ?? color.withValues(alpha: 0.16),
+              gridColor: cs.onSurface.withValues(alpha: 0.08),
+              labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              showArea: showArea,
+              explicitMinY: minY,
+              explicitMaxY: maxY,
+              yTicks: yTicks,
+            ),
           ),
         ),
       ),
@@ -233,7 +248,9 @@ class _AreaLineChartPainter extends CustomPainter {
   final double? explicitMaxY;
   final int yTicks;
 
-  const _AreaLineChartPainter({
+  final Animation<double> progress;
+  _AreaLineChartPainter({
+    required this.progress,
     required this.points,
     required this.color,
     required this.bandColor,
@@ -243,10 +260,11 @@ class _AreaLineChartPainter extends CustomPainter {
     required this.explicitMinY,
     required this.explicitMaxY,
     required this.yTicks,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width < 52 || size.height < 38) return;
     const rightAxisWidth = 30.0;
     const bottomAxisHeight = 20.0;
     const topPad = 8.0;
@@ -280,7 +298,8 @@ class _AreaLineChartPainter extends CustomPainter {
     }
 
     double yFor(double v) =>
-        chartRect.bottom - ((v - lo) / range).clamp(0.0, 1.0) * chartRect.height;
+        chartRect.bottom -
+        ((v - lo) / range).clamp(0.0, 1.0) * chartRect.height;
 
     final gridPaint = Paint()
       ..color = gridColor
@@ -305,6 +324,8 @@ class _AreaLineChartPainter extends CustomPainter {
       );
     }
 
+    canvas.save();
+    _clipTrend(canvas, chartRect, progress.value);
     // Optional shaded baseline band (e.g. HRV personal range)
     final bandPts = <(double x, double yLo, double yHi)>[];
     for (var i = 0; i < points.length; i++) {
@@ -326,7 +347,8 @@ class _AreaLineChartPainter extends CustomPainter {
     }
 
     final offsets = <Offset>[
-      for (var i = 0; i < points.length; i++) Offset(xFor(i), yFor(points[i].value)),
+      for (var i = 0; i < points.length; i++)
+        Offset(xFor(i), yFor(points[i].value)),
     ];
 
     final linePath = _buildSmoothPath(offsets);
@@ -361,10 +383,15 @@ class _AreaLineChartPainter extends CustomPainter {
     final dotPaint = Paint()..color = color;
     for (var i = 0; i < offsets.length; i++) {
       if (drawAllDots || i == 0 || i == offsets.length - 1) {
-        canvas.drawCircle(offsets[i], i == offsets.length - 1 ? 3.8 : 2.8, dotPaint);
+        canvas.drawCircle(
+          offsets[i],
+          i == offsets.length - 1 ? 3.8 : 2.8,
+          dotPaint,
+        );
       }
     }
 
+    canvas.restore();
     // X-axis labels (avoid crowding)
     final maxLabels = math.max(2, (chartRect.width / 46).floor());
     final step = math.max(1, (points.length / maxLabels).ceil());
@@ -387,8 +414,9 @@ class _AreaLineChartPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final clampedX = (x - tp.width / 2).clamp(0.0, size.width - tp.width);
+      final clampedX = _labelLeft(x, tp.width, size.width);
       tp.paint(canvas, Offset(clampedX, chartRect.bottom + 5));
+      tp.dispose();
     }
   }
 
@@ -398,7 +426,11 @@ class _AreaLineChartPainter extends CustomPainter {
       old.color != color ||
       old.bandColor != bandColor ||
       old.gridColor != gridColor ||
-      old.showArea != showArea;
+      old.showArea != showArea ||
+      old.explicitMinY != explicitMinY ||
+      old.explicitMaxY != explicitMaxY ||
+      old.labelColor != labelColor ||
+      old.yTicks != yTicks;
 }
 
 class HealthLineSeries {
@@ -436,9 +468,8 @@ class HealthMultiLineChart extends StatelessWidget {
         child: Center(
           child: Text(
             '暂无足够历史数据',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
       );
@@ -446,16 +477,25 @@ class HealthMultiLineChart extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        RepaintBoundary(
-          child: SizedBox(
-            height: height,
-            width: double.infinity,
-            child: CustomPaint(
-              painter: _MultiLinePainter(
-                labels: labels,
-                series: series,
-                gridColor: cs.onSurface.withValues(alpha: 0.08),
-                labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
+        AppChartReveal(
+          trigger: Object.hash(
+            Object.hashAll(labels),
+            Object.hashAll(
+              series.map((s) => (s.name, Object.hashAll(s.values))),
+            ),
+          ),
+          builder: (progress) => RepaintBoundary(
+            child: SizedBox(
+              height: height,
+              width: double.infinity,
+              child: CustomPaint(
+                painter: _MultiLinePainter(
+                  progress: progress,
+                  labels: labels,
+                  series: series,
+                  gridColor: cs.onSurface.withValues(alpha: 0.08),
+                  labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
+                ),
               ),
             ),
           ),
@@ -480,9 +520,8 @@ class HealthMultiLineChart extends StatelessWidget {
                   const SizedBox(width: 5),
                   Text(
                     s.name,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -499,15 +538,18 @@ class _MultiLinePainter extends CustomPainter {
   final Color gridColor;
   final Color labelColor;
 
-  const _MultiLinePainter({
+  final Animation<double> progress;
+  _MultiLinePainter({
+    required this.progress,
     required this.labels,
     required this.series,
     required this.gridColor,
     required this.labelColor,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width < 52 || size.height < 38) return;
     const rightAxisWidth = 30.0;
     const bottomAxisHeight = 20.0;
     const topPad = 8.0;
@@ -557,6 +599,8 @@ class _MultiLinePainter extends CustomPainter {
     double yFor(double v) =>
         rect.bottom - ((v - lo) / range).clamp(0.0, 1.0) * rect.height;
 
+    canvas.save();
+    _clipTrend(canvas, rect, progress.value);
     for (final s in series) {
       final pts = <Offset>[];
       for (var i = 0; i < math.min(labels.length, s.values.length); i++) {
@@ -564,6 +608,10 @@ class _MultiLinePainter extends CustomPainter {
         if (v != null) pts.add(Offset(xFor(i), yFor(v)));
       }
       if (pts.isEmpty) continue;
+      if (pts.length == 1) {
+        canvas.drawCircle(pts.single, 3, Paint()..color = s.color);
+        continue;
+      }
       final path = _buildSmoothPath(pts);
       canvas.drawPath(
         path,
@@ -575,6 +623,7 @@ class _MultiLinePainter extends CustomPainter {
       );
     }
 
+    canvas.restore();
     final indices = labels.length <= 3
         ? List<int>.generate(labels.length, (i) => i)
         : [0, labels.length ~/ 2, labels.length - 1];
@@ -586,14 +635,18 @@ class _MultiLinePainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      final x = (xFor(i) - tp.width / 2).clamp(0.0, size.width - tp.width);
+      final x = _labelLeft(xFor(i), tp.width, size.width);
       tp.paint(canvas, Offset(x, rect.bottom + 5));
+      tp.dispose();
     }
   }
 
   @override
   bool shouldRepaint(covariant _MultiLinePainter old) =>
-      old.labels != labels || old.series != series || old.gridColor != gridColor;
+      old.labels != labels ||
+      old.series != series ||
+      old.labelColor != labelColor ||
+      old.gridColor != gridColor;
 }
 
 /// 三泳道睡眠阶段条（对齐 macOS 浅睡 / REM / 深睡 视觉效果）。
@@ -696,9 +749,8 @@ class _StageLane extends StatelessWidget {
           width: 36,
           child: Text(
             label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
         Expanded(
@@ -710,15 +762,18 @@ class _StageLane extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: cs.onSurface.withValues(alpha: 0.05),
                 ),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: FractionallySizedBox(
-                    widthFactor: fraction.clamp(0.06, 1.0),
-                    child: Container(
-                      height: 16,
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(5),
+                child: AppAnimatedBar(
+                  value: fraction.clamp(0.0, 1.0),
+                  builder: (width) => Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: width,
+                      child: Container(
+                        height: 16,
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
                       ),
                     ),
                   ),
@@ -768,24 +823,27 @@ class HealthBarChart extends StatelessWidget {
         child: Center(
           child: Text(
             '当前周期暂无数据',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant),
           ),
         ),
       );
     }
-    return RepaintBoundary(
-      child: SizedBox(
-        height: height,
-        width: double.infinity,
-        child: CustomPaint(
-          painter: _BarChartPainter(
-            points: points,
-            color: color,
-            gridColor: cs.onSurface.withValues(alpha: 0.08),
-            labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
-            explicitMaxY: maxY,
+    return AppChartReveal(
+      trigger: Object.hashAll(points.map((p) => (p.label, p.value))),
+      builder: (progress) => RepaintBoundary(
+        child: SizedBox(
+          height: height,
+          width: double.infinity,
+          child: CustomPaint(
+            painter: _BarChartPainter(
+              progress: progress,
+              points: points,
+              color: color,
+              gridColor: cs.onSurface.withValues(alpha: 0.08),
+              labelColor: cs.onSurfaceVariant.withValues(alpha: 0.8),
+              explicitMaxY: maxY,
+            ),
           ),
         ),
       ),
@@ -800,16 +858,19 @@ class _BarChartPainter extends CustomPainter {
   final Color labelColor;
   final double? explicitMaxY;
 
-  const _BarChartPainter({
+  final Animation<double> progress;
+  _BarChartPainter({
+    required this.progress,
     required this.points,
     required this.color,
     required this.gridColor,
     required this.labelColor,
     required this.explicitMaxY,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (size.width < 52 || size.height < 38) return;
     const rightAxisWidth = 28.0;
     const bottomAxisHeight = 20.0;
     const topPad = 8.0;
@@ -842,7 +903,11 @@ class _BarChartPainter extends CustomPainter {
     }
 
     final slotW = rect.width / points.length;
-    final barW = math.min(28.0, math.max(6.0, slotW * 0.56));
+    // Dense time ranges must fit their own slots throughout the animation.
+    final barW = math.min(
+      28.0,
+      math.min(slotW * .9, math.max(6.0, slotW * .56)),
+    );
     final barPaint = Paint()..color = color;
 
     final maxLabels = math.max(2, (rect.width / 46).floor());
@@ -851,7 +916,7 @@ class _BarChartPainter extends CustomPainter {
     for (var i = 0; i < points.length; i++) {
       final p = points[i];
       final cx = rect.left + slotW * (i + 0.5);
-      final h = (p.value / hi).clamp(0.0, 1.0) * rect.height;
+      final h = (p.value / hi).clamp(0.0, 1.0) * rect.height * progress.value;
       final barRect = RRect.fromRectAndCorners(
         Rect.fromLTWH(cx - barW / 2, rect.bottom - h, barW, h),
         topLeft: const Radius.circular(6),
@@ -871,15 +936,31 @@ class _BarChartPainter extends CustomPainter {
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        final x = (cx - tp.width / 2).clamp(0.0, size.width - tp.width);
+        final x = _labelLeft(cx, tp.width, size.width);
         tp.paint(canvas, Offset(x, rect.bottom + 5));
+        tp.dispose();
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _BarChartPainter old) =>
-      old.points != points || old.color != color || old.gridColor != gridColor;
+      old.points != points ||
+      old.color != color ||
+      old.gridColor != gridColor ||
+      old.labelColor != labelColor ||
+      old.explicitMaxY != explicitMaxY;
+}
+
+double _labelLeft(double center, double width, double viewport) =>
+    (center - width / 2).clamp(0.0, math.max(0.0, viewport - width)).toDouble();
+
+void _clipTrend(Canvas canvas, Rect rect, double t) {
+  if (t >= 1) return;
+  final bounds = rect.inflate(5);
+  canvas.clipRect(
+    Rect.fromLTWH(bounds.left, bounds.top, bounds.width * t, bounds.height),
+  );
 }
 
 Path _buildSmoothPath(List<Offset> pts) {
@@ -916,4 +997,5 @@ void _drawText(
     textDirection: TextDirection.ltr,
   )..layout();
   tp.paint(canvas, offset);
+  tp.dispose();
 }

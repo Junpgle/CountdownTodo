@@ -352,6 +352,43 @@ class WearBarActivityRecord {
   };
 }
 
+/// 单日睡眠汇总：将夜间主睡眠与零星小睡分离。
+class WearBarDailySleep {
+  final WearBarSleepSummary? night;
+  final List<WearBarSleepSummary> naps;
+
+  const WearBarDailySleep({this.night, this.naps = const []});
+
+  factory WearBarDailySleep.fromRecords(Iterable<WearBarSleepSummary> records) {
+    final naps = records.where((r) => r.isNap).toList()
+      ..sort(
+        (a, b) => (a.startTime ?? '').compareTo(b.startTime ?? ''),
+      );
+    WearBarSleepSummary? night;
+    for (final r in records) {
+      if (!r.isMainSleep) continue;
+      if (night == null ||
+          (r.totalSleepMinutes ?? -1) > (night.totalSleepMinutes ?? -1)) {
+        night = r;
+      }
+    }
+    return WearBarDailySleep(night: night, naps: naps);
+  }
+
+  int? get napMinutes {
+    if (naps.isEmpty) return null;
+    var sum = 0;
+    for (final nap in naps) {
+      final mins = nap.totalSleepMinutes;
+      if (mins == null || mins < 0) return null;
+      sum += mins;
+    }
+    return sum;
+  }
+
+  bool get isEmpty => night == null && naps.isEmpty;
+}
+
 /// 完整的本地缓存健康数据集（由 `POST /api/wearbar/sync` 增量拉取并合并）。
 class WearBarHealthDataset {
   final int syncTime;
@@ -384,8 +421,16 @@ class WearBarHealthDataset {
       personalBests.isNotEmpty ||
       activities.isNotEmpty;
 
-  WearBarSleepSummary? get latestSleep =>
-      sleepRecords.isNotEmpty ? sleepRecords.last : null;
+  WearBarSleepSummary? get latestSleep {
+    for (var i = sleepRecords.length - 1; i >= 0; i--) {
+      final s = sleepRecords[i];
+      if (s.isMainSleep) return s;
+    }
+    return null;
+  }
+
+  List<WearBarSleepSummary> get mainSleepRecords =>
+      sleepRecords.where((s) => s.isMainSleep).toList();
 
   DateTime? get lastSyncedDateTime =>
       lastSyncedAt != null ? JsonValueParser.localDateTime(lastSyncedAt) : null;
@@ -458,18 +503,13 @@ class WearBarHealthDataset {
     return list;
   }
 
-  WearBarSleepSummary? sleepForDay(String dayKey) {
-    WearBarSleepSummary? match;
-    for (final s in sleepRecords) {
-      final dt = JsonValueParser.localDateTime(
-        s.wakeUpTime ?? s.endTime ?? s.startTime,
-      );
-      if (dt != null && AppTimeFormats.date(dt) == dayKey) {
-        match = s;
-      }
-    }
-    return match;
+  WearBarDailySleep dailySleepForDay(String dayKey) {
+    final matching = sleepRecords.where((s) => s.localDayKey == dayKey);
+    return WearBarDailySleep.fromRecords(matching);
   }
+
+  WearBarSleepSummary? sleepForDay(String dayKey) =>
+      dailySleepForDay(dayKey).night;
 
   List<WearBarActivityRecord> activitiesOnOrBefore(
     String dayKey, {

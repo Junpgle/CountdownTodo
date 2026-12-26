@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../widgets/optional_liquid_glass_surface.dart';
 
 /// 与 CountDownTodo 主题和 macOS WearBar 卡片风格对齐的通用容器。
 class HealthGlassCard extends StatelessWidget {
+  final int entranceIndex;
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
@@ -12,6 +15,7 @@ class HealthGlassCard extends StatelessWidget {
   const HealthGlassCard({
     super.key,
     required this.child,
+    this.entranceIndex = 0,
     this.padding = const EdgeInsets.all(16),
     this.onTap,
     this.borderRadius = 20,
@@ -22,36 +26,41 @@ class HealthGlassCard extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final isDark = cs.brightness == Brightness.dark;
     final content = Padding(padding: padding, child: child);
-    return OptionalLiquidGlassCard(
-      borderRadius: borderRadius,
-      tint: cs.primary.withValues(alpha: isDark ? 0.1 : 0.06),
-      isDark: isDark,
-      fallbackDecoration: BoxDecoration(
-        color: isDark ? cs.surfaceContainerLow : cs.surface,
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: isDark ? 0.42 : 0.6),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: cs.shadow.withValues(alpha: isDark ? 0.18 : 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: onTap == null
-          ? content
-          : Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(borderRadius),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(borderRadius),
-                onTap: onTap,
-                child: content,
-              ),
+    return AppEntrance(
+      index: entranceIndex,
+      child: AppHover(
+        child: OptionalLiquidGlassCard(
+          borderRadius: borderRadius,
+          tint: cs.primary.withValues(alpha: isDark ? 0.1 : 0.06),
+          isDark: isDark,
+          fallbackDecoration: BoxDecoration(
+            color: isDark ? cs.surfaceContainerLow : cs.surface,
+            borderRadius: BorderRadius.circular(borderRadius),
+            border: Border.all(
+              color: cs.outlineVariant.withValues(alpha: isDark ? 0.42 : 0.6),
             ),
+            boxShadow: [
+              BoxShadow(
+                color: cs.shadow.withValues(alpha: isDark ? 0.18 : 0.04),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: onTap == null
+              ? content
+              : Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(borderRadius),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(borderRadius),
+                    onTap: onTap,
+                    child: content,
+                  ),
+                ),
+        ),
+      ),
     );
   }
 }
@@ -123,7 +132,7 @@ class HealthPill extends StatelessWidget {
         color: color.withValues(alpha: isDark ? 0.22 : 0.14),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Text(
+      child: AppMetricText(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
@@ -190,7 +199,10 @@ class HealthResponsiveGrid extends StatelessWidget {
         ),
       );
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
   }
 }
 

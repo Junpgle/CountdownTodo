@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../utils/app_dialogs.dart';
 import '../../../utils/json_value_parser.dart';
 import '../../../utils/time_utils.dart';
@@ -75,48 +77,53 @@ class WearBarHealthDetailSheet extends StatelessWidget {
               ),
               shrinkWrap: true,
               children: [
-                  if (status.latestSleep != null) ...[
-                    _DetailSectionCard(
-                      title: '睡眠分析',
-                      icon: Icons.bedtime_outlined,
-                      rows: _buildSleepRows(status.latestSleep!),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (status.restingHrLatest != null ||
-                      status.hrvLatest != null) ...[
-                    _DetailSectionCard(
-                      title: '心率与恢复',
-                      icon: Icons.favorite_outline_rounded,
-                      rows: _buildRecoveryRows(status),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (status.athleticPerformance != null ||
-                      status.trainingLoadLatest != null) ...[
-                    _DetailSectionCard(
-                      title: '运动表现与负荷',
-                      icon: Icons.speed_rounded,
-                      rows: _buildPerformanceRows(status),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (status.bodySnapshot != null) ...[
-                    _DetailSectionCard(
-                      title: '体能与身体指标',
-                      icon: Icons.accessibility_new_rounded,
-                      rows: _buildBodyRows(status.bodySnapshot!),
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                  if (status.recent7dTraining != null &&
-                      status.recent7dTraining!.activityCount > 0) ...[
-                    _DetailSectionCard(
-                      title: '近${status.recent7dTraining!.lookbackDays}天训练统计',
-                      icon: Icons.directions_run_rounded,
-                      rows: _buildTrainingRows(status.recent7dTraining!),
-                    ),
-                  ],
+                if (status.latestSleep != null) ...[
+                  _DetailSectionCard(
+                    index: 0,
+                    title: '睡眠分析',
+                    icon: Icons.bedtime_outlined,
+                    rows: _buildSleepRows(status.latestSleep!),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (status.restingHrLatest != null ||
+                    status.hrvLatest != null) ...[
+                  _DetailSectionCard(
+                    index: 1,
+                    title: '心率与恢复',
+                    icon: Icons.favorite_outline_rounded,
+                    rows: _buildRecoveryRows(status),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (status.athleticPerformance != null ||
+                    status.trainingLoadLatest != null) ...[
+                  _DetailSectionCard(
+                    index: 2,
+                    title: '运动表现与负荷',
+                    icon: Icons.speed_rounded,
+                    rows: _buildPerformanceRows(status),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (status.bodySnapshot != null) ...[
+                  _DetailSectionCard(
+                    index: 3,
+                    title: '体能与身体指标',
+                    icon: Icons.accessibility_new_rounded,
+                    rows: _buildBodyRows(status.bodySnapshot!),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (status.recent7dTraining != null &&
+                    status.recent7dTraining!.activityCount > 0) ...[
+                  _DetailSectionCard(
+                    index: 4,
+                    title: '近${status.recent7dTraining!.lookbackDays}天训练统计',
+                    icon: Icons.directions_run_rounded,
+                    rows: _buildTrainingRows(status.recent7dTraining!),
+                  ),
+                ],
               ],
             ),
           ),
@@ -160,7 +167,10 @@ class WearBarHealthDetailSheet extends StatelessWidget {
     return [
       if (rhr?.avg != null) _DetailRow('最新静息心率', '${_fmtNum(rhr!.avg)} bpm'),
       if (status.restingHr7dAvg != null)
-        _DetailRow('7日平均静息心率', '${status.restingHr7dAvg!.toStringAsFixed(1)} bpm'),
+        _DetailRow(
+          '7日平均静息心率',
+          '${status.restingHr7dAvg!.toStringAsFixed(1)} bpm',
+        ),
       if (rhr?.min != null && rhr?.max != null)
         _DetailRow('当日心率范围', '${_fmtNum(rhr!.min)} - ${_fmtNum(rhr.max)} bpm'),
       if (hrv?.avg != null) _DetailRow('最新夜间 HRV', '${_fmtNum(hrv!.avg)} ms'),
@@ -322,7 +332,9 @@ class _DetailSectionCard extends StatelessWidget {
   final IconData icon;
   final List<_DetailRow> rows;
 
+  final int index;
   const _DetailSectionCard({
+    required this.index,
     required this.title,
     required this.icon,
     required this.rows,
@@ -332,58 +344,59 @@ class _DetailSectionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     if (rows.isEmpty) return const SizedBox.shrink();
     final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.45),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(icon, size: 18, color: colorScheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+    return AppEntrance(
+      index: index,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: colorScheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.45),
           ),
-          const SizedBox(height: 10),
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 14,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-              ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
             Row(
               children: [
+                Icon(icon, size: 18, color: colorScheme.primary),
+                const SizedBox(width: 8),
                 Text(
-                  rows[i].label,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const Spacer(),
-                Text(
-                  rows[i].value,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ],
             ),
+            const SizedBox(height: 10),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 14,
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+                ),
+              Row(
+                children: [
+                  Text(
+                    rows[i].label,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+                  const Spacer(),
+                  AppMetricText(
+                    rows[i].value,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

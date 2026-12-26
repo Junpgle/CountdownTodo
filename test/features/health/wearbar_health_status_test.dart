@@ -1,6 +1,7 @@
 import 'package:countdown_todo/features/health/models/wearbar_health_dataset.dart';
 import 'package:countdown_todo/features/health/models/wearbar_health_status.dart';
 import 'package:countdown_todo/features/health/screens/health_dashboard_screen.dart';
+import 'package:countdown_todo/features/health/services/wearbar_health_service.dart';
 import 'package:countdown_todo/features/health/widgets/health_today_section.dart';
 import 'package:countdown_todo/widgets/floating_bottom_bar.dart';
 import 'package:flutter/material.dart';
@@ -521,6 +522,185 @@ void main() {
         await tester.tap(find.text('在仪表盘查看'));
         await tester.pumpAndSettle();
         expect(find.text('跑力指数'), findsOneWidget);
+      },
+    );
+
+    test('separates naps from overnight sleep in dataset and daily sleep', () {
+      final now = DateTime.now();
+      final todayStart = DateTime(now.year, now.month, now.day, 0, 30);
+      final todayWake = DateTime(now.year, now.month, now.day, 7, 30);
+      final nap1Start = DateTime(now.year, now.month, now.day, 13, 0);
+      final nap1End = DateTime(now.year, now.month, now.day, 13, 25);
+      final nap2Start = DateTime(now.year, now.month, now.day, 16, 0);
+      final nap2End = DateTime(now.year, now.month, now.day, 16, 15);
+      final dayKey =
+          '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+      final dataset = const WearBarHealthDataset().mergeSyncDelta({
+        'new_sync_time': 3000,
+        'server_sleep_records': [
+          {
+            'record_id': 'night-1',
+            'start_time': todayStart.toUtc().toIso8601String(),
+            'end_time': todayWake.toUtc().toIso8601String(),
+            'wakeup_time': todayWake.toUtc().toIso8601String(),
+            'total_sleep_minutes': 420,
+            'deep_sleep_minutes': 120,
+            'light_sleep_minutes': 210,
+            'dream_sleep_minutes': 90,
+            'sleep_score': 89,
+            'is_nap': 0,
+            'is_deleted': 0,
+          },
+          {
+            'record_id': 'nap-1',
+            'start_time': nap1Start.toUtc().toIso8601String(),
+            'end_time': nap1End.toUtc().toIso8601String(),
+            'wakeup_time': nap1End.toUtc().toIso8601String(),
+            'total_sleep_minutes': 25,
+            'fragments': [
+              {
+                'start_time': nap1Start.toUtc().toIso8601String(),
+                'end_time': nap1End.toUtc().toIso8601String(),
+                'state': 5,
+              },
+            ],
+            'is_deleted': 0,
+          },
+          {
+            'record_id': 'nap-2',
+            'start_time': nap2Start.toUtc().toIso8601String(),
+            'end_time': nap2End.toUtc().toIso8601String(),
+            'wakeup_time': nap2End.toUtc().toIso8601String(),
+            'total_sleep_minutes': 15,
+            'is_nap': 1,
+            'is_deleted': 0,
+          },
+        ],
+      });
+
+      expect(dataset.latestSleep?.recordId, 'night-1');
+      expect(dataset.sleepForDay(dayKey)?.recordId, 'night-1');
+      expect(dataset.mainSleepRecords.length, 1);
+
+      final daily = dataset.dailySleepForDay(dayKey);
+      expect(daily.night?.recordId, 'night-1');
+      expect(daily.naps.map((n) => n.recordId).toList(), ['nap-1', 'nap-2']);
+      expect(daily.napMinutes, 40);
+    });
+
+    testWidgets(
+      'HealthDashboardScreen shows overnight sleep score and sporadic nap badge together',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day, 0, 30);
+        final todayWake = DateTime(now.year, now.month, now.day, 7, 30);
+        final napStart = DateTime(now.year, now.month, now.day, 13, 0);
+        final napEnd = DateTime(now.year, now.month, now.day, 13, 25);
+
+        final dataset = const WearBarHealthDataset().mergeSyncDelta({
+          'new_sync_time': 4000,
+          'server_sleep_records': [
+            {
+              'record_id': 'night-ui',
+              'start_time': todayStart.toUtc().toIso8601String(),
+              'end_time': todayWake.toUtc().toIso8601String(),
+              'fall_asleep_time': todayStart.toUtc().toIso8601String(),
+              'wakeup_time': todayWake.toUtc().toIso8601String(),
+              'total_sleep_minutes': 420,
+              'deep_sleep_minutes': 120,
+              'light_sleep_minutes': 210,
+              'dream_sleep_minutes': 90,
+              'sleep_score': 92,
+              'is_nap': 0,
+              'is_deleted': 0,
+            },
+            {
+              'record_id': 'nap-ui',
+              'start_time': napStart.toUtc().toIso8601String(),
+              'end_time': napEnd.toUtc().toIso8601String(),
+              'wakeup_time': napEnd.toUtc().toIso8601String(),
+              'total_sleep_minutes': 25,
+              'is_nap': 1,
+              'is_deleted': 0,
+            },
+          ],
+        });
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HealthDashboardScreen(
+              username: 'test_user',
+              initialDataset: dataset,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('昨晚睡眠'), findsOneWidget);
+        expect(find.text('92'), findsOneWidget);
+        expect(find.text('零星小睡'), findsOneWidget);
+        expect(find.text('25 分钟'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'HealthDashboardScreen refreshes automatically when WearBarHealthService.saveDataset runs',
+      (tester) async {
+        tester.view.physicalSize = const Size(1280, 900);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final initial = const WearBarHealthDataset().mergeSyncDelta(
+          _sampleDeltaResponse(),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: HealthDashboardScreen(
+              username: 'test_user',
+              initialDataset: initial,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('84'), findsOneWidget);
+
+        final now = DateTime.now();
+        final todayStart = DateTime(now.year, now.month, now.day, 0, 0);
+        final todayWake = DateTime(now.year, now.month, now.day, 7, 30);
+        final updated = initial.mergeSyncDelta({
+          'new_sync_time': 5000,
+          'server_sleep_records': [
+            {
+              'record_id': 'sleep-updated',
+              'start_time': todayStart.toUtc().toIso8601String(),
+              'end_time': todayWake.toUtc().toIso8601String(),
+              'fall_asleep_time': todayStart.toUtc().toIso8601String(),
+              'wakeup_time': todayWake.toUtc().toIso8601String(),
+              'total_sleep_minutes': 450,
+              'deep_sleep_minutes': 130,
+              'light_sleep_minutes': 220,
+              'dream_sleep_minutes': 100,
+              'sleep_score': 95,
+              'is_nap': 0,
+              'is_deleted': 0,
+            },
+          ],
+        });
+
+        final revBefore = WearBarHealthService.datasetRevision.value;
+        await WearBarHealthService.saveDataset('test_user', updated);
+        expect(WearBarHealthService.datasetRevision.value, revBefore + 1);
+
+        await tester.pumpAndSettle();
+        expect(find.text('95'), findsOneWidget);
       },
     );
   });

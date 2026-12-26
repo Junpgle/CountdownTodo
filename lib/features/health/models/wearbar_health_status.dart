@@ -1,4 +1,5 @@
 import '../../../utils/json_value_parser.dart';
+import '../../../utils/time_utils.dart';
 
 /// 对应 CDT-server `GET /api/wearbar/status` 返回的云端华为健康摘要。
 class WearBarHealthStatus {
@@ -151,6 +152,8 @@ class WearBarSleepSummary {
   final int? sleepEfficiencyPercent;
   final int? sleepLatencyMinutes;
   final int? wakeupCount;
+  final bool isNap;
+  final bool hasMainStages;
 
   const WearBarSleepSummary({
     this.recordId,
@@ -167,6 +170,8 @@ class WearBarSleepSummary {
     this.sleepEfficiencyPercent,
     this.sleepLatencyMinutes,
     this.wakeupCount,
+    this.isNap = false,
+    this.hasMainStages = false,
   });
 
   int get stageSumMinutes =>
@@ -174,35 +179,69 @@ class WearBarSleepSummary {
       (lightSleepMinutes ?? 0) +
       (dreamSleepMinutes ?? 0);
 
-  factory WearBarSleepSummary.fromJson(Map<String, dynamic> json) =>
-      WearBarSleepSummary(
-        recordId: _nullableString(json['record_id']),
-        startTime: _nullableString(json['start_time']),
-        endTime: _nullableString(json['end_time']),
-        fallAsleepTime: _nullableString(json['fall_asleep_time']),
-        wakeUpTime: _nullableString(json['wakeup_time']),
-        totalSleepMinutes: JsonValueParser.toNullableInt(
-          json['total_sleep_minutes'],
-        ),
-        deepSleepMinutes: JsonValueParser.toNullableInt(
-          json['deep_sleep_minutes'],
-        ),
-        lightSleepMinutes: JsonValueParser.toNullableInt(
-          json['light_sleep_minutes'],
-        ),
-        dreamSleepMinutes: JsonValueParser.toNullableInt(
-          json['dream_sleep_minutes'],
-        ),
-        awakeMinutes: JsonValueParser.toNullableInt(json['awake_minutes']),
-        sleepScore: JsonValueParser.toNullableInt(json['sleep_score']),
-        sleepEfficiencyPercent: JsonValueParser.toNullableInt(
-          json['sleep_efficiency_percent'],
-        ),
-        sleepLatencyMinutes: JsonValueParser.toNullableInt(
-          json['sleep_latency_minutes'],
-        ),
-        wakeupCount: JsonValueParser.toNullableInt(json['wakeup_count']),
-      );
+  bool get isMainSleep =>
+      !isNap &&
+      (sleepScore != null ||
+          deepSleepMinutes != null ||
+          lightSleepMinutes != null ||
+          dreamSleepMinutes != null ||
+          hasMainStages);
+
+  String? get localDayKey {
+    final dt = JsonValueParser.localDateTime(wakeUpTime ?? endTime ?? startTime);
+    return dt != null ? AppTimeFormats.date(dt) : null;
+  }
+
+  factory WearBarSleepSummary.fromJson(Map<String, dynamic> json) {
+    final rawFragments = json['fragments'];
+    var allNapFragments = false;
+    var hasMainStageFragments = false;
+    if (rawFragments is List && rawFragments.isNotEmpty) {
+      final states = <int>[];
+      for (final entry in rawFragments) {
+        final map = JsonValueParser.toMap(entry);
+        final state = JsonValueParser.toNullableInt(map?['state']);
+        if (state != null) states.add(state);
+      }
+      if (states.isNotEmpty) {
+        allNapFragments = states.every((s) => s == 5);
+        hasMainStageFragments = states.any((s) => s >= 1 && s <= 3);
+      }
+    }
+
+    return WearBarSleepSummary(
+      recordId: _nullableString(json['record_id']),
+      startTime: _nullableString(json['start_time']),
+      endTime: _nullableString(json['end_time']),
+      fallAsleepTime: _nullableString(json['fall_asleep_time']),
+      wakeUpTime: _nullableString(json['wakeup_time']),
+      totalSleepMinutes: JsonValueParser.toNullableInt(
+        json['total_sleep_minutes'],
+      ),
+      deepSleepMinutes: JsonValueParser.toNullableInt(
+        json['deep_sleep_minutes'],
+      ),
+      lightSleepMinutes: JsonValueParser.toNullableInt(
+        json['light_sleep_minutes'],
+      ),
+      dreamSleepMinutes: JsonValueParser.toNullableInt(
+        json['dream_sleep_minutes'],
+      ),
+      awakeMinutes: JsonValueParser.toNullableInt(json['awake_minutes']),
+      sleepScore: JsonValueParser.toNullableInt(json['sleep_score']),
+      sleepEfficiencyPercent: JsonValueParser.toNullableInt(
+        json['sleep_efficiency_percent'],
+      ),
+      sleepLatencyMinutes: JsonValueParser.toNullableInt(
+        json['sleep_latency_minutes'],
+      ),
+      wakeupCount: JsonValueParser.toNullableInt(json['wakeup_count']),
+      isNap: JsonValueParser.toBool(json['is_nap']) || allNapFragments,
+      hasMainStages:
+          JsonValueParser.toBool(json['has_main_stages']) ||
+          hasMainStageFragments,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'record_id': recordId,
@@ -219,6 +258,8 @@ class WearBarSleepSummary {
     'sleep_efficiency_percent': sleepEfficiencyPercent,
     'sleep_latency_minutes': sleepLatencyMinutes,
     'wakeup_count': wakeupCount,
+    'is_nap': isNap ? 1 : 0,
+    if (hasMainStages) 'has_main_stages': 1,
   };
 }
 

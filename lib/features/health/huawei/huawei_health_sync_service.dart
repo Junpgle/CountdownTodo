@@ -20,11 +20,7 @@ class HuaweiSyncResult {
   final WearBarHealthDataset? dataset;
   final String? message;
 
-  const HuaweiSyncResult({
-    required this.status,
-    this.dataset,
-    this.message,
-  });
+  const HuaweiSyncResult({required this.status, this.dataset, this.message});
 }
 
 class _FetchedHuaweiData {
@@ -402,7 +398,8 @@ class HuaweiHealthSyncService {
       ];
       final perf = results[8] as Map<String, dynamic>?;
       final vo2 = results[9] as ({int? vo2Max, String? time});
-      final weight = results[10] as ({double? weightKg, double? bmi, String? time});
+      final weight =
+          results[10] as ({double? weightKg, double? bmi, String? time});
       final zones = results[11] as Map<String, dynamic>?;
       final pbs = results[12] as List<Map<String, dynamic>>;
       final acts = results[13] as List<Map<String, dynamic>>;
@@ -444,7 +441,8 @@ class HuaweiHealthSyncService {
     final out = <Map<String, dynamic>>[];
     final vo2 = JsonValueParser.toNullableDouble(bodySnapshot['vo2_max']);
     if (vo2 != null) {
-      final dt = JsonValueParser.localDateTime(bodySnapshot['vo2_max_time']) ?? now;
+      final dt =
+          JsonValueParser.localDateTime(bodySnapshot['vo2_max_time']) ?? now;
       out.add({
         'metric_type': 'vo2_max',
         'day': AppTimeFormats.date(dt),
@@ -457,7 +455,8 @@ class HuaweiHealthSyncService {
     }
     final bmi = JsonValueParser.toNullableDouble(bodySnapshot['bmi']);
     if (bmi != null) {
-      final dt = JsonValueParser.localDateTime(bodySnapshot['weight_time']) ?? now;
+      final dt =
+          JsonValueParser.localDateTime(bodySnapshot['weight_time']) ?? now;
       out.add({
         'metric_type': 'bmi',
         'day': AppTimeFormats.date(dt),
@@ -482,14 +481,20 @@ class HuaweiHealthSyncService {
     final monthStart = DateTime(month.year, month.month, 1);
     if (monthStart.isAfter(now)) return null;
 
-    final monthKey =
-        '${monthStart.year}-${monthStart.month.toString().padLeft(2, '0')}';
+    final monthKey = AppTimeFormats.yearMonth(monthStart);
     final cached = await WearBarHealthService.loadCachedDataset(username);
     if (!force && cached != null && cached.fetchedMonths.contains(monthKey)) {
       return cached;
     }
 
-    final rawEnd = DateTime(monthStart.year, monthStart.month + 1, 0, 23, 59, 59);
+    final rawEnd = DateTime(
+      monthStart.year,
+      monthStart.month + 1,
+      0,
+      23,
+      59,
+      59,
+    );
     final monthEnd = rawEnd.isAfter(now) ? now : rawEnd;
     final startDay = AppTimeFormats.date(monthStart);
     final endDay = AppTimeFormats.date(monthEnd);
@@ -516,7 +521,10 @@ class HuaweiHealthSyncService {
 
           final results = await Future.wait<Object?>([
             optional(
-              client.querySleepRecords(startDate: monthStart, endDate: monthEnd),
+              client.querySleepRecords(
+                startDate: monthStart,
+                endDate: monthEnd,
+              ),
               const <Map<String, dynamic>>[],
             ),
             optional(

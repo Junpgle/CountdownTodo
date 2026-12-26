@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../services/api_service.dart';
@@ -9,6 +10,8 @@ import '../models/wearbar_health_status.dart';
 /// 拉取并缓存当前登录账号的云端华为健康（WearBar）摘要。
 class WearBarHealthService {
   const WearBarHealthService._();
+
+  static final ValueNotifier<int> datasetRevision = ValueNotifier<int>(0);
 
   static String _cacheKey(String username) =>
       'wearbar_health_status_cache_$username';
@@ -70,6 +73,7 @@ class WearBarHealthService {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKey(username));
       await prefs.remove(_datasetCacheKey(username));
+      datasetRevision.value++;
     } catch (_) {
       // 忽略缓存清理异常。
     }
@@ -157,6 +161,7 @@ class WearBarHealthService {
         _datasetCacheKey(username),
         jsonEncode(dataset.toJson()),
       );
+      datasetRevision.value++;
     } catch (_) {
       // 缓存写入失败不影响本次渲染。
     }

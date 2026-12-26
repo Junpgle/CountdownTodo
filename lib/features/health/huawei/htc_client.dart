@@ -3,14 +3,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../../../services/http_client_factory.dart';
+import '../../../utils/time_utils.dart';
 import 'htc_credentials.dart';
 import 'htc_parser.dart';
 
 class HtcUnauthorizedException implements Exception {
   final String message;
-  const HtcUnauthorizedException([
-    this.message = '华为会话凭证已过期 (HTTP 401)',
-  ]);
+  const HtcUnauthorizedException([this.message = '华为会话凭证已过期 (HTTP 401)']);
 
   @override
   String toString() => message;
@@ -22,10 +21,9 @@ class HtcHttpException implements Exception {
   const HtcHttpException(this.statusCode, [this.detail = '']);
 
   @override
-  String toString() =>
-      detail.isEmpty
-          ? '华为接口请求失败 (HTTP $statusCode)'
-          : '华为接口请求失败 (HTTP $statusCode): $detail';
+  String toString() => detail.isEmpty
+      ? '华为接口请求失败 (HTTP $statusCode)'
+      : '华为接口请求失败 (HTTP $statusCode): $detail';
 }
 
 /// 华为训练营（HTC）HTTP 客户端（Dart 版，逻辑对齐 WearBar `HTCClient.swift`）。
@@ -90,13 +88,8 @@ class HtcClient {
     return (start, end);
   }
 
-  static (String, String) formatDayRange(DateTime start, DateTime end) {
-    String fmt(DateTime d) =>
-        '${d.year.toString().padLeft(4, '0')}'
-        '${d.month.toString().padLeft(2, '0')}'
-        '${d.day.toString().padLeft(2, '0')}';
-    return (fmt(start), fmt(end));
-  }
+  static (String, String) formatDayRange(DateTime start, DateTime end) =>
+      (AppTimeFormats.dayKey(start), AppTimeFormats.dayKey(end));
 
   // ── API 调用 ──────────────────────────────────────────────────────────────
 
@@ -150,7 +143,10 @@ class HtcClient {
     };
     final raw = await _postJson(
       Uri.parse('$baseUrl/healthRecords/periodStatistics:calculate'),
-      {'reqs': [req], 'groupReqs': [req]},
+      {
+        'reqs': [req],
+        'groupReqs': [req],
+      },
     );
     return HtcParser.parseHrvRowsWithBaseline(raw);
   }
@@ -174,7 +170,10 @@ class HtcClient {
     };
     final raw = await _postJson(
       Uri.parse('$baseUrl/sampleSet/periodStatistics:calculate'),
-      {'reqs': [req], 'groupReqs': [req]},
+      {
+        'reqs': [req],
+        'groupReqs': [req],
+      },
     );
     return HtcParser.parseDailyMetricRows(
       raw,

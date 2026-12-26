@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
+
 import '../../../utils/json_value_parser.dart';
 import '../../../utils/time_utils.dart';
 import '../../../widgets/home_sections.dart';
@@ -270,9 +272,8 @@ class HealthTodaySection extends StatelessWidget {
                             syncedText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(
-                              context,
-                            ).textTheme.labelSmall?.copyWith(color: subColor),
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(color: subColor),
                           ),
                         ),
                         Icon(
@@ -353,7 +354,7 @@ class HealthTodaySection extends StatelessWidget {
                                           ?.copyWith(color: subColor),
                                     ),
                                     const SizedBox(height: 2),
-                                    Text(
+                                    AppMetricText(
                                       compactStats[i].value,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -571,9 +572,8 @@ class _SleepSummaryBlock extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
                     '分',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                    style: Theme.of(context).textTheme.labelMedium
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ),
               ],
@@ -605,26 +605,38 @@ class _SleepSummaryBlock extends StatelessWidget {
             const SizedBox(height: 10),
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              child: SizedBox(
-                height: 7,
-                child: Row(
-                  children: [
-                    if (deep > 0)
-                      Expanded(
-                        flex: deep,
-                        child: ColoredBox(color: colorScheme.primary),
-                      ),
-                    if (light > 0)
-                      Expanded(
-                        flex: light,
-                        child: ColoredBox(color: colorScheme.secondary),
-                      ),
-                    if (rem > 0)
-                      Expanded(
-                        flex: rem,
-                        child: ColoredBox(color: colorScheme.tertiary),
-                      ),
-                  ],
+              child: AppChartReveal(
+                trigger: Object.hash(deep, light, rem),
+                builder: (progress) => AnimatedBuilder(
+                  animation: progress,
+                  builder: (context, child) => Transform.scale(
+                    scaleX: progress.value,
+                    scaleY: 1,
+                    alignment: Alignment.centerLeft,
+                    child: child,
+                  ),
+                  child: SizedBox(
+                    height: 7,
+                    child: Row(
+                      children: [
+                        if (deep > 0)
+                          Expanded(
+                            flex: deep,
+                            child: ColoredBox(color: colorScheme.primary),
+                          ),
+                        if (light > 0)
+                          Expanded(
+                            flex: light,
+                            child: ColoredBox(color: colorScheme.secondary),
+                          ),
+                        if (rem > 0)
+                          Expanded(
+                            flex: rem,
+                            child: ColoredBox(color: colorScheme.tertiary),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -666,9 +678,8 @@ class _StageLegend extends StatelessWidget {
         const SizedBox(width: 4),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
+          style: Theme.of(context).textTheme.labelSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ],
     );
@@ -716,10 +727,8 @@ class _MetricTile extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: accent,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: accent, fontWeight: FontWeight.w600),
                 ),
               ),
             ],
@@ -728,7 +737,7 @@ class _MetricTile extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              AppMetricText(
                 value,
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -741,9 +750,8 @@ class _MetricTile extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: 1.5),
                 child: Text(
                   unit,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  style: Theme.of(context).textTheme.labelSmall
+                      ?.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
               ),
             ],
@@ -753,9 +761,8 @@ class _MetricTile extends StatelessWidget {
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: colorScheme.onSurfaceVariant),
           ),
         ],
       ),
