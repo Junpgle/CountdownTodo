@@ -2,25 +2,27 @@ part of '../finance_storage.dart';
 
 Future<Map<String, dynamic>> _getExportBundle() async {
   await FinanceStorage.ensureReady();
-  final transactions = await FinanceStorage.getTransactions(
-    includeDeleted: true,
-  );
-  final categories = await FinanceStorage.getCategories(
-    includeArchived: true,
-    includeDeleted: true,
-  );
-  final paymentMethods = await FinanceStorage.getPaymentMethods(
-    includeArchived: true,
-    includeDeleted: true,
-  );
-  final budgets = await FinanceStorage.getBudgets(includeDeleted: true);
-  final recurringRules = await FinanceStorage.getRecurringRules(
-    includeDeleted: true,
-  );
-  final templates = await FinanceStorage.getTemplates(includeDeleted: true);
   final db = await _database;
-  final loanRows = await db.query('finance_loans');
-  final loanInstallmentRows = await db.query('finance_loan_installments');
+  final (
+    (transactions, categories, paymentMethods, budgets),
+    (recurringRules, templates, loanRows, loanInstallmentRows),
+  ) = await (
+    (
+      FinanceStorage.getTransactions(includeDeleted: true),
+      FinanceStorage.getCategories(includeArchived: true, includeDeleted: true),
+      FinanceStorage.getPaymentMethods(
+        includeArchived: true,
+        includeDeleted: true,
+      ),
+      FinanceStorage.getBudgets(includeDeleted: true),
+    ).wait,
+    (
+      FinanceStorage.getRecurringRules(includeDeleted: true),
+      FinanceStorage.getTemplates(includeDeleted: true),
+      db.query('finance_loans'),
+      db.query('finance_loan_installments'),
+    ).wait,
+  ).wait;
   return {
     'transactions': transactions.map((item) => item.toJson()).toList(),
     'categories': categories.map((item) => item.toJson()).toList(),
@@ -91,6 +93,13 @@ Future<Map<String, int>> _importBundleInTransaction(
   var skipped = 0;
   var updated = 0;
 
+  final existingCategoryRows = await db.query('finance_categories');
+  final existingCategoryByUuid = <String, FinanceCategory>{};
+  for (final row in existingCategoryRows) {
+    final category = FinanceCategory.fromMap(row);
+    existingCategoryByUuid[category.uuid] = category;
+  }
+
   final categoryCandidates = <String, FinanceCategory>{};
   final categoryInput = _importListOfMaps(bundle, 'categories');
   skipped += categoryInput.invalidCount;
@@ -112,12 +121,11 @@ Future<Map<String, int>> _importBundleInTransaction(
         skipped++;
         continue;
       }
-      final existing = await _findByUuid(db, 'finance_categories', oldUuid);
-      if (existing == null || (!item.iconCustomized && !item.nameCustomized)) {
+      final current = existingCategoryByUuid[oldUuid];
+      if (current == null || (!item.iconCustomized && !item.nameCustomized)) {
         skipped++;
         continue;
       }
-      final current = FinanceCategory.fromMap(existing);
       final hasIconChange = item.iconCustomized && current.icon != item.icon;
       final hasNameChange = item.nameCustomized && current.name != item.name;
       if (!hasIconChange && !hasNameChange) {
@@ -141,6 +149,7 @@ Future<Map<String, int>> _importBundleInTransaction(
         where: 'uuid = ?',
         whereArgs: [oldUuid],
       );
+      existingCategoryByUuid[oldUuid] = current;
       updated++;
       continue;
     }
@@ -156,9 +165,8 @@ Future<Map<String, int>> _importBundleInTransaction(
       skipped++;
       continue;
     }
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing != null &&
-        item.updatedAt <= FinanceCategory.fromMap(existing).updatedAt) {
+    final existing = existingCategoryByUuid[item.uuid];
+    if (existing != null && item.updatedAt <= existing.updatedAt) {
       skipped++;
       continue;
     }
@@ -174,31 +182,40 @@ Future<Map<String, int>> _importBundleInTransaction(
   final invalidCategoryUuids = await _invalidCategoryHierarchyUuids(
     db,
     categoryCandidates.values,
+    existingByUuid: existingCategoryByUuid,
   );
+  final categoryBatch = db.batch();
+  var hasCategoryWrites = false;
   for (final item in categoryCandidates.values) {
     if (invalidCategoryUuids.contains(item.uuid)) {
       skipped++;
       continue;
     }
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing == null) {
-      await db.insert('finance_categories', _localValues(item.toMap()));
+    final values = _localValues(item.toMap());
+    if (!existingCategoryByUuid.containsKey(item.uuid)) {
+      categoryBatch.insert('finance_categories', values);
+      existingCategoryByUuid[item.uuid] = item;
       imported++;
     } else {
-      await db.update(
+      categoryBatch.update(
         'finance_categories',
-        _localValues(item.toMap()),
+        values,
         where: 'uuid = ?',
         whereArgs: [item.uuid],
       );
+      existingCategoryByUuid[item.uuid] = item;
       updated++;
     }
+    hasCategoryWrites = true;
+  }
+  if (hasCategoryWrites) {
+    await categoryBatch.commit(noResult: true);
   }
 
   final paymentInput = _importListOfMaps(bundle, 'payment_methods');
   skipped += paymentInput.invalidCount;
-  final paymentMaps = paymentInput.maps;
-  for (final map in paymentMaps) {
+  final validPayments = <FinancePaymentMethod>[];
+  for (final map in paymentInput.maps) {
     if (!_hasRawFinanceUuid(map) || !_hasValidRawFinanceName(map)) {
       skipped++;
       continue;
@@ -213,39 +230,48 @@ Future<Map<String, int>> _importBundleInTransaction(
       item.isArchived = false;
       item.isDeleted = false;
     }
-    final existing = await _findByUuid(
-      db,
-      'finance_payment_methods',
-      item.uuid,
-    );
+    validPayments.add(item);
+  }
+  final existingPayments = await _loadExistingRowsByUuid(
+    db,
+    'finance_payment_methods',
+    validPayments.map((item) => item.uuid),
+  );
+  final paymentBatch = db.batch();
+  var hasPaymentWrites = false;
+  for (final item in validPayments) {
+    final existing = existingPayments[item.uuid];
+    final values = item.isSystem
+        ? _remoteValues(item.toMap())
+        : _localValues(item.toMap());
     if (existing == null) {
-      await db.insert(
-        'finance_payment_methods',
-        item.isSystem
-            ? _remoteValues(item.toMap())
-            : _localValues(item.toMap()),
-      );
+      paymentBatch.insert('finance_payment_methods', values);
+      existingPayments[item.uuid] = values;
       imported++;
+      hasPaymentWrites = true;
     } else if (item.updatedAt >
         FinancePaymentMethod.fromMap(existing).updatedAt) {
-      await db.update(
+      paymentBatch.update(
         'finance_payment_methods',
-        item.isSystem
-            ? _remoteValues(item.toMap())
-            : _localValues(item.toMap()),
+        values,
         where: 'uuid = ?',
         whereArgs: [item.uuid],
       );
+      existingPayments[item.uuid] = values;
       updated++;
+      hasPaymentWrites = true;
     } else {
       skipped++;
     }
   }
+  if (hasPaymentWrites) {
+    await paymentBatch.commit(noResult: true);
+  }
 
   final recurringRuleInput = _importListOfMaps(bundle, 'recurring_rules');
   skipped += recurringRuleInput.invalidCount;
-  final recurringRuleMaps = recurringRuleInput.maps;
-  for (final map in recurringRuleMaps) {
+  final validRules = <FinanceRecurringRule>[];
+  for (final map in recurringRuleInput.maps) {
     if (!_hasRawFinanceUuid(map) ||
         !_hasSafeRawFinanceAmount(map, 'amount_minor', 'amountMinor') ||
         !_hasValidRawFinanceName(map) ||
@@ -271,37 +297,54 @@ Future<Map<String, int>> _importBundleInTransaction(
       skipped++;
       continue;
     }
-    final existing = await _findByUuid(
-      db,
-      'finance_recurring_rules',
-      item.uuid,
-    );
+    validRules.add(item);
+  }
+  final existingRules = await _loadExistingRowsByUuid(
+    db,
+    'finance_recurring_rules',
+    validRules.map((item) => item.uuid),
+  );
+  final ruleBatch = db.batch();
+  var hasRuleWrites = false;
+  for (final item in validRules) {
+    final existing = existingRules[item.uuid];
     if (existing == null) {
       item.lastGeneratedPeriod = item.effectiveLastGeneratedPeriod;
-      await db.insert('finance_recurring_rules', _localValues(item.toMap()));
+      final values = _localValues(item.toMap());
+      ruleBatch.insert('finance_recurring_rules', values);
+      existingRules[item.uuid] = values;
       imported++;
-    } else if (item.updatedAt >
-        FinanceRecurringRule.fromMap(existing).updatedAt) {
-      item.lastGeneratedPeriod = _mergeRecurringGenerationPeriod(
-        FinanceRecurringRule.fromMap(existing),
-        item,
-      );
-      await db.update(
-        'finance_recurring_rules',
-        _localValues(item.toMap()),
-        where: 'uuid = ?',
-        whereArgs: [item.uuid],
-      );
-      updated++;
+      hasRuleWrites = true;
     } else {
-      skipped++;
+      final current = FinanceRecurringRule.fromMap(existing);
+      if (item.updatedAt > current.updatedAt) {
+        item.lastGeneratedPeriod = _mergeRecurringGenerationPeriod(
+          current,
+          item,
+        );
+        final values = _localValues(item.toMap());
+        ruleBatch.update(
+          'finance_recurring_rules',
+          values,
+          where: 'uuid = ?',
+          whereArgs: [item.uuid],
+        );
+        existingRules[item.uuid] = values;
+        updated++;
+        hasRuleWrites = true;
+      } else {
+        skipped++;
+      }
     }
+  }
+  if (hasRuleWrites) {
+    await ruleBatch.commit(noResult: true);
   }
 
   final templateInput = _importListOfMaps(bundle, 'templates');
   skipped += templateInput.invalidCount;
-  final templateMaps = templateInput.maps;
-  for (final map in templateMaps) {
+  final validTemplates = <FinanceEntryTemplate>[];
+  for (final map in templateInput.maps) {
     if (!_hasRawFinanceUuid(map) ||
         !_hasSafeRawFinanceAmount(map, 'amount_minor', 'amountMinor') ||
         !_hasValidRawFinanceName(map) ||
@@ -324,26 +367,40 @@ Future<Map<String, int>> _importBundleInTransaction(
       skipped++;
       continue;
     }
-    final existing = await _findByUuid(
-      db,
-      'finance_entry_templates',
-      item.uuid,
-    );
+    validTemplates.add(item);
+  }
+  final existingTemplates = await _loadExistingRowsByUuid(
+    db,
+    'finance_entry_templates',
+    validTemplates.map((item) => item.uuid),
+  );
+  final templateBatch = db.batch();
+  var hasTemplateWrites = false;
+  for (final item in validTemplates) {
+    final existing = existingTemplates[item.uuid];
+    final values = _localValues(item.toMap());
     if (existing == null) {
-      await db.insert('finance_entry_templates', _localValues(item.toMap()));
+      templateBatch.insert('finance_entry_templates', values);
+      existingTemplates[item.uuid] = values;
       imported++;
+      hasTemplateWrites = true;
     } else if (item.updatedAt >
         FinanceEntryTemplate.fromMap(existing).updatedAt) {
-      await db.update(
+      templateBatch.update(
         'finance_entry_templates',
-        _localValues(item.toMap()),
+        values,
         where: 'uuid = ?',
         whereArgs: [item.uuid],
       );
+      existingTemplates[item.uuid] = values;
       updated++;
+      hasTemplateWrites = true;
     } else {
       skipped++;
     }
+  }
+  if (hasTemplateWrites) {
+    await templateBatch.commit(noResult: true);
   }
 
   final transactionInput = _importListOfMaps(bundle, 'transactions');
@@ -519,8 +576,8 @@ Future<Map<String, int>> _importBundleInTransaction(
 
   final loanInput = _importListOfMaps(bundle, 'loans');
   skipped += loanInput.invalidCount;
-  final loanMaps = loanInput.maps;
-  for (final map in loanMaps) {
+  final validLoans = <FinanceLoan>[];
+  for (final map in loanInput.maps) {
     if (!_hasRawFinanceUuid(map) ||
         !_hasSafeRawFinanceAmount(map, 'principal_minor', 'principalMinor') ||
         !_hasSafeRawLoanInterestRate(map) ||
@@ -544,10 +601,23 @@ Future<Map<String, int>> _importBundleInTransaction(
       skipped++;
       continue;
     }
-    final existing = await _findByUuid(db, 'finance_loans', item.uuid);
+    validLoans.add(item);
+  }
+  final existingLoans = await _loadExistingRowsByUuid(
+    db,
+    'finance_loans',
+    validLoans.map((item) => item.uuid),
+  );
+  final loanBatch = db.batch();
+  var hasLoanWrites = false;
+  for (final item in validLoans) {
+    final existing = existingLoans[item.uuid];
+    final values = _localValues(item.toMap());
     if (existing == null) {
-      await db.insert('finance_loans', _localValues(item.toMap()));
+      loanBatch.insert('finance_loans', values);
+      existingLoans[item.uuid] = values;
       imported++;
+      hasLoanWrites = true;
     } else {
       final current = FinanceLoan.fromMap(existing);
       if (item.updatedAt <= current.updatedAt) {
@@ -559,14 +629,19 @@ Future<Map<String, int>> _importBundleInTransaction(
         skipped++;
         continue;
       }
-      await db.update(
+      loanBatch.update(
         'finance_loans',
-        _localValues(item.toMap()),
+        values,
         where: 'uuid = ?',
         whereArgs: [item.uuid],
       );
+      existingLoans[item.uuid] = values;
       updated++;
+      hasLoanWrites = true;
     }
+  }
+  if (hasLoanWrites) {
+    await loanBatch.commit(noResult: true);
   }
 
   final loanInstallmentInput = _importListOfMaps(bundle, 'loan_installments');

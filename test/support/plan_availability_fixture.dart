@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/database_helper.dart';
 import 'package:countdown_todo/services/device_calendar_read_service.dart';
+import 'package:countdown_todo/storage_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -41,6 +42,7 @@ class PlanAvailabilityFixture {
         );
     await databaseFactory.setDatabasesPath(directory.path);
     await DatabaseHelper.instance.closeDatabase();
+    StorageService.invalidateTodoReadCacheForTesting();
     db = await DatabaseHelper.instance.databaseForUser(username);
     DeviceCalendarReadService.debugIsSupportedOverride = false;
     DeviceCalendarReadService.clearSessionReadCacheForTesting();
@@ -69,6 +71,7 @@ class PlanAvailabilityFixture {
       'created_at': now.millisecondsSinceEpoch,
       'updated_at': now.millisecondsSinceEpoch,
     });
+    StorageService.invalidateTodoReadCacheForTesting();
   }
 
   Future<void> course(
@@ -91,6 +94,7 @@ class PlanAvailabilityFixture {
       'created_at': now.millisecondsSinceEpoch,
       'updated_at': now.millisecondsSinceEpoch,
     });
+    StorageService.invalidateTodoReadCacheForTesting();
   }
 
   Future<void> fixed(
@@ -123,7 +127,9 @@ class PlanAvailabilityFixture {
   Future<void> dispose() async {
     DeviceCalendarReadService.debugIsSupportedOverride = null;
     DeviceCalendarReadService.clearSessionReadCacheForTesting();
+    StorageService.invalidateTodoReadCacheForTesting();
     await DatabaseHelper.instance.closeDatabase();
+    StorageService.invalidateTodoReadCacheForTesting();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
           const MethodChannel('plugins.flutter.io/path_provider'),

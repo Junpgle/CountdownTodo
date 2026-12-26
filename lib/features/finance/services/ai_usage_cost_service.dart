@@ -942,18 +942,18 @@ abstract final class AiUsageCostService {
         monthEnd.millisecondsSinceEpoch,
       ],
     );
+    final pricingByKey = <(String, String), AiUsagePricing>{};
+    for (final item in settings.prices) {
+      pricingByKey.putIfAbsent((item.provider, item.model), () => item);
+    }
+    final batch = db.batch();
     for (final row in unpricedRows) {
       final record = AiUsageRecord.fromMap(row);
       if (record.promptTokens + record.completionTokens <= 0 &&
           record.audioSeconds <= 0) {
         continue;
       }
-      final pricing = settings.prices
-          .where(
-            (item) =>
-                item.provider == record.provider && item.model == record.model,
-          )
-          .firstOrNull;
+      final pricing = pricingByKey[(record.provider, record.model)];
       final costMicros = _calculateCostMicros(
         pricing,
         provider: record.provider,
@@ -967,7 +967,7 @@ abstract final class AiUsageCostService {
         at: record.createdAt,
       );
       if (costMicros == null) continue;
-      await db.update(
+      batch.update(
         'ai_usage_records',
         {
           'cost_micros': costMicros,
@@ -983,6 +983,9 @@ abstract final class AiUsageCostService {
         whereArgs: [record.uuid],
       );
       changed = true;
+    }
+    if (changed) {
+      await batch.commit(noResult: true);
     }
     if (!settings.autoLedger) return changed;
 

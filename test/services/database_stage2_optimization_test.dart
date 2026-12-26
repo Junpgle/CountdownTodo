@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/services/database_helper.dart';
+import 'package:countdown_todo/services/medal_bandit_service.dart';
+import 'package:countdown_todo/services/medal_recommendation_service.dart';
 import 'package:countdown_todo/storage_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -297,4 +299,147 @@ void main() {
       expect((afterDeleteRows.first['cnt'] as num).toInt(), 0);
     },
   );
+
+  test('idx_todos_active_updated exists and deduplicateCourses batches removals atomically', () async {
+    const username = 'stage2-course-dedupe-user';
+    SharedPreferences.setMockInitialValues({'current_login_user': username});
+    final db = await DatabaseHelper.instance.databaseForUser(username);
+
+    final indexes = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_todos_active_updated'",
+    );
+    expect(indexes, isNotEmpty);
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.insert('courses', {
+      'uuid': 'c-old-1',
+      'course_name': '高等数学',
+      'date': '2026-12-25',
+      'weekday': 1,
+      'start_time': 800,
+      'end_time': 940,
+      'week_index': 1,
+      'room_name': 'A101',
+      'is_deleted': 0,
+      'version': 1,
+      'updated_at': now - 2000,
+      'created_at': now - 5000,
+    });
+    await db.insert('courses', {
+      'uuid': 'c-old-2',
+      'course_name': '高等数学',
+      'date': '2026-12-25',
+      'weekday': 1,
+      'start_time': 800,
+      'end_time': 940,
+      'week_index': 1,
+      'room_name': 'A101',
+      'is_deleted': 0,
+      'version': 2,
+      'updated_at': now - 1000,
+      'created_at': now - 5000,
+    });
+    await db.insert('courses', {
+      'uuid': 'c-latest',
+      'course_name': '高等数学',
+      'date': '2026-12-25',
+      'weekday': 1,
+      'start_time': 800,
+      'end_time': 940,
+      'week_index': 1,
+      'room_name': 'A101',
+      'is_deleted': 0,
+      'version': 3,
+      'updated_at': now,
+      'created_at': now - 5000,
+    });
+
+    final removed = await DatabaseHelper.instance.deduplicateCourses();
+    expect(removed, 2);
+
+    final rows = await db.query(
+      'courses',
+      columns: ['uuid', 'is_deleted', 'version'],
+      orderBy: 'uuid ASC',
+    );
+    final byUuid = {for (final r in rows) r['uuid'] as String: r};
+    expect(byUuid['c-latest']?['is_deleted'], 0);
+    expect(byUuid['c-old-1']?['is_deleted'], 1);
+    expect(byUuid['c-old-1']?['version'], 2);
+    expect(byUuid['c-old-2']?['is_deleted'], 1);
+    expect(byUuid['c-old-2']?['version'], 3);
+
+    final logs = await db.query(
+      'op_logs',
+      where: "target_table = 'courses'",
+      orderBy: 'target_uuid ASC',
+    );
+    expect(logs.map((r) => r['target_uuid']), ['c-old-1', 'c-old-2']);
+  });
+
+  test('MedalBanditService batches recordImpressions and updateOutcomes accurately', () async {
+    const username = 'stage2-bandit-user';
+    SharedPreferences.setMockInitialValues({'current_login_user': username});
+    final db = await DatabaseHelper.instance.databaseForUser(username);
+
+    await MedalBanditService.instance.recordImpressions([
+      'focus_starter',
+      'focus_starter',
+      'two_hour_guardian',
+    ]);
+
+    final afterFirst = await db.query(
+      'medal_recommendations',
+      orderBy: 'medal_id ASC',
+    );
+    final counts = {
+      for (final r in afterFirst)
+        r['medal_id'] as String: r['impression_count'] as int,
+    };
+    expect(counts, {'focus_starter': 2, 'two_hour_guardian': 1});
+
+    final medalEarned = MedalRecommendationService.allMedals.firstWhere(
+      (m) => m.id == 'focus_starter',
+    );
+    final medalUnmet = MedalRecommendationService.allMedals.firstWhere(
+      (m) => m.id == 'two_hour_guardian',
+    );
+    // Force two_hour_guardian past the 30-day window so it receives beta penalty.
+    final fortyDaysAgo = DateTime.now()
+        .subtract(const Duration(days: 40))
+        .millisecondsSinceEpoch;
+    await db.update(
+      'medal_recommendations',
+      {'last_shown_at': fortyDaysAgo, 'last_outcome_at': 0},
+      where: 'medal_id = ?',
+      whereArgs: ['two_hour_guardian'],
+    );
+
+    await MedalBanditService.instance.updateOutcomes([
+      MedalProgress(
+        medal: medalEarned,
+        progress: 1.0,
+        earned: true,
+        stepsRemaining: 0,
+        nextMilestone: '已达成',
+      ),
+      MedalProgress(
+        medal: medalUnmet,
+        progress: 0.2,
+        earned: false,
+        stepsRemaining: 80,
+        nextMilestone: '还差 80 分钟',
+      ),
+    ]);
+
+    final afterOutcome = await db.query(
+      'medal_recommendations',
+      orderBy: 'medal_id ASC',
+    );
+    final byId = {for (final r in afterOutcome) r['medal_id'] as String: r};
+    expect(byId['focus_starter']?['alpha'], 2.0);
+    expect(byId['focus_starter']?['success_count'], 1);
+    expect(byId['two_hour_guardian']?['beta_'], closeTo(1.3, 1e-6));
+    expect(byId['two_hour_guardian']?['success_count'], 0);
+  });
 }

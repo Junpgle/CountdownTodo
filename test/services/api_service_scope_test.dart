@@ -109,37 +109,34 @@ void main() {
     },
   );
 
-  test(
-    'falls back from Cloudflare to direct Aliyun after 2027-01-15 and sticks for subsequent requests',
-    () async {
-      ApiService.setServerChoice(ApiService.serverChoiceCloudflare);
-      ApiService.clock = () => DateTime(2027, 1, 16, 0, 0, 0);
+  test('falls back from Cloudflare to direct Aliyun after 2027-01-15 and sticks for subsequent requests', () async {
+    ApiService.setServerChoice(ApiService.serverChoiceCloudflare);
+    ApiService.clock = () => DateTime(2027, 1, 16, 0, 0, 0);
 
-      final requestedUrls = <String>[];
-      final client = MockClient((request) async {
-        requestedUrls.add(request.url.toString());
-        if (request.url.host == 'cdt.junpgle.dev') {
-          throw http.ClientException('DNS lookup failed', request.url);
-        }
-        return http.Response('{"teams":[]}', 200);
-      });
+    final requestedUrls = <String>[];
+    final client = MockClient((request) async {
+      requestedUrls.add(request.url.toString());
+      if (request.url.host == 'api-cdt.junpgle.dev') {
+        throw http.ClientException('DNS lookup failed', request.url);
+      }
+      return http.Response('{"teams":[]}', 200);
+    });
 
-      final first = await ApiService.fetchTeamsWithStatus(client: client);
-      expect(first.succeeded, isTrue);
-      expect(ApiService.isCloudflareFallbackActive, isTrue);
-      expect(ApiService.effectiveBaseUrl, ApiService.aliyunProdUrl);
-      expect(ApiService.syncServerKey, 'aliyun');
-      expect(requestedUrls, [
-        'https://cdt.junpgle.dev/api/teams',
-        'http://101.200.13.100:8082/api/teams',
-      ]);
+    final first = await ApiService.fetchTeamsWithStatus(client: client);
+    expect(first.succeeded, isTrue);
+    expect(ApiService.isCloudflareFallbackActive, isTrue);
+    expect(ApiService.effectiveBaseUrl, ApiService.aliyunProdUrl);
+    expect(ApiService.syncServerKey, 'aliyun');
+    expect(requestedUrls, [
+      'https://api-cdt.junpgle.dev/api/teams',
+      'http://101.200.13.100:8082/api/teams',
+    ]);
 
-      requestedUrls.clear();
-      final second = await ApiService.fetchTeamsWithStatus(client: client);
-      expect(second.succeeded, isTrue);
-      expect(requestedUrls, ['http://101.200.13.100:8082/api/teams']);
-    },
-  );
+    requestedUrls.clear();
+    final second = await ApiService.fetchTeamsWithStatus(client: client);
+    expect(second.succeeded, isTrue);
+    expect(requestedUrls, ['http://101.200.13.100:8082/api/teams']);
+  });
 
   test(
     'does not latch Cloudflare fallback when direct endpoint is also offline',
@@ -156,7 +153,7 @@ void main() {
       );
 
       expect(result.succeeded, isFalse);
-      expect(requestedHosts, ['cdt.junpgle.dev', '101.200.13.100']);
+      expect(requestedHosts, ['api-cdt.junpgle.dev', '101.200.13.100']);
       expect(ApiService.isCloudflareFallbackActive, isFalse);
       expect(ApiService.effectiveBaseUrl, ApiService.aliyunCloudflareUrl);
     },

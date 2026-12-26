@@ -206,6 +206,9 @@ class AppTimeFormats {
   static String dayKey(DateTime time) =>
       '${_fourDigits(time.year)}${_twoDigits(time.month)}${_twoDigits(time.day)}';
 
+  static String yearMonth(DateTime time) =>
+      '${_fourDigits(time.year)}-${_twoDigits(time.month)}';
+
   static String date(DateTime time) =>
       '${_fourDigits(time.year)}-${_twoDigits(time.month)}-${_twoDigits(time.day)}';
 

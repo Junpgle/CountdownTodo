@@ -369,7 +369,29 @@ class SearchService {
     }
 
     final searchTerms = _extractSearchTerms(q);
-    final usernameFuture = StorageService.getLoginSession();
+    final needsDatabase = scope.includesAny(const [
+      SearchResultType.todo,
+      SearchResultType.todoGroup,
+      SearchResultType.course,
+      SearchResultType.countdown,
+      SearchResultType.log,
+      SearchResultType.tag,
+      SearchResultType.app,
+    ]);
+    final needsExtra = scope.includesAny(const [
+      SearchResultType.finance,
+      SearchResultType.journal,
+      SearchResultType.fixedSchedule,
+      SearchResultType.planBlock,
+      SearchResultType.habitCheckIn,
+      SearchResultType.challengeTask,
+      SearchResultType.challengeTemplate,
+      SearchResultType.chat,
+      SearchResultType.team,
+    ]);
+    final usernameFuture = needsDatabase || needsExtra
+        ? StorageService.getLoginSession()
+        : Future<String?>.value(null);
     final scoredResults = <SearchResultWithScore>[];
     final featureSearch =
         scope.includesAny(const [
@@ -383,16 +405,7 @@ class SearchService {
             shouldContinue: shouldContinue,
           ).catchError((_) => <SearchResult>[])
         : Future.value(<SearchResult>[]);
-    final databaseSearch =
-        scope.includesAny(const [
-          SearchResultType.todo,
-          SearchResultType.todoGroup,
-          SearchResultType.course,
-          SearchResultType.countdown,
-          SearchResultType.log,
-          SearchResultType.tag,
-          SearchResultType.app,
-        ])
+    final databaseSearch = needsDatabase
         ? _searchDatabase(
             q,
             searchTerms,
@@ -404,18 +417,19 @@ class SearchService {
             shouldContinue: shouldContinue,
           ).catchError((_) => <SearchResult>[])
         : Future.value(<SearchResult>[]);
-    final Future<List<SearchResult>> extraSearch = usernameFuture
-        .then<List<SearchResult>>((username) {
-          if (shouldContinue?.call() == false) return <SearchResult>[];
-          return GlobalSearchExtraService.search(
-            username ?? 'default',
-            searchTerms,
-            targetDate: targetDate,
-            scope: scope,
-            onSourceQueried: onSourceQueried,
-            shouldContinue: shouldContinue,
-          ).catchError((_) => <SearchResult>[]);
-        });
+    final Future<List<SearchResult>> extraSearch = needsExtra
+        ? usernameFuture.then<List<SearchResult>>((username) {
+            if (shouldContinue?.call() == false) return <SearchResult>[];
+            return GlobalSearchExtraService.search(
+              username ?? 'default',
+              searchTerms,
+              targetDate: targetDate,
+              scope: scope,
+              onSourceQueried: onSourceQueried,
+              shouldContinue: shouldContinue,
+            ).catchError((_) => <SearchResult>[]);
+          })
+        : Future<List<SearchResult>>.value(const <SearchResult>[]);
 
     // 1. 静态索引扫描，共享设置页的目录搜索和相关度评分。
     scoredResults.addAll(_searchIndexedStaticResults(searchTerms, scope));

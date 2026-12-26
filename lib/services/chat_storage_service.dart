@@ -143,9 +143,7 @@ class ChatStorageService {
       for (final item in decodedSessions) {
         if (item is! Map) continue;
         try {
-          final session = ChatSession.fromJson(
-            Map<String, dynamic>.from(item),
-          );
+          final session = ChatSession.fromJson(Map<String, dynamic>.from(item));
           sessions.add(session);
           final hKey = await _getScopedKey(_historyKey(session.id));
           final historyStr = prefs.getString(hKey);
@@ -169,17 +167,13 @@ class ChatStorageService {
 
       await db.transaction((txn) async {
         for (final session in sessions) {
-          await txn.insert(
-            'ai_chat_sessions',
-            {
-              'user_scope': userScope,
-              'id': session.id,
-              'title': session.title,
-              'created_at': session.createdAt.millisecondsSinceEpoch,
-              'updated_at': session.updatedAt.millisecondsSinceEpoch,
-            },
-            conflictAlgorithm: ConflictAlgorithm.ignore,
-          );
+          await txn.insert('ai_chat_sessions', {
+            'user_scope': userScope,
+            'id': session.id,
+            'title': session.title,
+            'created_at': session.createdAt.millisecondsSinceEpoch,
+            'updated_at': session.updatedAt.millisecondsSinceEpoch,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
           final msgs = historiesBySessionId[session.id];
           if (msgs == null || msgs.isEmpty) continue;
           final existingCountRow = await txn.rawQuery(
@@ -192,17 +186,13 @@ class ChatStorageService {
           final batch = txn.batch();
           for (var i = 0; i < msgs.length; i++) {
             final msg = msgs[i];
-            batch.insert(
-              'ai_chat_messages',
-              {
-                'user_scope': userScope,
-                'session_id': session.id,
-                'seq': i,
-                'message_id': msg.id,
-                'payload_json': jsonEncode(msg.toJson()),
-              },
-              conflictAlgorithm: ConflictAlgorithm.ignore,
-            );
+            batch.insert('ai_chat_messages', {
+              'user_scope': userScope,
+              'session_id': session.id,
+              'seq': i,
+              'message_id': msg.id,
+              'payload_json': jsonEncode(msg.toJson()),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
           }
           await batch.commit(noResult: true);
         }
@@ -339,29 +329,25 @@ class ChatStorageService {
             where: 'user_scope = ?',
             whereArgs: [userScope],
           );
+          final batch = txn.batch();
           for (final row in existingRows) {
             final existingId = row['id'] as String;
             if (!keptIds.contains(existingId)) {
-              await txn.delete(
+              batch.delete(
                 'ai_chat_sessions',
                 where: 'user_scope = ? AND id = ?',
                 whereArgs: [userScope, existingId],
               );
             }
           }
-          final batch = txn.batch();
           for (final s in sessions) {
-            batch.insert(
-              'ai_chat_sessions',
-              {
-                'user_scope': userScope,
-                'id': s.id,
-                'title': s.title,
-                'created_at': s.createdAt.millisecondsSinceEpoch,
-                'updated_at': s.updatedAt.millisecondsSinceEpoch,
-              },
-              conflictAlgorithm: ConflictAlgorithm.replace,
-            );
+            batch.insert('ai_chat_sessions', {
+              'user_scope': userScope,
+              'id': s.id,
+              'title': s.title,
+              'created_at': s.createdAt.millisecondsSinceEpoch,
+              'updated_at': s.updatedAt.millisecondsSinceEpoch,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
           await batch.commit(noResult: true);
         }
@@ -493,11 +479,21 @@ class ChatStorageService {
 
       if (removedIds.isNotEmpty) {
         await db.transaction((txn) async {
-          for (final id in removedIds) {
+          const chunkSize = 400;
+          for (
+            var offset = 0;
+            offset < removedIds.length;
+            offset += chunkSize
+          ) {
+            final end = offset + chunkSize < removedIds.length
+                ? offset + chunkSize
+                : removedIds.length;
+            final chunk = removedIds.sublist(offset, end);
+            final placeholders = List.filled(chunk.length, '?').join(',');
             await txn.delete(
               'ai_chat_sessions',
-              where: 'user_scope = ? AND id = ?',
-              whereArgs: [userScope, id],
+              where: 'user_scope = ? AND id IN ($placeholders)',
+              whereArgs: [userScope, ...chunk],
             );
           }
         });
@@ -620,10 +616,7 @@ class ChatStorageService {
       await _migratePrefsToSqliteIfNeeded(db, userScope);
       final updated = await db.update(
         'ai_chat_sessions',
-        {
-          'title': title,
-          'updated_at': DateTime.now().millisecondsSinceEpoch,
-        },
+        {'title': title, 'updated_at': DateTime.now().millisecondsSinceEpoch},
         where: 'user_scope = ? AND id = ?',
         whereArgs: [userScope, sessionId],
       );
@@ -825,17 +818,13 @@ class ChatStorageService {
         final batch = txn.batch();
         for (var i = 0; i < history.length; i++) {
           final msg = history[i];
-          batch.insert(
-            'ai_chat_messages',
-            {
-              'user_scope': userScope,
-              'session_id': sid,
-              'seq': i,
-              'message_id': msg.id,
-              'payload_json': jsonEncode(msg.toJson()),
-            },
-            conflictAlgorithm: ConflictAlgorithm.replace,
-          );
+          batch.insert('ai_chat_messages', {
+            'user_scope': userScope,
+            'session_id': sid,
+            'seq': i,
+            'message_id': msg.id,
+            'payload_json': jsonEncode(msg.toJson()),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
         }
         await batch.commit(noResult: true);
       });

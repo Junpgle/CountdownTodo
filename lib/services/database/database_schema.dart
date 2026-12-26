@@ -1052,6 +1052,10 @@ Future<void> _ensureMissingIndexes(Database db) async {
     'CREATE INDEX IF NOT EXISTS idx_todos_created ON todos(is_deleted, created_at)',
   );
   await db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_todos_active_updated '
+    'ON todos(is_deleted, updated_at DESC)',
+  );
+  await db.execute(
     'CREATE INDEX IF NOT EXISTS idx_todos_completed_updated ON todos(is_deleted, is_completed, updated_at)',
   );
   await db.execute(

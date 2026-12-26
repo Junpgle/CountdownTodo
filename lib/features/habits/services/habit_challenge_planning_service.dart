@@ -202,6 +202,7 @@ abstract final class HabitChallengePlanningService {
     final date = CalendarDateMath.dateOnly(dayStart);
     final dayKey = HabitRuleResolver.dayKey(date);
     final intervals = <PlanBusyInterval>[];
+    final dayIndex = _HabitPlanningDayIndex(snapshot: snapshot, todos: todos);
 
     for (final goal in snapshot.goals) {
       if (goal.isDeleted || goal.isArchived) continue;
@@ -215,7 +216,7 @@ abstract final class HabitChallengePlanningService {
         rule: rule,
         date: date,
         snapshot: snapshot,
-        todos: todos,
+        dayIndex: dayIndex,
       );
       if (remainingMinutes <= 0) continue;
 
@@ -281,6 +282,7 @@ abstract final class HabitChallengePlanningService {
   }) {
     final date = CalendarDateMath.dateOnly(dayStart);
     final blocks = <TodoPlanBlock>[];
+    final dayIndex = _HabitPlanningDayIndex(snapshot: snapshot, todos: todos);
 
     for (final goal in snapshot.goals) {
       if (goal.isDeleted || goal.isArchived) continue;
@@ -301,7 +303,7 @@ abstract final class HabitChallengePlanningService {
         rule: rule,
         date: date,
         snapshot: snapshot,
-        todos: todos,
+        dayIndex: dayIndex,
       );
       final isDone = remainingMinutes <= 0;
       final plannedMinutes = rule.effectivePlannedMinutes(goal);
@@ -319,6 +321,7 @@ abstract final class HabitChallengePlanningService {
         goal: goal,
         date: date,
         snapshot: snapshot,
+        dayIndex: dayIndex,
       );
 
       blocks.add(
@@ -409,7 +412,7 @@ abstract final class HabitChallengePlanningService {
     required HabitGoalRuleRevision rule,
     required DateTime date,
     required HabitChallengePlanningSnapshot snapshot,
-    required List<TodoItem> todos,
+    required _HabitPlanningDayIndex dayIndex,
   }) {
     if (_isHabitSkippedOnDate(goal: goal, date: date, snapshot: snapshot)) {
       return 0;
@@ -430,17 +433,7 @@ abstract final class HabitChallengePlanningService {
         );
         if (hasTodayCheckIn) return 0;
 
-        final seriesIds = goal.sourceIds.toSet();
-        final seriesTodos = seriesIds.isEmpty
-            ? const <TodoItem>[]
-            : todos
-                  .where(
-                    (t) =>
-                        !t.isDeleted &&
-                        t.recurrenceSeriesId != null &&
-                        seriesIds.contains(t.recurrenceSeriesId),
-                  )
-                  .toList(growable: false);
+        final seriesTodos = dayIndex.todosForSeries(goal.sourceIds);
         final todayTodo = HabitSourceResolver.todoForDate(seriesTodos, date);
         if (todayTodo != null && (todayTodo.isDone || todayTodo.isSkipped)) {
           return 0;
@@ -533,25 +526,18 @@ abstract final class HabitChallengePlanningService {
         if (tagIds.isEmpty) return plannedMinutes;
         var todaySeconds = 0;
         var periodSeconds = 0;
-        for (final record in snapshot.pomodoroRecords) {
-          if (record.isDeleted || !record.isCompleted || record.hasConflict) {
-            continue;
-          }
-          if (!record.tagUuids.any(tagIds.contains)) continue;
-          final localStart = DateTime.fromMillisecondsSinceEpoch(
-            record.startTime,
-          ).toLocal();
+        for (final entry in dayIndex.pomodorosForTags(tagIds)) {
           final logical = HabitRuleResolver.logicalDateFor(
-            localStart,
+            entry.localStart,
             rule.dayBoundaryMinute,
           );
           final recordKey = HabitRuleResolver.dayKey(logical);
           if (recordKey == dayKey) {
-            todaySeconds += record.effectiveDuration;
+            todaySeconds += entry.record.effectiveDuration;
           }
           if (recordKey.compareTo(periodStartKey) >= 0 &&
               recordKey.compareTo(periodEndKey) < 0) {
-            periodSeconds += record.effectiveDuration;
+            periodSeconds += entry.record.effectiveDuration;
           }
         }
         if (rule.targetValue > 0 && periodSeconds >= rule.targetValue) {
@@ -566,6 +552,7 @@ abstract final class HabitChallengePlanningService {
     required HabitGoal goal,
     required DateTime date,
     required HabitChallengePlanningSnapshot snapshot,
+    required _HabitPlanningDayIndex dayIndex,
   }) {
     final rules = snapshot.rulesByHabitUuid[goal.uuid] ?? const [];
     final rule = HabitRuleResolver.effectiveRule(rules, date);
@@ -575,18 +562,102 @@ abstract final class HabitChallengePlanningService {
         .toSet();
     if (tagIds.isEmpty) return 0;
     var seconds = 0;
-    for (final record in snapshot.pomodoroRecords) {
-      if (record.isDeleted || !record.isCompleted || record.hasConflict) {
-        continue;
-      }
-      if (!record.tagUuids.any(tagIds.contains)) continue;
-      final localStart = DateTime.fromMillisecondsSinceEpoch(record.startTime)
-          .toLocal();
-      final logical = HabitRuleResolver.logicalDateFor(localStart, dayBoundary);
+    for (final entry in dayIndex.pomodorosForTags(tagIds)) {
+      final logical = HabitRuleResolver.logicalDateFor(
+        entry.localStart,
+        dayBoundary,
+      );
       if (HabitRuleResolver.dayKey(logical) == dayKey) {
-        seconds += record.effectiveDuration;
+        seconds += entry.record.effectiveDuration;
       }
     }
     return seconds;
+  }
+}
+
+typedef _IndexedPomodoro = ({
+  int index,
+  PomodoroRecord record,
+  DateTime localStart,
+});
+
+/// Lazily indexes todos by recurrence series and completed pomodoros by tag so
+/// multi-habit daily planning stays linear instead of rescanning full lists.
+class _HabitPlanningDayIndex {
+  final HabitChallengePlanningSnapshot snapshot;
+  final List<TodoItem> todos;
+
+  Map<String, List<TodoItem>>? _todosBySeriesId;
+  Map<String, List<_IndexedPomodoro>>? _pomodorosByTagUuid;
+
+  _HabitPlanningDayIndex({required this.snapshot, required this.todos});
+
+  List<TodoItem> todosForSeries(List<String> rawSeriesIds) {
+    if (rawSeriesIds.isEmpty) return const [];
+    final map = _todosBySeriesId ??= _buildTodosBySeries();
+    final seriesIds = rawSeriesIds.toSet();
+    if (seriesIds.length == 1) {
+      return map[seriesIds.first] ?? const [];
+    }
+    final result = <TodoItem>[];
+    for (final id in seriesIds) {
+      final items = map[id];
+      if (items != null) result.addAll(items);
+    }
+    return result;
+  }
+
+  Iterable<_IndexedPomodoro> pomodorosForTags(Set<String> tagIds) sync* {
+    if (tagIds.isEmpty) return;
+    final map = _pomodorosByTagUuid ??= _buildPomodorosByTag();
+    if (tagIds.length == 1) {
+      final entries = map[tagIds.first];
+      if (entries != null) yield* entries;
+      return;
+    }
+    final seen = <int>{};
+    for (final tagId in tagIds) {
+      final entries = map[tagId];
+      if (entries == null) continue;
+      for (final entry in entries) {
+        if (seen.add(entry.index)) yield entry;
+      }
+    }
+  }
+
+  Map<String, List<TodoItem>> _buildTodosBySeries() {
+    final bySeries = <String, List<TodoItem>>{};
+    for (final todo in todos) {
+      if (todo.isDeleted) continue;
+      final seriesId = todo.recurrenceSeriesId;
+      if (seriesId == null) continue;
+      (bySeries[seriesId] ??= <TodoItem>[]).add(todo);
+    }
+    return bySeries;
+  }
+
+  Map<String, List<_IndexedPomodoro>> _buildPomodorosByTag() {
+    final byTag = <String, List<_IndexedPomodoro>>{};
+    final records = snapshot.pomodoroRecords;
+    for (var i = 0; i < records.length; i++) {
+      final record = records[i];
+      if (record.isDeleted || !record.isCompleted || record.hasConflict) {
+        continue;
+      }
+      if (record.tagUuids.isEmpty) continue;
+      final entry = (
+        index: i,
+        record: record,
+        localStart: DateTime.fromMillisecondsSinceEpoch(record.startTime)
+            .toLocal(),
+      );
+      final uniqueTags = record.tagUuids.length == 1
+          ? record.tagUuids
+          : record.tagUuids.toSet();
+      for (final tagUuid in uniqueTags) {
+        (byTag[tagUuid] ??= <_IndexedPomodoro>[]).add(entry);
+      }
+    }
+    return byTag;
   }
 }

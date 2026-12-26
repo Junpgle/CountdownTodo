@@ -696,6 +696,7 @@ mixin _StorageSyncNetwork on _StorageServiceBase {
           }
         }
         await batch.commit(noResult: true);
+        _invalidateTodoReadCache();
         if (independentCompletionChanged) {
           ctx.hasChanges = true;
         }

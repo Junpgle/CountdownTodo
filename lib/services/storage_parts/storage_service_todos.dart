@@ -368,6 +368,7 @@ mixin _StorageTodos on _StorageServiceBase {
               .toSet();
           if (currentMembers.length != entry.value.length ||
               !currentMembers.containsAll(entry.value)) {
+            _invalidateTodoReadCache();
             throw StateError('循环系列已有变化，请重新打开后再编辑。');
           }
         }
@@ -382,6 +383,7 @@ mixin _StorageTodos on _StorageServiceBase {
                 entry.value.toJson(),
                 _todoSnapshotFields,
               )) {
+            _invalidateTodoReadCache();
             throw StateError('待办「${entry.value.title}」已在其他位置更新，请重新打开后再编辑。');
           }
         }
