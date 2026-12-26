@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../utils/time_utils.dart';
 import 'github_resource_service.dart';
 
 /// 开屏配置抓取与本地偏好缓存的跨平台共享辅助逻辑（无 `dart:io` 依赖）。
@@ -31,11 +32,7 @@ class SplashServiceShared {
       'splash_prefetched_bg_color_bottom';
   static const String prefetchedDurationMsKey = 'splash_prefetched_duration_ms';
 
-  static String formatDate(DateTime date) {
-    final month = date.month.toString().padLeft(2, '0');
-    final day = date.day.toString().padLeft(2, '0');
-    return '${date.year}-$month-$day';
-  }
+  static String formatDate(DateTime date) => AppTimeFormats.date(date);
 
   static Future<Map<String, dynamic>?> fetchConfig() async {
     try {

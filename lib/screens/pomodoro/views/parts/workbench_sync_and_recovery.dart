@@ -1,5 +1,7 @@
 part of '../workbench_view.dart';
 
+String? _cachedPomodoroAppVersion;
+
 extension _PomodoroWorkbenchSyncExt on PomodoroWorkbenchState {
   bool get _isStrictFreeFocus =>
       _settings.mode == TimerMode.countUp && _settings.strictFreeFocus;
@@ -244,7 +246,7 @@ extension _PomodoroWorkbenchSyncExt on PomodoroWorkbenchState {
         PomodoroService.getSettings(),
         PomodoroService.getTags(),
         StorageService.getDeviceId(),
-        StorageService.getTodos(widget.username)
+        StorageService.getTodosReadOnly(widget.username)
             .timeout(const Duration(seconds: 5), onTimeout: () => <TodoItem>[]),
         StorageService.getTodoGroups(
           widget.username,
@@ -282,11 +284,16 @@ extension _PomodoroWorkbenchSyncExt on PomodoroWorkbenchState {
           saved.phase != PomodoroPhase.idle &&
           saved.phase != PomodoroPhase.finished;
 
-      try {
-        final info = await PackageInfo.fromPlatform();
-        _appVersion = info.version;
-      } catch (e) {
-        debugPrint('[PomodoroWorkbench] 读取应用版本失败: $e');
+      if (_cachedPomodoroAppVersion != null) {
+        _appVersion = _cachedPomodoroAppVersion!;
+      } else {
+        try {
+          final info = await PackageInfo.fromPlatform();
+          _cachedPomodoroAppVersion = info.version;
+          _appVersion = info.version;
+        } catch (e) {
+          debugPrint('[PomodoroWorkbench] 读取应用版本失败: $e');
+        }
       }
 
       if (saved != null && saved.phase != PomodoroPhase.idle) {

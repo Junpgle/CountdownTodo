@@ -43,8 +43,7 @@ authoritative repository rules.
 - Alibaba Cloud is the active backend. Its checkout is outside this repository:
   `CDT-server/debug/` for development and `CDT-server/math_quiz_backend/` for
   production.
-- Native clients select direct Alibaba endpoints; web uses
-  `https://api-cdt.junpgle.me/` through Cloudflare Zero Trust.
+- Native clients select direct Alibaba endpoints; web uses `https://api-cdt.junpgle.dev/` through the existing Cloudflare Tunnel for API, MCP and WebSocket traffic.
 - `math-quiz-backend/` is the retained Cloudflare Worker compatibility
   implementation, not the primary place for new backend work.
 - Authentication, sync and multi-device Pomodoro depend on both HTTP and

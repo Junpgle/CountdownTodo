@@ -21,9 +21,8 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
     _courseExpandAnim = _courseExpandCtrl.drive(
       CurveTween(curve: Curves.easeOutCubic),
     );
+    _dragOffset = AnimationController.unbounded(vsync: this);
     PowerSaveModeService.enabledListenable.addListener(_syncPowerSavePulse);
-    _syncPowerSavePulse();
-    _pageController = PageController(initialPage: 0);
     DeviceCalendarReadService.revision.addListener(_reloadDeviceCalendar);
     StorageService.scopedDataRefreshNotifier.addListener(
       _reloadFixedSchedulesOnRefresh,
@@ -32,11 +31,25 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled ||
+        !PageTransitions.animationsEnabled;
+    if (_reduceMotion) {
+      _courseExpandCtrl.value = 1;
+      _dragOffset.value = 0;
+    }
+    _syncPowerSavePulse();
+  }
+
+  @override
   void dispose() {
     PowerSaveModeService.enabledListenable.removeListener(_syncPowerSavePulse);
     _pulseController.dispose();
     _courseExpandCtrl.dispose();
-    _pageController.dispose();
+    _dragOffset.dispose();
     DeviceCalendarReadService.revision.removeListener(_reloadDeviceCalendar);
     StorageService.scopedDataRefreshNotifier.removeListener(
       _reloadFixedSchedulesOnRefresh,
@@ -53,7 +66,20 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
   }
 
   void _syncPowerSavePulse() {
-    if (_viewMode == 0 && AndroidEnergyPolicy.shouldRunDecorativeMotion) {
+    final now = DateTime.now();
+    final monday = _getMondayOfCurrentWeek();
+    final dayIndex = monday == null
+        ? -1
+        : CalendarDateMath.daysBetween(monday, now);
+    final hasMarker =
+        now.hour >= startHour &&
+        now.hour <= endHour &&
+        dayIndex >= 0 &&
+        dayIndex < 7;
+    if (!_reduceMotion &&
+        _viewMode == 0 &&
+        (_isLoading || hasMarker) &&
+        AndroidEnergyPolicy.shouldRunDecorativeMotion) {
       if (!_pulseController.isAnimating) {
         _pulseController.repeat(
           reverse: true,
@@ -61,9 +87,7 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
         );
       }
     } else {
-      _pulseController
-        ..stop()
-        ..reset();
+      _pulseController.value = 1;
     }
   }
 
@@ -74,7 +98,7 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
     // 🚀 核心优化：并行加载所有基础数据，消除重复调用
     final results = await Future.wait([
       CourseService.getAllCourses(widget.username),
-      StorageService.getTodos(widget.username),
+      StorageService.getTodosReadOnly(widget.username),
       StorageService.getTimeLogs(widget.username),
       PomodoroService.getRecords(),
       PomodoroService.getTags(),
@@ -87,7 +111,9 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
 
     // 🚀 核心优化：等待 300ms 让进入页面的过渡动画彻底完成
     // 避免在动画期间进行大量 CPU 计算导致界面掉帧
-    await Future.delayed(const Duration(milliseconds: 300));
+    if (!_reduceMotion) {
+      await Future.delayed(const Duration(milliseconds: 300));
+    }
 
     if (!mounted) return;
 
@@ -211,7 +237,7 @@ mixin _WeeklyCourseLifecycle on _WeeklyCourseScreenStateBase {
       setState(() => _isLoading = false);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          _courseExpandCtrl.forward();
+          if (!_reduceMotion) _courseExpandCtrl.forward();
           _syncPowerSavePulse();
         }
         _checkCoachMarks();

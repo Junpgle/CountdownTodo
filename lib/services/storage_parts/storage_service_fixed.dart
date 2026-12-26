@@ -102,12 +102,13 @@ mixin _StorageFixed on _StorageServiceBase {
     final db = await DatabaseHelper.instance.databaseForUser(username);
     final ids = deduped.keys.toList();
     final existingById = <String, Map<String, dynamic>>{};
-    if (ids.isNotEmpty) {
-      final placeholders = List.filled(ids.length, '?').join(',');
+    for (var offset = 0; offset < ids.length; offset += 400) {
+      final chunk = ids.skip(offset).take(400).toList(growable: false);
+      final placeholders = List.filled(chunk.length, '?').join(',');
       final existingRows = await db.query(
         'fixed_schedules',
         where: 'uuid IN ($placeholders)',
-        whereArgs: ids,
+        whereArgs: chunk,
       );
       for (final row in existingRows) {
         existingById[row['uuid'].toString()] = row;
@@ -661,12 +662,18 @@ mixin _StorageFixed on _StorageServiceBase {
     // 🚀 批量获取现有数据，用于审计
     Map<String, Map<String, dynamic>> existingItemsMap = {};
     if (!isSyncSource && dedupeList.isNotEmpty) {
-      final uuids = dedupeList.map((e) => "'${e.id}'").join(',');
-      final List<Map<String, dynamic>> existing = await db.rawQuery(
-        'SELECT * FROM todo_plan_blocks WHERE uuid IN ($uuids)',
-      );
-      for (var row in existing) {
-        existingItemsMap[row['uuid']] = row;
+      final ids = dedupeList.map((e) => e.id).toList(growable: false);
+      for (var offset = 0; offset < ids.length; offset += 400) {
+        final chunk = ids.skip(offset).take(400).toList(growable: false);
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        final existing = await db.query(
+          'todo_plan_blocks',
+          where: 'uuid IN ($placeholders)',
+          whereArgs: chunk,
+        );
+        for (final row in existing) {
+          existingItemsMap[row['uuid'].toString()] = row;
+        }
       }
     }
 
@@ -814,10 +821,11 @@ mixin _StorageFixed on _StorageServiceBase {
       await validate(tx, retry);
       await request.identity.check();
       final result = <TodoPlanBlock>[];
+      final batch = retry ? null : tx.batch();
       for (final row in request.rows) {
         final next = request.cancelledRow(row);
-        if (!retry) {
-          await tx.update(
+        if (batch != null) {
+          batch.update(
             'todo_plan_blocks',
             {
               'status': next['status'],
@@ -828,7 +836,7 @@ mixin _StorageFixed on _StorageServiceBase {
             whereArgs: [row['uuid']],
           );
           final payload = {...next}..remove('id');
-          await tx.insert('op_logs', {
+          batch.insert('op_logs', {
             'op_type': 'UPSERT',
             'target_table': 'todo_plan_blocks',
             'target_uuid': row['uuid'],
@@ -839,6 +847,9 @@ mixin _StorageFixed on _StorageServiceBase {
           });
         }
         result.add(TodoPlanBlock.fromJson(next)..isChangedLocally = true);
+      }
+      if (batch != null) {
+        await batch.commit(noResult: true);
       }
       await request.identity.check();
       changed = !retry;
@@ -880,16 +891,26 @@ mixin _StorageFixed on _StorageServiceBase {
     final db = await DatabaseHelper.instance.databaseForUser(username);
     var created = false;
     final saved = await db.transaction((txn) async {
+      final draftIds = drafts.map((d) => d.id).toList(growable: false);
+      final existingRows = await txn.query(
+        'todo_plan_blocks',
+        where: 'uuid IN (${List.filled(draftIds.length, '?').join(',')})',
+        whereArgs: draftIds,
+      );
+      final byId = <String, Map<String, dynamic>>{};
+      for (final row in existingRows) {
+        final id = row['uuid'].toString();
+        if (byId.containsKey(id)) {
+          throw StateError('分段规划记录存在重复，请核对已有规划');
+        }
+        byId[id] = row;
+      }
       final existing = <TodoPlanBlock>[];
       for (final draft in drafts) {
-        final rows = await txn.query(
-          'todo_plan_blocks',
-          where: 'uuid=?',
-          whereArgs: [draft.id],
-        );
-        if (rows.isNotEmpty) {
-          final block = TodoPlanBlock.fromJson(rows.single);
-          if (rows.single['has_conflict'] == 1 ||
+        final row = byId[draft.id];
+        if (row != null) {
+          final block = TodoPlanBlock.fromJson(row);
+          if (row['has_conflict'] == 1 ||
               block.isDeleted ||
               block.status != TodoPlanStatus.planned ||
               block.actualFocusSeconds != 0 ||
@@ -917,20 +938,23 @@ mixin _StorageFixed on _StorageServiceBase {
       final result = [
         for (final b in drafts) TodoPlanBlock.fromJson(b.toJson()),
       ];
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final batch = txn.batch();
       for (final block in result) {
         block.titleSnapshot ??= '';
         final data = block.toDbJson();
-        await txn.insert('todo_plan_blocks', data);
-        await txn.insert('op_logs', {
+        batch.insert('todo_plan_blocks', data);
+        batch.insert('op_logs', {
           'op_type': 'UPSERT',
           'target_table': 'todo_plan_blocks',
           'target_uuid': block.id,
           'data_json': jsonEncode(data),
-          'timestamp': DateTime.now().millisecondsSinceEpoch,
+          'timestamp': nowMs,
           'is_synced': 0,
           'sync_error': '',
         });
       }
+      await batch.commit(noResult: true);
       created = true;
       return result;
     });
@@ -1103,13 +1127,18 @@ mixin _StorageFixed on _StorageServiceBase {
     String username,
     String idToDelete,
   ) async {
-    final blocks = await getPlanBlocks(username, includeDeleted: true);
-    final index = blocks.indexWhere((b) => b.id == idToDelete);
-    if (index != -1) {
-      blocks[index].isDeleted = true;
-      blocks[index].markAsChanged();
-      await savePlanBlocks(username, [blocks[index]], sync: true);
-    }
+    final db = await DatabaseHelper.instance.databaseForUser(username);
+    final rows = await db.query(
+      'todo_plan_blocks',
+      where: 'uuid = ?',
+      whereArgs: [idToDelete],
+      limit: 1,
+    );
+    if (rows.isEmpty) return;
+    final block = TodoPlanBlock.fromJson(rows.first);
+    block.isDeleted = true;
+    block.markAsChanged();
+    await savePlanBlocks(username, [block], sync: true);
   }
 
   Future<List<TodoPlanBlock>> getPlanBlocksByTodo(

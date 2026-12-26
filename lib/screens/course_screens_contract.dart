@@ -57,7 +57,9 @@ abstract class _WeeklyCourseScreenStateBase extends State<WeeklyCourseScreen>
   DateTime _selectedMonth = DateTime.now();
   List<CourseItem> _allCourses = [];
   bool _isNextSlide = true;
-  double _dragOffset = 0.0; // 实时跟踪滑动位移
+  late final AnimationController _dragOffset;
+  bool _dragCancelled = false;
+  bool _reduceMotion = false;
   DateTime? _selectedMonthDay; // 平板模式下月视图选中的日期
 
   late AnimationController _pulseController;
@@ -66,7 +68,6 @@ abstract class _WeeklyCourseScreenStateBase extends State<WeeklyCourseScreen>
   late AnimationController _courseExpandCtrl;
   late Animation<double> _courseExpandAnim;
 
-  late PageController _pageController;
   final Map<String, GlobalKey> _courseCardKeys = {};
   final Map<String, GlobalKey> _todoCardKeys = {};
   final Map<String, GlobalKey> _planBlockCardKeys = {};
@@ -85,6 +86,30 @@ abstract class _WeeklyCourseScreenStateBase extends State<WeeklyCourseScreen>
 
   bool _showCoachMarks = false;
   int _weekViewGeneration = 0;
+  ValueKey<String>? _previousPeriodKey;
+
+  ValueKey<String> get _periodKey => ValueKey(
+    _viewMode == 0
+        ? 'WeekView_${_currentWeek}_$_weekViewGeneration'
+        : 'MonthView_${_selectedMonth.year}_${_selectedMonth.month}_mode${_viewMode}_$_weekViewGeneration',
+  );
+
+  void _beginPeriodChange(bool forward) {
+    _previousPeriodKey = _periodKey;
+    _isNextSlide = forward;
+    _weekViewGeneration++;
+    // Outgoing grids retain their own keys until the fade finishes. The new
+    // grid only needs lookup entries for its own generation.
+    _courseCardKeys.clear();
+    _todoCardKeys.clear();
+    _planBlockCardKeys.clear();
+    _timeLogCardKeys.clear();
+    _pomodoroCardKeys.clear();
+    _fixedScheduleCardKeys.removeWhere((key, _) => key.startsWith('w'));
+    _deviceCalendarCardKeys.removeWhere(
+      (key, _) => key.startsWith('week') || key.startsWith('month-'),
+    );
+  }
 
   String get _weekKeyPrefix => 'w${_currentWeek}_g$_weekViewGeneration';
 
@@ -269,6 +294,7 @@ abstract class _WeeklyCourseScreenStateBase extends State<WeeklyCourseScreen>
   void _updateMonthDeviceCalendarEvents();
   void _updateWeekTimeLogsPomodorosAndPlans();
   void _updateWeekFixedSchedules();
+  void _syncPowerSavePulse();
   void _changeWeek(int delta);
   void _jumpToWeek(int newWeek);
   void _toggleViewMode(int mode);

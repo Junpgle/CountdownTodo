@@ -1,7 +1,7 @@
 name: countdown_todo
 description: A new Flutter project.
 publish_to: 'none'
-version: 7.26.7
+version: 7.28.1
 environment:
   sdk: '>=3.13.0 <4.0.0'
   flutter: '>=3.47.0'
@@ -13,7 +13,7 @@ dependencies:
     sdk: flutter
   cupertino_icons: ^2.0.0
 
-  home_widget: ^0.10.0
+  home_widget: ^0.11.0
   shared_preferences: ^2.5.5
   # Keep v10 while users can upgrade directly from a public 9.x build: its
   # Android migration reads legacy ciphers that v11 removes.
@@ -72,10 +72,10 @@ dependencies:
   material_ui: ^1.5.0
   sensors_plus: ^7.1.0
   image_picker: ^1.2.2
-  image_cropper: ^13.0.0
+  image_cropper: ^14.1.0
   flutter_colorpicker: ^1.1.0
   flutter_zoom_drawer: ^3.2.0
-  liquid_glass_widgets: 1.21.0
+  liquid_glass_widgets: 1.33.0
   palette_generator_plus: ^1.0.0
   archive: ^4.7.1
   xml: ^7.1.0

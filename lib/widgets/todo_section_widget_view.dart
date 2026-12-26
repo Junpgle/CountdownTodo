@@ -135,9 +135,9 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
     // ── 今日板块动画封装 ──
     if (_isWholeListExpanded) {
       sections.add(
-        AnimatedSwitcher(
+        _TodoSectionSwitch(
+          key: const ValueKey('todo-today-section'),
           duration: const Duration(milliseconds: 400),
-          transitionBuilder: _buildExpandTransition,
           child: (!showTodayItems && todayItems.isNotEmpty)
               ? GestureDetector(
                   key: const ValueKey('today_summary_card'),
@@ -329,9 +329,7 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
                               continue;
                             }
                             if (t.dueDate == null ||
-                                (t.dueDate!.year == today.year &&
-                                    t.dueDate!.month == today.month &&
-                                    t.dueDate!.day == today.day)) {
+                                AppTimeFormats.isSameDay(t.dueDate!, today)) {
                               todayIndices.add(i);
                             }
                           }
@@ -399,9 +397,8 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
       );
     }
 
-    return AnimatedSwitcher(
+    return _TodoSectionSwitch(
       duration: const Duration(milliseconds: 500),
-      transitionBuilder: _buildExpandTransition,
       child: !_isWholeListExpanded
           ? GestureDetector(
               key: const ValueKey('collapsed_card'),
@@ -530,6 +527,7 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
       child: RepaintBoundary(
         child: TodoGroupWidget(
           group: g,
+          clock: widget.clock,
           groupTodos: gTodos,
           isLight: widget.isLight,
           onlyShowMostUrgentTodo: urgentFirstFolders,
@@ -547,19 +545,22 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
           },
           onTodoToggle: (todo) {
             final bool wasDone = todo.isDone;
-            _invalidateTodoViewModel();
+            final before = _cachedVm;
             if (!todo.isDone) {
               PomodoroSyncService().sendStopSignal(todoUuid: todo.id);
             }
-            todo.isDone = !todo.isDone;
-            if (todo.isDone && todo.isSkipped) {
-              todo.isSkipped = false;
-              todo.isSkippedSyncPending = true;
-            }
-            todo.markAsChanged();
+            setState(() {
+              _invalidateTodoViewModel();
+              todo.isDone = !todo.isDone;
+              if (todo.isDone && todo.isSkipped) {
+                todo.isSkipped = false;
+                todo.isSkippedSyncPending = true;
+              }
+              todo.markAsChanged();
+            });
             if (todo.isDone && !wasDone) {
               TodoCompletionCelebrationService.playCompletionImpact();
-              _checkAndTriggerTodayAllDoneCelebration(todo);
+              _checkAndTriggerTodayAllDoneCelebration(todo, before);
             }
             widget.onTodosChanged(widget.todos);
           },
@@ -707,7 +708,9 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
         decoration: BoxDecoration(
           color: isSelected
@@ -850,9 +853,15 @@ mixin _TodoSectionViewMixin on _TodoSectionStateBase {
     );
   }
 
-  void _checkAndTriggerTodayAllDoneCelebration(TodoItem justCompletedTodo) {
-    final vm = _cachedVm;
-    if (vm == null || vm.todayItems.isEmpty) return;
+  void _checkAndTriggerTodayAllDoneCelebration(
+    TodoItem justCompletedTodo,
+    _TodoSectionViewModel? vm,
+  ) {
+    if (vm == null ||
+        vm.todayItems.isEmpty ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return;
+    }
 
     bool wasAllDoneBefore = true;
     bool isAllDoneNow = true;

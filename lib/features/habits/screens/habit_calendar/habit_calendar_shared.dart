@@ -118,10 +118,15 @@ extension _HabitCalendarShared on _HabitCalendarTabState {
     Widget? backgroundOverlay,
     required List<Widget> contentChildren,
   }) {
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240);
     return GestureDetector(
       key: key,
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOutCubic,
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(10),
@@ -131,7 +136,7 @@ extension _HabitCalendarShared on _HabitCalendarTabState {
           borderRadius: BorderRadius.circular(8),
           child: Stack(
             children: [
-              Container(color: backgroundColor),
+              AnimatedContainer(duration: duration, color: backgroundColor),
               ?backgroundOverlay,
               Center(
                 child: Padding(

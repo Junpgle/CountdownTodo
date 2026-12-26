@@ -36,7 +36,7 @@ class EnvironmentService {
   );
 
   /// Turnstile 验证页面 URL（WebView 使用）
-  /// 生产环境必须配置为后端地址，例如 https://api-cdt.junpgle.me/turnstile
+  /// 生产环境必须配置为后端地址，例如 https://api-cdt.junpgle.dev/turnstile
   static const String _turnstileVerifyPageUrl = String.fromEnvironment(
     'TURNSTILE_VERIFY_PAGE_URL',
     defaultValue: '', // 默认使用当前后端地址 + /turnstile

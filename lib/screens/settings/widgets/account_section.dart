@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../utils/theme_color_tokens.dart';
 import '../../../widgets/app_settings_widgets.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../widgets/app_state_views.dart';
 
 class AccountSection extends StatelessWidget {
@@ -48,6 +49,8 @@ class AccountSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final quota = syncProgress.clamp(0.0, 1.0);
     return AppSettingsSection(
       title: '账户管理',
       children: [
@@ -107,18 +110,11 @@ class AccountSection extends StatelessWidget {
                 children: [
                   const Text("账户等级", style: TextStyle(fontSize: 14)),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    transitionBuilder: (child, animation) => AnimatedBuilder(
-                      animation: animation,
-                      child: child,
-                      builder: (context, child) {
-                        if (animation.value <= 0.001) {
-                          return const SizedBox.shrink();
-                        }
-                        if (animation.value >= 0.999) return child!;
-                        return FadeTransition(opacity: animation, child: child);
-                      },
-                    ),
+                    key: ValueKey(reduced),
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 300),
+                    layoutBuilder: appSwitcherLayout,
                     child: isLoadingStatus
                         ? const AppLoadingIndicator(
                             key: ValueKey('loading'),
@@ -146,16 +142,18 @@ class AccountSection extends StatelessWidget {
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: syncProgress,
-                  minHeight: 6,
-                  backgroundColor: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    syncProgress > 0.9
-                        ? colorScheme.error
-                        : Theme.of(context).colorScheme.primary,
+                child: AppAnimatedBar(
+                  value: quota,
+                  builder: (value) => LinearProgressIndicator(
+                    value: value,
+                    semanticsValue: '${(quota * 100).round()}%',
+                    minHeight: 6,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      quota > 0.9 ? colorScheme.error : colorScheme.primary,
+                    ),
                   ),
                 ),
               ),

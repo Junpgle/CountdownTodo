@@ -372,11 +372,9 @@ extension _ThirtyDayChallengeBoardExt on _ThirtyDayChallengeScreenState {
           Row(
             children: [
               Expanded(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: state.progress),
-                  duration: const Duration(milliseconds: 850),
-                  curve: Curves.easeOutCubic,
-                  builder: (context, value, _) => ClipRRect(
+                child: AppAnimatedBar(
+                  value: state.progress,
+                  builder: (value) => ClipRRect(
                     borderRadius: BorderRadius.circular(99),
                     child: LinearProgressIndicator(
                       minHeight: 12,
@@ -388,28 +386,11 @@ extension _ThirtyDayChallengeBoardExt on _ThirtyDayChallengeScreenState {
                 ),
               ),
               const SizedBox(width: 16),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                transitionBuilder: (child, animation) => AnimatedBuilder(
-                  animation: animation,
-                  child: child,
-                  builder: (context, child) {
-                    if (animation.value <= 0.001) {
-                      return const SizedBox.shrink();
-                    }
-                    if (animation.value >= 0.999) {
-                      return child!;
-                    }
-                    return ScaleTransition(scale: animation, child: child);
-                  },
-                ),
-                child: Text(
-                  '${state.completedCount}/${state.tasks.length}',
-                  key: ValueKey(state.completedCount),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: scheme.onPrimaryContainer,
-                  ),
+              AppMetricText(
+                '${state.completedCount}/${state.tasks.length}',
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  color: scheme.onPrimaryContainer,
                 ),
               ),
             ],
@@ -544,11 +525,16 @@ extension _ThirtyDayChallengeBoardExt on _ThirtyDayChallengeScreenState {
                 const SizedBox(height: 8),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(99),
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
+                  child: AppAnimatedBar(
                     value: (currentTask.id) / state.tasks.length,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(scheme.tertiary),
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      minHeight: 6,
+                      value: animatedValue,
+                      backgroundColor: scheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        scheme.tertiary,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -693,6 +679,7 @@ extension _ThirtyDayChallengeBoardExt on _ThirtyDayChallengeScreenState {
                 const SizedBox(height: 18),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(99),
+                  // The exported image must contain the final value on its first frame.
                   child: LinearProgressIndicator(
                     minHeight: 14,
                     value: state.progress,

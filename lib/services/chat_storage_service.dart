@@ -1,13 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/ai_context_mode.dart';
 import '../models/ai_tool_budget.dart';
 import '../models/chat_message.dart';
 import 'ai_action_parser.dart';
+import 'database_helper.dart';
 import 'legacy_ai_prompt_sanitizer.dart';
 import 'storage/user_session_storage.dart';
 import 'storage/storage_key_scope.dart';
@@ -54,6 +57,13 @@ class ChatSession {
 class ChatStorageService {
   static Future<void> _sessionCreationQueue = Future<void>.value();
   static ChatSession? _pendingEmptySession;
+  static final Set<String> _migratedScopes = <String>{};
+
+  @visibleForTesting
+  static void resetForTesting() {
+    _migratedScopes.clear();
+    _pendingEmptySession = null;
+  }
 
   static const String _sessionsKey = 'chat_sessions';
   static const String _activeSessionKey = 'chat_active_session';
@@ -77,6 +87,124 @@ class ChatStorageService {
   static Future<String> _getScopedKey(String baseKey) async {
     final username = await UserSessionStorage.getCurrentUsername();
     return StorageKeyScope.scoped(baseKey, username);
+  }
+
+  static Future<String> _getUserScope() async {
+    final username = (await UserSessionStorage.getCurrentUsername())?.trim();
+    if (username == null || username.isEmpty) return 'guest';
+    return username;
+  }
+
+  static Future<Database?> _tryGetDatabase() async {
+    if (kIsWeb) return null;
+    try {
+      return await DatabaseHelper.instance.database;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _migratePrefsToSqliteIfNeeded(
+    Database db,
+    String userScope,
+  ) async {
+    final migrationKey = '${db.path}|$userScope';
+    if (_migratedScopes.contains(migrationKey)) return;
+    _migratedScopes.add(migrationKey);
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final scopedSessionsKey = await _getScopedKey(_sessionsKey);
+      String? sessionsStr = prefs.getString(scopedSessionsKey);
+
+      final String? username = await UserSessionStorage.getCurrentUsername();
+      if ((sessionsStr == null || sessionsStr.isEmpty) &&
+          username != null &&
+          username.isNotEmpty) {
+        final markerKey = '${_sessionsKey}_${username}_migrated';
+        if (!(prefs.getBool(markerKey) ?? false)) {
+          sessionsStr = prefs.getString(_sessionsKey);
+        }
+      }
+
+      if (sessionsStr == null || sessionsStr.isEmpty) return;
+
+      final decodedSessions = jsonDecode(sessionsStr);
+      if (decodedSessions is! List) return;
+
+      final sessions = <ChatSession>[];
+      final historiesBySessionId = <String, List<ChatMessage>>{};
+      final keysToRemove = <String>{scopedSessionsKey};
+      if (prefs.containsKey(_sessionsKey) &&
+          prefs.getString(_sessionsKey) == sessionsStr) {
+        keysToRemove.add(_sessionsKey);
+      }
+
+      for (final item in decodedSessions) {
+        if (item is! Map) continue;
+        try {
+          final session = ChatSession.fromJson(Map<String, dynamic>.from(item));
+          sessions.add(session);
+          final hKey = await _getScopedKey(_historyKey(session.id));
+          final historyStr = prefs.getString(hKey);
+          if (historyStr != null && historyStr.isNotEmpty) {
+            keysToRemove.add(hKey);
+            final decodedHistory = jsonDecode(historyStr);
+            if (decodedHistory is List) {
+              final msgs = <ChatMessage>[];
+              for (final rawMsg in decodedHistory) {
+                if (rawMsg is Map) {
+                  msgs.add(
+                    ChatMessage.fromJson(Map<String, dynamic>.from(rawMsg)),
+                  );
+                }
+              }
+              historiesBySessionId[session.id] = msgs;
+            }
+          }
+        } catch (_) {}
+      }
+
+      await db.transaction((txn) async {
+        for (final session in sessions) {
+          await txn.insert('ai_chat_sessions', {
+            'user_scope': userScope,
+            'id': session.id,
+            'title': session.title,
+            'created_at': session.createdAt.millisecondsSinceEpoch,
+            'updated_at': session.updatedAt.millisecondsSinceEpoch,
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          final msgs = historiesBySessionId[session.id];
+          if (msgs == null || msgs.isEmpty) continue;
+          final existingCountRow = await txn.rawQuery(
+            'SELECT COUNT(*) AS cnt FROM ai_chat_messages WHERE user_scope = ? AND session_id = ?',
+            [userScope, session.id],
+          );
+          final existingCount =
+              (existingCountRow.first['cnt'] as num?)?.toInt() ?? 0;
+          if (existingCount > 0) continue;
+          final batch = txn.batch();
+          for (var i = 0; i < msgs.length; i++) {
+            final msg = msgs[i];
+            batch.insert('ai_chat_messages', {
+              'user_scope': userScope,
+              'session_id': session.id,
+              'seq': i,
+              'message_id': msg.id,
+              'payload_json': jsonEncode(msg.toJson()),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+
+      for (final key in keysToRemove) {
+        await prefs.remove(key);
+      }
+      if (username != null && username.isNotEmpty) {
+        await prefs.setBool('${_sessionsKey}_${username}_migrated', true);
+      }
+    } catch (_) {}
   }
 
   static const String _defaultPrompt = '''你是一个智能效率助手。结合用户本轮请求和提供的上下文，用简洁的中文回答。下一步建议允许为0条，默认不显示；只有本轮确有自然、相关且具体的后续时，才由你即时生成，不得使用固定问题清单或为了填充建议栏追加通用问题。
@@ -122,6 +250,33 @@ class ChatStorageService {
   static String _historyKey(String sessionId) => 'chat_history_$sessionId';
 
   static Future<List<ChatSession>> loadSessions() async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final rows = await db.query(
+        'ai_chat_sessions',
+        columns: ['id', 'title', 'created_at', 'updated_at'],
+        where: 'user_scope = ?',
+        whereArgs: [userScope],
+        orderBy: 'updated_at DESC',
+      );
+      return rows
+          .map(
+            (row) => ChatSession(
+              id: row['id'] as String,
+              title: row['title'] as String,
+              createdAt: AppTimeFormats.localFromServerTimestamp(
+                (row['created_at'] as num).toInt(),
+              ),
+              updatedAt: AppTimeFormats.localFromServerTimestamp(
+                (row['updated_at'] as num).toInt(),
+              ),
+            ),
+          )
+          .toList();
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final scopedKey = await _getScopedKey(_sessionsKey);
     String? sessionsStr = prefs.getString(scopedKey);
@@ -155,6 +310,51 @@ class ChatStorageService {
   }
 
   static Future<void> saveSessions(List<ChatSession> sessions) async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final keptIds = sessions.map((s) => s.id).toSet();
+      await db.transaction((txn) async {
+        if (keptIds.isEmpty) {
+          await txn.delete(
+            'ai_chat_sessions',
+            where: 'user_scope = ?',
+            whereArgs: [userScope],
+          );
+        } else {
+          final existingRows = await txn.query(
+            'ai_chat_sessions',
+            columns: ['id'],
+            where: 'user_scope = ?',
+            whereArgs: [userScope],
+          );
+          final batch = txn.batch();
+          for (final row in existingRows) {
+            final existingId = row['id'] as String;
+            if (!keptIds.contains(existingId)) {
+              batch.delete(
+                'ai_chat_sessions',
+                where: 'user_scope = ? AND id = ?',
+                whereArgs: [userScope, existingId],
+              );
+            }
+          }
+          for (final s in sessions) {
+            batch.insert('ai_chat_sessions', {
+              'user_scope': userScope,
+              'id': s.id,
+              'title': s.title,
+              'created_at': s.createdAt.millisecondsSinceEpoch,
+              'updated_at': s.updatedAt.millisecondsSinceEpoch,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final scopedKey = await _getScopedKey(_sessionsKey);
     final jsonList = sessions.map((s) => s.toJson()).toList();
@@ -162,7 +362,29 @@ class ChatStorageService {
   }
 
   static Future<void> clearAllSessions() async {
+    final db = await _tryGetDatabase();
     final prefs = await SharedPreferences.getInstance();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      await db.transaction((txn) async {
+        await txn.delete(
+          'ai_chat_messages',
+          where: 'user_scope = ?',
+          whereArgs: [userScope],
+        );
+        await txn.delete(
+          'ai_chat_sessions',
+          where: 'user_scope = ?',
+          whereArgs: [userScope],
+        );
+      });
+      final aKey = await _getScopedKey(_activeSessionKey);
+      await prefs.remove(aKey);
+      _pendingEmptySession = null;
+      return;
+    }
+
     final sessions = await loadSessions();
     for (final s in sessions) {
       final hKey = await _getScopedKey(_historyKey(s.id));
@@ -229,6 +451,68 @@ class ChatStorageService {
   static Future<int> _deleteEmptySessionsLocked({
     String? excludeSessionId,
   }) async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final sessions = await loadSessions();
+      if (sessions.isEmpty) return 0;
+
+      final nonEmptyRows = await db.rawQuery(
+        'SELECT DISTINCT session_id FROM ai_chat_messages WHERE user_scope = ?',
+        [userScope],
+      );
+      final nonEmptyIds = nonEmptyRows
+          .map((row) => row['session_id'] as String)
+          .toSet();
+
+      final kept = <ChatSession>[];
+      final removedIds = <String>[];
+      for (final session in sessions) {
+        if (session.id == excludeSessionId ||
+            nonEmptyIds.contains(session.id)) {
+          kept.add(session);
+        } else {
+          removedIds.add(session.id);
+        }
+      }
+
+      if (removedIds.isNotEmpty) {
+        await db.transaction((txn) async {
+          const chunkSize = 400;
+          for (
+            var offset = 0;
+            offset < removedIds.length;
+            offset += chunkSize
+          ) {
+            final end = offset + chunkSize < removedIds.length
+                ? offset + chunkSize
+                : removedIds.length;
+            final chunk = removedIds.sublist(offset, end);
+            final placeholders = List.filled(chunk.length, '?').join(',');
+            await txn.delete(
+              'ai_chat_sessions',
+              where: 'user_scope = ? AND id IN ($placeholders)',
+              whereArgs: [userScope, ...chunk],
+            );
+          }
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final activeId = await getActiveSessionId();
+        if (activeId != null && !kept.any((s) => s.id == activeId)) {
+          if (excludeSessionId != null) {
+            await setActiveSessionId(excludeSessionId);
+          } else if (kept.isNotEmpty) {
+            await setActiveSessionId(kept.first.id);
+          } else {
+            final aKey = await _getScopedKey(_activeSessionKey);
+            await prefs.remove(aKey);
+          }
+        }
+      }
+      return removedIds.length;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final sessions = await loadSessions();
     if (sessions.isEmpty) return 0;
@@ -282,6 +566,34 @@ class ChatStorageService {
   }
 
   static Future<void> deleteSession(String sessionId) async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      await db.transaction((txn) async {
+        await txn.delete(
+          'ai_chat_messages',
+          where: 'user_scope = ? AND session_id = ?',
+          whereArgs: [userScope, sessionId],
+        );
+        await txn.delete(
+          'ai_chat_sessions',
+          where: 'user_scope = ? AND id = ?',
+          whereArgs: [userScope, sessionId],
+        );
+      });
+      final sessions = await loadSessions();
+      final activeId = await getActiveSessionId();
+      if (activeId == sessionId && sessions.isNotEmpty) {
+        await setActiveSessionId(sessions.first.id);
+      } else if (sessions.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        final aKey = await _getScopedKey(_activeSessionKey);
+        await prefs.remove(aKey);
+      }
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final sessions = await loadSessions();
     sessions.removeWhere((s) => s.id == sessionId);
@@ -298,6 +610,22 @@ class ChatStorageService {
   }
 
   static Future<void> updateSessionTitle(String sessionId, String title) async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final updated = await db.update(
+        'ai_chat_sessions',
+        {'title': title, 'updated_at': DateTime.now().millisecondsSinceEpoch},
+        where: 'user_scope = ? AND id = ?',
+        whereArgs: [userScope, sessionId],
+      );
+      if (updated == 0) {
+        throw Exception('Session not found');
+      }
+      return;
+    }
+
     final sessions = await loadSessions();
     final session = sessions.firstWhere(
       (s) => s.id == sessionId,
@@ -308,10 +636,77 @@ class ChatStorageService {
     await saveSessions(sessions);
   }
 
+  static ChatMessage? _decodeMessageRow(
+    String payloadJson, {
+    required void Function(ChatMessage cleaned) onCleaned,
+  }) {
+    try {
+      final raw = jsonDecode(payloadJson);
+      if (raw is! Map) return null;
+      var message = ChatMessage.fromJson(Map<String, dynamic>.from(raw));
+      if (message.role == ChatRole.assistant) {
+        final cleanedContent = AiActionParser.cleanActionContent(
+          message.content,
+        );
+        if (cleanedContent != message.content) {
+          message = message.copyWith(content: cleanedContent);
+          onCleaned(message);
+        }
+      }
+      return message;
+    } catch (_) {
+      return null;
+    }
+  }
+
   static Future<List<ChatMessage>> loadHistory([String? sessionId]) async {
-    final prefs = await SharedPreferences.getInstance();
     final sid = sessionId ?? await getActiveSessionId();
     if (sid == null) return [];
+
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final rows = await db.query(
+        'ai_chat_messages',
+        columns: ['seq', 'payload_json'],
+        where: 'user_scope = ? AND session_id = ?',
+        whereArgs: [userScope, sid],
+        orderBy: 'seq ASC',
+      );
+      if (rows.isEmpty) return [];
+
+      final history = <ChatMessage>[];
+      final cleanedUpdates = <int, ChatMessage>{};
+      for (final row in rows) {
+        final payloadJson = row['payload_json'] as String? ?? '';
+        final seq = (row['seq'] as num).toInt();
+        final msg = _decodeMessageRow(
+          payloadJson,
+          onCleaned: (cleaned) => cleanedUpdates[seq] = cleaned,
+        );
+        if (msg != null) {
+          history.add(msg);
+        }
+      }
+      if (cleanedUpdates.isNotEmpty) {
+        await db.transaction((txn) async {
+          final batch = txn.batch();
+          for (final entry in cleanedUpdates.entries) {
+            batch.update(
+              'ai_chat_messages',
+              {'payload_json': jsonEncode(entry.value.toJson())},
+              where: 'user_scope = ? AND session_id = ? AND seq = ?',
+              whereArgs: [userScope, sid, entry.key],
+            );
+          }
+          await batch.commit(noResult: true);
+        });
+      }
+      return history;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
     final hKey = await _getScopedKey(_historyKey(sid));
     final historyStr = prefs.getString(hKey);
     if (historyStr == null || historyStr.isEmpty) {
@@ -348,13 +743,96 @@ class ChatStorageService {
     }
   }
 
+  /// 按时间正序返回最近一段消息，避免长对话全量反序列化。
+  static Future<List<ChatMessage>> loadRecentHistory({
+    String? sessionId,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final sid = sessionId ?? await getActiveSessionId();
+    if (sid == null) return [];
+
+    final safeLimit = limit.clamp(1, 500);
+    final safeOffset = offset < 0 ? 0 : offset;
+
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final rows = await db.query(
+        'ai_chat_messages',
+        columns: ['seq', 'payload_json'],
+        where: 'user_scope = ? AND session_id = ?',
+        whereArgs: [userScope, sid],
+        orderBy: 'seq DESC',
+        limit: safeLimit,
+        offset: safeOffset,
+      );
+      if (rows.isEmpty) return [];
+
+      final messages = <ChatMessage>[];
+      for (var i = rows.length - 1; i >= 0; i--) {
+        final payloadJson = rows[i]['payload_json'] as String? ?? '';
+        final msg = _decodeMessageRow(payloadJson, onCleaned: (_) {});
+        if (msg != null) {
+          messages.add(msg);
+        }
+      }
+      return messages;
+    }
+
+    final full = await loadHistory(sid);
+    if (full.isEmpty || safeOffset >= full.length) return [];
+    final end = full.length - safeOffset;
+    final start = (end - safeLimit).clamp(0, end);
+    return full.sublist(start, end);
+  }
+
   static Future<void> saveHistory(
     List<ChatMessage> history, [
     String? sessionId,
   ]) async {
-    final prefs = await SharedPreferences.getInstance();
     final sid = sessionId ?? await getActiveSessionId();
     if (sid == null || sid.isEmpty) return;
+
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      if (history.isEmpty) {
+        await db.delete(
+          'ai_chat_messages',
+          where: 'user_scope = ? AND session_id = ?',
+          whereArgs: [userScope, sid],
+        );
+        await _removeSessionEntry(sid);
+        return;
+      }
+
+      await db.transaction((txn) async {
+        await txn.delete(
+          'ai_chat_messages',
+          where: 'user_scope = ? AND session_id = ?',
+          whereArgs: [userScope, sid],
+        );
+        final batch = txn.batch();
+        for (var i = 0; i < history.length; i++) {
+          final msg = history[i];
+          batch.insert('ai_chat_messages', {
+            'user_scope': userScope,
+            'session_id': sid,
+            'seq': i,
+            'message_id': msg.id,
+            'payload_json': jsonEncode(msg.toJson()),
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+        }
+        await batch.commit(noResult: true);
+      });
+      await _ensureSessionSaved(sid);
+      return;
+    }
+
+    final prefs = await SharedPreferences.getInstance();
     final hKey = await _getScopedKey(_historyKey(sid));
     if (history.isEmpty) {
       await prefs.remove(hKey);
@@ -431,6 +909,19 @@ class ChatStorageService {
     ChatMessage message, {
     required String sessionId,
   }) async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      final updated = await db.update(
+        'ai_chat_messages',
+        {'payload_json': jsonEncode(message.toJson())},
+        where: 'user_scope = ? AND session_id = ? AND message_id = ?',
+        whereArgs: [userScope, sessionId, message.id],
+      );
+      if (updated > 0) return true;
+    }
+
     final history = await loadHistory(sessionId);
     final index = history.indexWhere((item) => item.id == message.id);
     if (index == -1) return false;
@@ -440,13 +931,26 @@ class ChatStorageService {
   }
 
   static Future<void> clearHistory() async {
-    final prefs = await SharedPreferences.getInstance();
     final sid = await getActiveSessionId();
-    if (sid != null && sid.isNotEmpty) {
-      final hKey = await _getScopedKey(_historyKey(sid));
-      await prefs.remove(hKey);
+    if (sid == null || sid.isEmpty) return;
+
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final userScope = await _getUserScope();
+      await _migratePrefsToSqliteIfNeeded(db, userScope);
+      await db.delete(
+        'ai_chat_messages',
+        where: 'user_scope = ? AND session_id = ?',
+        whereArgs: [userScope, sid],
+      );
       await _removeSessionEntry(sid);
+      return;
     }
+
+    final prefs = await SharedPreferences.getInstance();
+    final hKey = await _getScopedKey(_historyKey(sid));
+    await prefs.remove(hKey);
+    await _removeSessionEntry(sid);
   }
 
   static Future<String> getCustomPrompt() async {

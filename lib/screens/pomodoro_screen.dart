@@ -61,6 +61,7 @@ class _PomodoroScreenState extends State<PomodoroScreen>
   final GlobalKey _statsTabKey = GlobalKey();
   final List<StreamSubscription<MethodCall>> _notifSubs = [];
   bool _disposed = false;
+  bool _statsTabVisited = false;
   String? _pendingNotificationAction;
   bool _notificationActionDispatchScheduled = false;
 
@@ -76,36 +77,8 @@ class _PomodoroScreenState extends State<PomodoroScreen>
       vsync: this,
       initialIndex: widget.initialTab,
     );
-    _tabController.addListener(() {
-      if (_disposed || !mounted) return;
-      // 🚀 性能优化：只有在确实需要刷新 UI 时才 setState
-      if (!_tabController.indexIsChanging) {
-        if (_tabController.index == 1) {
-          try {
-            _statsKey.currentState?.reload();
-          } catch (_) {}
-        } else {
-          try {
-            _workbenchState?.reload();
-          } catch (_) {}
-        }
-        if (mounted && !_disposed) setState(() {});
-      }
-    });
-
-    // If initial tab is workbench, trigger a reload after first frame
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_disposed || !mounted) return;
-      // debugPrint(
-      //     '[PomodoroScreen] postFrameCallback firing; initialTab=${widget.initialTab}');
-      if (widget.initialTab == 0) {
-        try {
-          _workbenchState?.reload();
-        } catch (_) {}
-        // debugPrint(
-        //     '[PomodoroScreen] requested workbench reload from postFrameCallback');
-      }
-    });
+    _statsTabVisited = widget.initialTab == 1;
+    _tabController.addListener(_handleTabChanged);
 
     // 监听通知栏按钮事件（listen 会自动 replay 冷启动 pending 事件）
     _setupMethodChannelListener();
@@ -272,9 +245,28 @@ class _PomodoroScreenState extends State<PomodoroScreen>
     unawaited(_openInitialSettings());
   }
 
+  void _handleTabChanged() {
+    if (_disposed || !mounted) return;
+    // 🚀 性能优化：只有在确实需要刷新 UI 时才 setState
+    if (!_tabController.indexIsChanging) {
+      if (_tabController.index == 1) {
+        _statsTabVisited = true;
+        try {
+          _statsKey.currentState?.reload();
+        } catch (_) {}
+      } else {
+        try {
+          _workbenchState?.reload();
+        } catch (_) {}
+      }
+      if (mounted && !_disposed) setState(() {});
+    }
+  }
+
   @override
   void dispose() {
     _disposed = true;
+    _tabController.removeListener(_handleTabChanged);
     for (final sub in _notifSubs) {
       sub.cancel();
     }
@@ -304,6 +296,9 @@ class _PomodoroScreenState extends State<PomodoroScreen>
         _currentPhase == PomodoroPhase.finished;
 
     final int tabIndex = _tabController.index;
+    if (tabIndex == 1) {
+      _statsTabVisited = true;
+    }
     final isLandscape =
         MediaQuery.orientationOf(context) == Orientation.landscape;
     final windowWidth = MediaQuery.sizeOf(context).width;
@@ -450,11 +445,13 @@ class _PomodoroScreenState extends State<PomodoroScreen>
                       }
                     },
                   ),
-                  PomodoroStats(
-                    key: _statsKey,
-                    username: widget.username,
-                    initialDimension: widget.initialDimension,
-                  ),
+                  _statsTabVisited
+                      ? PomodoroStats(
+                          key: _statsKey,
+                          username: widget.username,
+                          initialDimension: widget.initialDimension,
+                        )
+                      : const SizedBox.shrink(),
                 ],
               ),
             ),

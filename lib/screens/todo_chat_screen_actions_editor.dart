@@ -6,6 +6,12 @@ mixin _TodoChatActionEditor on _TodoChatScreenStateBase {
   Future<void> _editAction(AiTodoAction action) async {
     final sourceAction = action;
     action = action.copy();
+    final initialTagUuids = List<String>.from(action.tagUuids);
+    var selectedTagUuids = List<String>.from(action.tagUuids);
+    final sourceTags = widget.pomodoroTags.isNotEmpty
+        ? widget.pomodoroTags
+        : await PomodoroService.getTags();
+    if (!mounted) return;
     final titleCtrl = TextEditingController(text: action.title ?? '');
     final remarkCtrl = TextEditingController(text: action.remark ?? '');
     final startCtrl = TextEditingController(text: action.startTime ?? '');
@@ -22,12 +28,6 @@ mixin _TodoChatActionEditor on _TodoChatScreenStateBase {
     );
     final colorCtrl = TextEditingController(text: action.color ?? '');
     final statusCtrl = TextEditingController(text: action.status ?? '');
-    final initialTagUuids = List<String>.from(action.tagUuids);
-    var selectedTagUuids = List<String>.from(action.tagUuids);
-    final sourceTags = widget.pomodoroTags.isNotEmpty
-        ? widget.pomodoroTags
-        : await PomodoroService.getTags();
-    if (!mounted) return;
     final availableTags = sourceTags
         .where((tag) => !tag.isDeleted && !tag.isArchived)
         .toList();
@@ -86,355 +86,386 @@ mixin _TodoChatActionEditor on _TodoChatScreenStateBase {
 
     await showAppDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Row(
-            children: [
-              _buildActionBadge(action),
-              const SizedBox(width: 8),
-              const Text('编辑执行内容'),
-            ],
-          ),
-          content: SizedBox(
-            width: MediaQuery.sizeOf(context).width * 0.86,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_usesTitle(action))
-                    _editField(titleCtrl, _titleLabel(action)),
-                  if (action.type == AiTodoActionType.createCountdown)
-                    DropdownButtonFormField<String>(
-                      initialValue: teamChoice,
-                      decoration: const InputDecoration(labelText: '绑定团队'),
-                      items: [
-                        const DropdownMenuItem(
-                          value: personalTeamChoice,
-                          child: Text('仅自己可见'),
-                        ),
-                        if (teamChoice == unselectedTeamChoice)
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [
+          titleCtrl,
+          remarkCtrl,
+          startCtrl,
+          dueCtrl,
+          dateCtrl,
+          locationCtrl,
+          durationCtrl,
+          reminderCtrl,
+          colorCtrl,
+          statusCtrl,
+        ],
+        child: StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Row(
+              children: [
+                _buildActionBadge(action),
+                const SizedBox(width: 8),
+                const Text('编辑执行内容'),
+              ],
+            ),
+            content: SizedBox(
+              width: MediaQuery.sizeOf(context).width * 0.86,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_usesTitle(action))
+                      _editField(titleCtrl, _titleLabel(action)),
+                    if (action.type == AiTodoActionType.createCountdown)
+                      DropdownButtonFormField<String>(
+                        initialValue: teamChoice,
+                        decoration: const InputDecoration(labelText: '绑定团队'),
+                        items: [
                           const DropdownMenuItem(
-                            value: unselectedTeamChoice,
-                            enabled: false,
-                            child: Text('请选择本地团队'),
+                            value: personalTeamChoice,
+                            child: Text('仅自己可见'),
                           ),
-                        for (final team in _teams)
-                          DropdownMenuItem(
-                            value: team.uuid,
-                            child: Text(team.name),
-                          ),
-                      ],
-                      onChanged: (value) => setDialogState(() {
-                        teamChoice = value ?? personalTeamChoice;
-                      }),
-                    ),
-                  if (_usesRemark(action)) _editField(remarkCtrl, '备注'),
-                  if (action.isFixedScheduleAction)
-                    _editField(dateCtrl, '日程日期', hint: 'YYYY-MM-DD'),
-                  if (action.isFixedScheduleAction)
-                    _editField(locationCtrl, '地点'),
-                  if (_usesStartTime(action))
-                    _editField(
-                      startCtrl,
-                      _startTimeLabel(action),
-                      hint: 'YYYY-MM-DD HH:mm',
-                    ),
-                  if (_usesDueTime(action))
-                    _editField(
-                      dueCtrl,
-                      _dueTimeLabel(action),
-                      hint: 'YYYY-MM-DD HH:mm',
-                    ),
-                  if (_usesDuration(action))
-                    _editField(
-                      durationCtrl,
-                      '时长（分钟）',
-                      keyboardType: TextInputType.number,
-                    ),
-                  if (_usesReminder(action))
-                    _editField(
-                      reminderCtrl,
-                      '提前提醒（分钟）',
-                      keyboardType: TextInputType.number,
-                    ),
-                  if (_usesColor(action))
-                    _editField(colorCtrl, '颜色', hint: '#3B82F6'),
-                  if (_usesStatus(action))
-                    _editField(
-                      statusCtrl,
-                      '状态',
-                      hint: 'completed 或 interrupted',
-                    ),
-                  if (_usesTags(action)) ...[
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        '番茄标签',
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (availableTags.isEmpty)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          selectedTagUuids.isEmpty
-                              ? '暂无可选标签'
-                              : '已有 ${selectedTagUuids.length} 个不可选标签，保存时会保留',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        children: [
-                          for (final tag in availableTags)
-                            FilterChip(
-                              label: Text(tag.name),
-                              selected: selectedTagUuids.contains(tag.uuid),
-                              onSelected: (selected) => setDialogState(() {
-                                if (selected) {
-                                  if (!selectedTagUuids.contains(tag.uuid)) {
-                                    selectedTagUuids.add(tag.uuid);
-                                  }
-                                } else {
-                                  selectedTagUuids.remove(tag.uuid);
-                                }
-                              }),
+                          if (teamChoice == unselectedTeamChoice)
+                            const DropdownMenuItem(
+                              value: unselectedTeamChoice,
+                              enabled: false,
+                              child: Text('请选择本地团队'),
+                            ),
+                          for (final team in _teams)
+                            DropdownMenuItem(
+                              value: team.uuid,
+                              child: Text(team.name),
                             ),
                         ],
+                        onChanged: (value) => setDialogState(() {
+                          teamChoice = value ?? personalTeamChoice;
+                        }),
                       ),
-                    if (selectedTagUuids.any(
-                      (uuid) => !availableTags.any((tag) => tag.uuid == uuid),
-                    ))
+                    if (_usesRemark(action)) _editField(remarkCtrl, '备注'),
+                    if (action.isFixedScheduleAction)
+                      _editField(dateCtrl, '日程日期', hint: 'YYYY-MM-DD'),
+                    if (action.isFixedScheduleAction)
+                      _editField(locationCtrl, '地点'),
+                    if (_usesStartTime(action))
+                      _editField(
+                        startCtrl,
+                        _startTimeLabel(action),
+                        hint: 'YYYY-MM-DD HH:mm',
+                      ),
+                    if (_usesDueTime(action))
+                      _editField(
+                        dueCtrl,
+                        _dueTimeLabel(action),
+                        hint: 'YYYY-MM-DD HH:mm',
+                      ),
+                    if (_usesDuration(action))
+                      _editField(
+                        durationCtrl,
+                        '时长（分钟）',
+                        keyboardType: TextInputType.number,
+                      ),
+                    if (_usesReminder(action))
+                      _editField(
+                        reminderCtrl,
+                        '提前提醒（分钟）',
+                        keyboardType: TextInputType.number,
+                      ),
+                    if (_usesColor(action))
+                      _editField(colorCtrl, '颜色', hint: '#3B82F6'),
+                    if (_usesStatus(action))
+                      _editField(
+                        statusCtrl,
+                        '状态',
+                        hint: 'completed 或 interrupted',
+                      ),
+                    if (_usesTags(action)) ...[
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '存在不可选标签，保存时会保留',
-                          style: Theme.of(context).textTheme.bodySmall,
+                          '番茄标签',
+                          style: Theme.of(context).textTheme.labelLarge,
                         ),
                       ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (action.isTodoAction || action.isFixedScheduleAction) ...[
-                    const SizedBox(height: 8),
-                    if (action.isTodoAction)
-                      DropdownButtonFormField<String>(
-                        initialValue: timeMode,
-                        decoration: const InputDecoration(labelText: '待办时间语义'),
-                        items: const [
-                          DropdownMenuItem(
-                            value: 'unscheduled',
-                            child: Text('未安排'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'dateOnly',
-                            child: Text('日期内完成'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'deadline',
-                            child: Text('截止时刻'),
-                          ),
-                        ],
-                        onChanged: (value) => setDialogState(() {
-                          timeMode = value ?? TodoTimeMode.unscheduled.name;
-                          isAllDay = timeMode == TodoTimeMode.dateOnly.name;
-                        }),
-                      ),
-                    if (action.type == AiTodoActionType.updateTodo &&
-                        recurrenceScope == 'series')
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
+                      const SizedBox(height: 6),
+                      if (availableTags.isEmpty)
+                        Align(
+                          alignment: Alignment.centerLeft,
                           child: Text(
-                            '整个系列编辑会保留当前重复规则；需要修改频率时请切换到“本期及以后”。',
+                            selectedTagUuids.isEmpty
+                                ? '暂无可选标签'
+                                : '已有 ${selectedTagUuids.length} 个不可选标签，保存时会保留',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            for (final tag in availableTags)
+                              FilterChip(
+                                label: Text(tag.name),
+                                selected: selectedTagUuids.contains(tag.uuid),
+                                onSelected: (selected) => setDialogState(() {
+                                  if (selected) {
+                                    if (!selectedTagUuids.contains(tag.uuid)) {
+                                      selectedTagUuids.add(tag.uuid);
+                                    }
+                                  } else {
+                                    selectedTagUuids.remove(tag.uuid);
+                                  }
+                                }),
+                              ),
+                          ],
+                        ),
+                      if (selectedTagUuids.any(
+                        (uuid) => !availableTags.any((tag) => tag.uuid == uuid),
+                      ))
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            '存在不可选标签，保存时会保留',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
-                      )
-                    else
-                      DropdownButtonFormField<String>(
-                        initialValue: recurrence,
-                        decoration: const InputDecoration(labelText: '循环'),
-                        items: const [
-                          DropdownMenuItem(value: 'none', child: Text('不循环')),
-                          DropdownMenuItem(value: 'daily', child: Text('每天')),
-                          DropdownMenuItem(value: 'weekly', child: Text('每周')),
-                          DropdownMenuItem(value: 'monthly', child: Text('每月')),
-                          DropdownMenuItem(value: 'yearly', child: Text('每年')),
-                          DropdownMenuItem(
-                            value: 'weekdays',
-                            child: Text('工作日'),
+                      const SizedBox(height: 8),
+                    ],
+                    if (action.isTodoAction ||
+                        action.isFixedScheduleAction) ...[
+                      const SizedBox(height: 8),
+                      if (action.isTodoAction)
+                        DropdownButtonFormField<String>(
+                          initialValue: timeMode,
+                          decoration: const InputDecoration(
+                            labelText: '待办时间语义',
                           ),
-                        ],
-                        onChanged: (value) =>
-                            setDialogState(() => recurrence = value ?? 'none'),
-                      ),
-                    if (action.mutatesExistingItem ||
-                        (action.isFixedScheduleAction &&
-                            action.type !=
-                                AiTodoActionType.createFixedSchedule))
-                      DropdownButtonFormField<String>(
-                        initialValue: recurrenceScope,
-                        decoration: const InputDecoration(labelText: '循环作用范围'),
-                        items: [
-                          DropdownMenuItem(
-                            value: 'occurrence',
-                            child: Text('仅本期'),
-                          ),
-                          DropdownMenuItem(
-                            value: 'future',
-                            child: Text('本期及以后'),
-                          ),
-                          if (canChooseWholeSeriesScope)
-                            const DropdownMenuItem(
-                              value: 'series',
-                              child: Text('整个系列'),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'unscheduled',
+                              child: Text('未安排'),
                             ),
-                        ],
-                        onChanged: (value) => setDialogState(
-                          () => recurrenceScope = value ?? 'occurrence',
+                            DropdownMenuItem(
+                              value: 'dateOnly',
+                              child: Text('日期内完成'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'deadline',
+                              child: Text('截止时刻'),
+                            ),
+                          ],
+                          onChanged: (value) => setDialogState(() {
+                            timeMode = value ?? TodoTimeMode.unscheduled.name;
+                            isAllDay = timeMode == TodoTimeMode.dateOnly.name;
+                          }),
                         ),
-                      ),
+                      if (action.type == AiTodoActionType.updateTodo &&
+                          recurrenceScope == 'series')
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Text(
+                              '整个系列编辑会保留当前重复规则；需要修改频率时请切换到“本期及以后”。',
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ),
+                        )
+                      else
+                        DropdownButtonFormField<String>(
+                          initialValue: recurrence,
+                          decoration: const InputDecoration(labelText: '循环'),
+                          items: const [
+                            DropdownMenuItem(value: 'none', child: Text('不循环')),
+                            DropdownMenuItem(value: 'daily', child: Text('每天')),
+                            DropdownMenuItem(
+                              value: 'weekly',
+                              child: Text('每周'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'monthly',
+                              child: Text('每月'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'yearly',
+                              child: Text('每年'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'weekdays',
+                              child: Text('工作日'),
+                            ),
+                          ],
+                          onChanged: (value) => setDialogState(
+                            () => recurrence = value ?? 'none',
+                          ),
+                        ),
+                      if (action.mutatesExistingItem ||
+                          (action.isFixedScheduleAction &&
+                              action.type !=
+                                  AiTodoActionType.createFixedSchedule))
+                        DropdownButtonFormField<String>(
+                          initialValue: recurrenceScope,
+                          decoration: const InputDecoration(
+                            labelText: '循环作用范围',
+                          ),
+                          items: [
+                            DropdownMenuItem(
+                              value: 'occurrence',
+                              child: Text('仅本期'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'future',
+                              child: Text('本期及以后'),
+                            ),
+                            if (canChooseWholeSeriesScope)
+                              const DropdownMenuItem(
+                                value: 'series',
+                                child: Text('整个系列'),
+                              ),
+                          ],
+                          onChanged: (value) => setDialogState(
+                            () => recurrenceScope = value ?? 'occurrence',
+                          ),
+                        ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                if (action.type == AiTodoActionType.createCountdown &&
-                    teamChoice == unselectedTeamChoice) {
-                  AppSnackBars.showSnackBar(
-                    context,
-                    const SnackBar(content: Text('请先选择本地团队或仅自己可见')),
-                  );
-                  return;
-                }
-                setState(() {
-                  if (_usesTitle(action)) {
-                    action.title = _nullIfBlank(titleCtrl.text);
-                  }
-                  if (action.type == AiTodoActionType.createCountdown) {
-                    if (teamChoice == personalTeamChoice) {
-                      action.teamUuid = null;
-                      action.teamName = null;
-                    } else {
-                      for (final team in _teams) {
-                        if (team.uuid == teamChoice) {
-                          action.teamUuid = team.uuid;
-                          action.teamName = team.name;
-                          break;
-                        }
-                      }
-                    }
-                    action.hasTeamUuid = true;
-                  }
-                  if (action.type == AiTodoActionType.updateHabit) {
-                    final fields = Map<String, dynamic>.from(
-                      action.metadata['habitUpdateFields'] is Map
-                          ? action.metadata['habitUpdateFields'] as Map
-                          : const <String, dynamic>{},
-                    );
-                    if (fields.containsKey('name') ||
-                        titleCtrl.text != initialTitleText) {
-                      final name = _nullIfBlank(titleCtrl.text);
-                      if (name == null) {
-                        fields.remove('name');
-                      } else {
-                        fields['name'] = name;
-                      }
-                    }
-                    action.metadata['habitUpdateFields'] = fields;
-                  }
-                  action.remark = _nullIfBlank(remarkCtrl.text);
-                  action.date = _nullIfBlank(dateCtrl.text);
-                  action.location = _nullIfBlank(locationCtrl.text);
-                  action.startTime = _nullIfBlank(startCtrl.text);
-                  action.dueDate = _nullIfBlank(dueCtrl.text);
-                  action.durationMinutes = int.tryParse(durationCtrl.text);
-                  if (action.isFixedScheduleAction) {
-                    action.reminderMinutesList = reminderCtrl.text
-                        .split(',')
-                        .map((value) => int.tryParse(value.trim()))
-                        .whereType<int>()
-                        .toList();
-                  } else {
-                    action.reminderMinutes = int.tryParse(reminderCtrl.text);
-                  }
-                  action.color = _nullIfBlank(colorCtrl.text);
-                  action.status = _nullIfBlank(statusCtrl.text);
-                  action.tagUuids = List<String>.from(selectedTagUuids);
-                  action.hasTagUuids =
-                      action.hasTagUuids ||
-                      selectedTagUuids.length != initialTagUuids.length ||
-                      selectedTagUuids.any(
-                        (uuid) => !initialTagUuids.contains(uuid),
-                      );
-                  action.recurrence = recurrence;
-                  action.isAllDay = isAllDay;
-                  action.timeMode = timeMode;
-                  action.recurrenceScope = recurrenceScope;
-                  action.hasRemark =
-                      action.hasRemark || remarkCtrl.text != initialRemarkText;
-                  action.hasDate =
-                      action.hasDate || dateCtrl.text != initialDateText;
-                  action.hasLocation =
-                      action.hasLocation ||
-                      locationCtrl.text != initialLocationText;
-                  action.hasStartTime =
-                      action.hasStartTime || startCtrl.text != initialStartText;
-                  action.hasDueDate =
-                      action.hasDueDate || dueCtrl.text != initialDueText;
-                  if (action.isFixedScheduleAction) {
-                    action.hasReminderMinutesList =
-                        action.hasReminderMinutesList ||
-                        reminderCtrl.text != initialReminderText;
-                  } else {
-                    action.hasReminderMinutes =
-                        action.hasReminderMinutes ||
-                        reminderCtrl.text != initialReminderText;
-                  }
-                  action.hasTimeMode =
-                      action.hasTimeMode ||
-                      timeMode != initialTimeMode ||
-                      isAllDay != initialIsAllDay;
-                  action.hasIsAllDay =
-                      action.hasIsAllDay ||
-                      isAllDay != initialIsAllDay ||
-                      timeMode != initialTimeMode;
-                  action.hasRecurrence =
-                      action.hasRecurrence || recurrence != initialRecurrence;
-                  if (action.type == AiTodoActionType.updateTodo &&
-                      recurrenceScope == 'series') {
-                    action
-                      ..hasRecurrence = false
-                      ..hasCustomIntervalDays = false
-                      ..hasRecurrenceEndDate = false;
-                  }
-                });
-                try {
-                  await _commitTodoActionDraft(sourceAction, action);
-                  if (ctx.mounted) Navigator.pop(ctx);
-                } catch (error) {
-                  if (context.mounted) {
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  if (action.type == AiTodoActionType.createCountdown &&
+                      teamChoice == unselectedTeamChoice) {
                     AppSnackBars.showSnackBar(
                       context,
-                      SnackBar(content: Text('保存失败，草稿仍保留：$error')),
+                      const SnackBar(content: Text('请先选择本地团队或仅自己可见')),
                     );
+                    return;
                   }
-                }
-              },
-              child: const Text('保存'),
-            ),
-          ],
+                  setState(() {
+                    if (_usesTitle(action)) {
+                      action.title = _nullIfBlank(titleCtrl.text);
+                    }
+                    if (action.type == AiTodoActionType.createCountdown) {
+                      if (teamChoice == personalTeamChoice) {
+                        action.teamUuid = null;
+                        action.teamName = null;
+                      } else {
+                        for (final team in _teams) {
+                          if (team.uuid == teamChoice) {
+                            action.teamUuid = team.uuid;
+                            action.teamName = team.name;
+                            break;
+                          }
+                        }
+                      }
+                      action.hasTeamUuid = true;
+                    }
+                    if (action.type == AiTodoActionType.updateHabit) {
+                      final fields = Map<String, dynamic>.from(
+                        action.metadata['habitUpdateFields'] is Map
+                            ? action.metadata['habitUpdateFields'] as Map
+                            : const <String, dynamic>{},
+                      );
+                      if (fields.containsKey('name') ||
+                          titleCtrl.text != initialTitleText) {
+                        final name = _nullIfBlank(titleCtrl.text);
+                        if (name == null) {
+                          fields.remove('name');
+                        } else {
+                          fields['name'] = name;
+                        }
+                      }
+                      action.metadata['habitUpdateFields'] = fields;
+                    }
+                    action.remark = _nullIfBlank(remarkCtrl.text);
+                    action.date = _nullIfBlank(dateCtrl.text);
+                    action.location = _nullIfBlank(locationCtrl.text);
+                    action.startTime = _nullIfBlank(startCtrl.text);
+                    action.dueDate = _nullIfBlank(dueCtrl.text);
+                    action.durationMinutes = int.tryParse(durationCtrl.text);
+                    if (action.isFixedScheduleAction) {
+                      action.reminderMinutesList = reminderCtrl.text
+                          .split(',')
+                          .map((value) => int.tryParse(value.trim()))
+                          .whereType<int>()
+                          .toList();
+                    } else {
+                      action.reminderMinutes = int.tryParse(reminderCtrl.text);
+                    }
+                    action.color = _nullIfBlank(colorCtrl.text);
+                    action.status = _nullIfBlank(statusCtrl.text);
+                    action.tagUuids = List<String>.from(selectedTagUuids);
+                    action.hasTagUuids =
+                        action.hasTagUuids ||
+                        selectedTagUuids.length != initialTagUuids.length ||
+                        selectedTagUuids.any(
+                          (uuid) => !initialTagUuids.contains(uuid),
+                        );
+                    action.recurrence = recurrence;
+                    action.isAllDay = isAllDay;
+                    action.timeMode = timeMode;
+                    action.recurrenceScope = recurrenceScope;
+                    action.hasRemark =
+                        action.hasRemark ||
+                        remarkCtrl.text != initialRemarkText;
+                    action.hasDate =
+                        action.hasDate || dateCtrl.text != initialDateText;
+                    action.hasLocation =
+                        action.hasLocation ||
+                        locationCtrl.text != initialLocationText;
+                    action.hasStartTime =
+                        action.hasStartTime ||
+                        startCtrl.text != initialStartText;
+                    action.hasDueDate =
+                        action.hasDueDate || dueCtrl.text != initialDueText;
+                    if (action.isFixedScheduleAction) {
+                      action.hasReminderMinutesList =
+                          action.hasReminderMinutesList ||
+                          reminderCtrl.text != initialReminderText;
+                    } else {
+                      action.hasReminderMinutes =
+                          action.hasReminderMinutes ||
+                          reminderCtrl.text != initialReminderText;
+                    }
+                    action.hasTimeMode =
+                        action.hasTimeMode ||
+                        timeMode != initialTimeMode ||
+                        isAllDay != initialIsAllDay;
+                    action.hasIsAllDay =
+                        action.hasIsAllDay ||
+                        isAllDay != initialIsAllDay ||
+                        timeMode != initialTimeMode;
+                    action.hasRecurrence =
+                        action.hasRecurrence || recurrence != initialRecurrence;
+                    if (action.type == AiTodoActionType.updateTodo &&
+                        recurrenceScope == 'series') {
+                      action
+                        ..hasRecurrence = false
+                        ..hasCustomIntervalDays = false
+                        ..hasRecurrenceEndDate = false;
+                    }
+                  });
+                  try {
+                    await _commitTodoActionDraft(sourceAction, action);
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  } catch (error) {
+                    if (context.mounted) {
+                      AppSnackBars.showSnackBar(
+                        context,
+                        SnackBar(content: Text('保存失败，草稿仍保留：$error')),
+                      );
+                    }
+                  }
+                },
+                child: const Text('保存'),
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -28,6 +28,7 @@ FinanceDonutTapHit hitTestFinanceDonutSlice({
   required List<FinanceDonutSlice> slices,
   required int total,
   double largeRadiusInset = 16.0,
+  double sweepProgress = 1.0,
 }) {
   if (total <= 0 || slices.isEmpty) return const FinanceDonutTapHit.miss();
   final center = Offset(chartSize / 2, chartSize / 2);
@@ -46,6 +47,10 @@ FinanceDonutTapHit hitTestFinanceDonutSlice({
     );
     var normalized = (angle + math.pi / 2) % (2 * math.pi);
     if (normalized < 0) normalized += 2 * math.pi;
+
+    if (normalized >= 2 * math.pi * sweepProgress.clamp(0.0, 1.0)) {
+      return const FinanceDonutTapHit.miss();
+    }
 
     var accumulated = 0.0;
     for (final slice in slices) {
@@ -112,6 +117,7 @@ class FinanceCategoryDonutChart extends StatelessWidget {
       slices: slices,
       total: total,
       largeRadiusInset: largeRadiusInset,
+      sweepProgress: sweepAnimation.value,
     );
     if (!hit.isHit) return;
     if (hit.isCenter) {
@@ -177,7 +183,9 @@ class FinanceCategoryDonutChart extends StatelessWidget {
                         horizontal: isLarge ? 20.0 : 14.0,
                       ),
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
                         switchInCurve: Curves.easeOutCubic,
                         switchOutCurve: Curves.easeInCubic,
                         transitionBuilder: (child, animation) {
@@ -187,7 +195,7 @@ class FinanceCategoryDonutChart extends StatelessWidget {
                           ).animate(animation);
                           return AnimatedBuilder(
                             animation: animation,
-                            child: child,
+                            child: RepaintBoundary(child: child),
                             builder: (context, child) {
                               if (animation.value <= 0.001) {
                                 return const SizedBox.shrink();

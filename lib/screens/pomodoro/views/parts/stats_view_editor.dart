@@ -443,28 +443,31 @@ extension _PomodoroStatsEditor on PomodoroStatsState {
                       final ctrl = TextEditingController(text: editNote);
                       final result = await showAppDialog<String>(
                         context: ctx,
-                        builder: (dctx) => AlertDialog(
-                          title: const Text('编辑备注'),
-                          content: TextField(
-                            controller: ctrl,
-                            maxLines: 5,
-                            minLines: 3,
-                            autofocus: true,
-                            decoration: const InputDecoration(
-                              hintText: '记录专注的收获…',
-                              border: OutlineInputBorder(),
+                        builder: (dctx) => AppDialogDisposer(
+                          disposables: [ctrl],
+                          child: AlertDialog(
+                            title: const Text('编辑备注'),
+                            content: TextField(
+                              controller: ctrl,
+                              maxLines: 5,
+                              minLines: 3,
+                              autofocus: true,
+                              decoration: const InputDecoration(
+                                hintText: '记录专注的收获…',
+                                border: OutlineInputBorder(),
+                              ),
                             ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(dctx),
+                                child: const Text('取消'),
+                              ),
+                              FilledButton(
+                                onPressed: () => Navigator.pop(dctx, ctrl.text),
+                                child: const Text('保存'),
+                              ),
+                            ],
                           ),
-                          actions: [
-                            TextButton(
-                              onPressed: () => Navigator.pop(dctx),
-                              child: const Text('取消'),
-                            ),
-                            FilledButton(
-                              onPressed: () => Navigator.pop(dctx, ctrl.text),
-                              child: const Text('保存'),
-                            ),
-                          ],
                         ),
                       );
                       if (result != null) {

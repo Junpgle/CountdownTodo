@@ -29,15 +29,12 @@ extension _AnimationSettingsWidgets on _AnimationSettingsPageState {
     );
   }
 
-  Widget _buildPresetGrid({
+  Widget _buildPresetSliverGrid({
     required bool isDesktop,
     required bool isWide,
     required bool isCompact,
   }) {
-    return GridView.count(
-      padding: EdgeInsets.zero,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
+    return SliverGrid.count(
       // 三种策略始终并排，便于快速对比和切换；窄屏使用更紧凑的卡片
       // 排版，避免把性能选项推到很深的位置。
       crossAxisCount: 3,

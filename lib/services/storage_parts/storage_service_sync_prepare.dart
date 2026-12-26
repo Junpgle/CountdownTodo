@@ -103,43 +103,50 @@ mixin _StorageSyncPrepare on _StorageServiceBase {
       staleHabitConflictSnapshots['habit_goal_rule_revisions:${rule.uuid}'] =
           Map<String, dynamic>.from(rule.conflictData!);
     }
-    final conflictRepairBaselines = {
-      for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
-    };
-    final autoResolvedMigrationConflicts =
-        _clearResolvedRecurrenceMigrationConflicts(allLocalTodos);
-    if (autoResolvedMigrationConflicts.isNotEmpty) {
-      await _saveRecurrenceMaintenance(
-        username,
-        allLocalTodos,
-        conflictRepairBaselines,
-      );
-      ctx.hasChanges = true;
-      debugPrint(
-        '🧹 [同步修复] 已自动消解 ${autoResolvedMigrationConflicts.length} 条仅由循环系列迁移产生的版本冲突',
-      );
+    if (allLocalTodos.any((todo) => todo.hasConflict)) {
+      final conflictRepairBaselines = {
+        for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
+      };
+      final autoResolvedMigrationConflicts =
+          _clearResolvedRecurrenceMigrationConflicts(allLocalTodos);
+      if (autoResolvedMigrationConflicts.isNotEmpty) {
+        await _saveRecurrenceMaintenance(
+          username,
+          allLocalTodos,
+          conflictRepairBaselines,
+        );
+        ctx.hasChanges = true;
+        debugPrint(
+          '🧹 [同步修复] 已自动消解 ${autoResolvedMigrationConflicts.length} 条仅由循环系列迁移产生的版本冲突',
+        );
+      }
+      final autoResolvedCollabConflicts =
+          _clearResolvedCollabCompletionConflicts(allLocalTodos);
+      if (autoResolvedCollabConflicts.isNotEmpty) {
+        await saveTodos(
+          username,
+          autoResolvedCollabConflicts,
+          sync: false,
+          isSyncSource: true,
+          recomputeScheduleConflicts: false,
+        );
+        ctx.hasChanges = true;
+        debugPrint(
+          '🧹 [同步修复] 已自动消解 ${autoResolvedCollabConflicts.length} 条仅由各自完成状态差异产生的版本冲突',
+        );
+      }
     }
-    final autoResolvedCollabConflicts = _clearResolvedCollabCompletionConflicts(
-      allLocalTodos,
-    );
-    if (autoResolvedCollabConflicts.isNotEmpty) {
-      await saveTodos(
-        username,
-        autoResolvedCollabConflicts,
-        sync: false,
-        isSyncSource: true,
-        recomputeScheduleConflicts: false,
-      );
-      ctx.hasChanges = true;
-      debugPrint(
-        '🧹 [同步修复] 已自动消解 ${autoResolvedCollabConflicts.length} 条仅由各自完成状态差异产生的版本冲突',
-      );
-    }
-    final localSeriesBaselines = {
-      for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
-    };
+    Map<String, TodoItem>? localSeriesBaselines;
     final repairedLocalSeriesIds =
-        await _repairLocalRecurrenceSeriesAliasesFromHistory(db, allLocalTodos);
+        await _repairLocalRecurrenceSeriesAliasesFromHistory(
+          db,
+          allLocalTodos,
+          onBeforeMutate: () {
+            localSeriesBaselines ??= {
+              for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
+            };
+          },
+        );
     if (repairedLocalSeriesIds.isNotEmpty) {
       final deletedBeforeDedupe = {
         for (final todo in allLocalTodos)
@@ -158,7 +165,7 @@ mixin _StorageSyncPrepare on _StorageServiceBase {
       await _saveRecurrenceMaintenance(
         username,
         allLocalTodos,
-        localSeriesBaselines,
+        localSeriesBaselines ?? const <String, TodoItem>{},
       );
       ctx.hasChanges = true;
       debugPrint(

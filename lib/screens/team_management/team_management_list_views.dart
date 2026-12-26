@@ -157,15 +157,13 @@ extension _TeamManagementListViewsExt on _TeamManagementScreenState {
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
+                  child: AppOperationProgress(
                     value: progress <= 0 ? null : progress / 100,
                     minHeight: 6,
                     backgroundColor: Colors.orangeAccent.withValues(
                       alpha: 0.12,
                     ),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Colors.orangeAccent,
-                    ),
+                    color: Colors.orangeAccent,
                   ),
                 ),
                 const SizedBox(height: 8),

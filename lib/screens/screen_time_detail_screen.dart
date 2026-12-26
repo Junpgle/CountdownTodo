@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../storage_service.dart';
+import '../services/memory_pressure_registry.dart';
 import '../utils/calendar_date_math.dart';
 import '../utils/page_transitions.dart';
 import '../widgets/app_skeleton.dart';
@@ -189,6 +191,8 @@ class _ScreenTimeDetailScreenState extends State<ScreenTimeDetailScreen> {
   _periodSummaryCache = {};
   final Map<(ScreenTimeRange, int, int, DeviceFilter), int> _periodTotalCache =
       {};
+  late final String _memoryTrimId =
+      'screen_time_detail_cache_${identityHashCode(this)}';
   Map<String, String> _cloudMappings = {};
   bool _isLoading = true;
   Timer? _historyLoadTimer;
@@ -199,6 +203,11 @@ class _ScreenTimeDetailScreenState extends State<ScreenTimeDetailScreen> {
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _periodStatsCache.clear();
+      _periodSummaryCache.clear();
+      _periodTotalCache.clear();
+    });
     DateTime now = DateTime.now();
     _todayNormalized = CalendarDateMath.dateOnly(now);
     _selectedDate = _todayNormalized;
@@ -212,6 +221,7 @@ class _ScreenTimeDetailScreenState extends State<ScreenTimeDetailScreen> {
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _historyLoadTimer?.cancel();
     super.dispose();
   }

@@ -41,6 +41,9 @@ export class WsService {
   }
 
   connect(userId: number) {
+    if (this.ws && this.userId !== null && this.userId !== userId) {
+      this.disconnect();
+    }
     this.intendedState = 'connected';
     this.pendingClose = false;
     if (this.ws) {
@@ -66,20 +69,13 @@ export class WsService {
     const state = this.ws.readyState;
     if (state === WebSocket.CONNECTING) {
       this.pendingClose = true;
-      this.ws.onopen = null;
-      this.ws.onclose = null;
-      this.ws.onerror = null;
-      this.ws.onmessage = null;
-      try { this.ws.close(); } catch { /* ignore */ }
-      this.ws = null;
-      return;
     }
-    if (state === WebSocket.OPEN || state === WebSocket.CLOSING) {
-      this.ws.onclose = null;
-      this.ws.onerror = null;
-      try { this.ws.close(); } catch { /* ignore */ }
-      this.ws = null;
-    }
+    this.ws.onopen = null;
+    this.ws.onmessage = null;
+    this.ws.onclose = null;
+    this.ws.onerror = null;
+    try { this.ws.close(); } catch { /* ignore */ }
+    this.ws = null;
   }
 
   private doConnect() {

@@ -1,0 +1,5 @@
+@import '../../common/base.css';
+.accent { color: #FF99AB; }
+.action { background-color: #FF99AB; }
+.big { font-size: 70px; }
+.arrow { font-size: 21px; width: 86px; }

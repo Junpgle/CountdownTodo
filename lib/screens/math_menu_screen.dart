@@ -1,4 +1,5 @@
 import '../widgets/floating_glass_control.dart';
+import '../widgets/app_motion.dart';
 
 import 'package:flutter/material.dart';
 
@@ -15,52 +16,11 @@ class MathMenuScreen extends StatefulWidget {
   State<MathMenuScreen> createState() => _MathMenuScreenState();
 }
 
-class _MathMenuScreenState extends State<MathMenuScreen>
-    with SingleTickerProviderStateMixin {
-  static const _menuCardCount = 4;
-  static const _menuCardStagger = Duration(milliseconds: 150);
-  static const _menuCardEntranceDuration = Duration(milliseconds: 600);
-
-  late final AnimationController _animationController;
-  late final List<Animation<double>> _menuCardAnimations;
+class _MathMenuScreenState extends State<MathMenuScreen> {
   final GlobalKey _quizCardKey = GlobalKey();
   final GlobalKey _settingsCardKey = GlobalKey();
   final GlobalKey _leaderboardCardKey = GlobalKey();
   final GlobalKey _historyCardKey = GlobalKey();
-
-  @override
-  void initState() {
-    super.initState();
-    final totalDurationMs =
-        _menuCardEntranceDuration.inMilliseconds +
-        _menuCardStagger.inMilliseconds * (_menuCardCount - 1);
-    _animationController = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: totalDurationMs),
-    );
-    _menuCardAnimations = List<Animation<double>>.generate(_menuCardCount, (
-      index,
-    ) {
-      final startMs = _menuCardStagger.inMilliseconds * index;
-      final endMs = startMs + _menuCardEntranceDuration.inMilliseconds;
-      return _animationController.drive(
-        CurveTween(
-          curve: Interval(
-            startMs / totalDurationMs,
-            endMs / totalDurationMs,
-            curve: Curves.easeOutCubic,
-          ),
-        ),
-      );
-    });
-    _animationController.forward();
-  }
-
-  @override
-  void dispose() {
-    _animationController.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +41,24 @@ class _MathMenuScreenState extends State<MathMenuScreen>
             final bool isWideScreen = constraints.maxWidth >= 800;
 
             // 宽屏时一行展示4个卡片，普通屏幕展示2个
-            final int columns = isWideScreen ? 4 : 2;
+            final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+            final columns =
+                constraints.maxWidth < 300 ||
+                    (constraints.maxWidth < 460 && scale > 1.3)
+                ? 1
+                : isWideScreen && scale <= 1.3
+                ? 4
+                : 2;
+            final gap = isTablet ? 20.0 : 16.0;
+            final tileWidth =
+                (constraints.maxWidth.clamp(0.0, 1000.0) -
+                    (isTablet ? 48 : 32) -
+                    gap * (columns - 1)) /
+                columns;
+            final tileHeight = (tileWidth / (isWideScreen ? 1 : 1.1)).clamp(
+              110 + 56 * scale,
+              260 + 56 * scale,
+            );
 
             return Center(
               child: ConstrainedBox(
@@ -146,14 +123,16 @@ class _MathMenuScreenState extends State<MathMenuScreen>
                       padding: EdgeInsets.symmetric(
                         horizontal: isTablet ? 24.0 : 16.0,
                       ),
-                      sliver: SliverGrid.count(
-                        crossAxisCount: columns,
-                        crossAxisSpacing: isTablet ? 20 : 16,
-                        mainAxisSpacing: isTablet ? 20 : 16,
-                        childAspectRatio: isWideScreen ? 1.0 : 1.1,
-                        children: [
-                          _AnimatedMenuCard(
-                            animation: _menuCardAnimations[0],
+                      sliver: SliverGrid(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: columns,
+                          crossAxisSpacing: isTablet ? 20 : 16,
+                          mainAxisSpacing: isTablet ? 20 : 16,
+                          mainAxisExtent: tileHeight,
+                        ),
+                        delegate: SliverChildListDelegate([
+                          AppEntrance(
+                            index: 0,
                             child: _MenuCard(
                               key: _quizCardKey,
                               title: "开始答题",
@@ -168,8 +147,8 @@ class _MathMenuScreenState extends State<MathMenuScreen>
                               ),
                             ),
                           ),
-                          _AnimatedMenuCard(
-                            animation: _menuCardAnimations[1],
+                          AppEntrance(
+                            index: 1,
                             child: _MenuCard(
                               key: _settingsCardKey,
                               title: "题目设置",
@@ -184,8 +163,8 @@ class _MathMenuScreenState extends State<MathMenuScreen>
                               ),
                             ),
                           ),
-                          _AnimatedMenuCard(
-                            animation: _menuCardAnimations[2],
+                          AppEntrance(
+                            index: 2,
                             child: _MenuCard(
                               key: _leaderboardCardKey,
                               title: "排行榜",
@@ -200,8 +179,8 @@ class _MathMenuScreenState extends State<MathMenuScreen>
                               ),
                             ),
                           ),
-                          _AnimatedMenuCard(
-                            animation: _menuCardAnimations[3],
+                          AppEntrance(
+                            index: 3,
                             child: _MenuCard(
                               key: _historyCardKey,
                               title: "历史记录",
@@ -216,7 +195,7 @@ class _MathMenuScreenState extends State<MathMenuScreen>
                               ),
                             ),
                           ),
-                        ],
+                        ]),
                       ),
                     ),
                     // 底部留白，防止滚动到底部时贴边
@@ -316,33 +295,6 @@ class _MenuCard extends StatelessWidget {
                 ),
               ),
             ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _AnimatedMenuCard extends StatelessWidget {
-  final Animation<double> animation;
-  final Widget child;
-
-  const _AnimatedMenuCard({required this.animation, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      child: child,
-      builder: (context, child) {
-        final value = animation.value;
-        if (value <= 0) return const SizedBox.shrink();
-        if (value >= 0.999) return child!;
-        return Transform.translate(
-          offset: Offset(0, 30 * (1 - value)),
-          child: FadeTransition(
-            opacity: animation,
-            child: RepaintBoundary(child: child),
           ),
         );
       },

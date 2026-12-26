@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models/finance_models.dart';
@@ -8,6 +9,7 @@ import '../services/finance_repository.dart';
 import '../services/finance_sync_service.dart';
 import '../widgets/finance_management_widgets.dart';
 import '../widgets/finance_revision_refresh_mixin.dart';
+import '../../../services/memory_pressure_registry.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/floating_glass_control.dart';
 import 'finance_budget_entry_screen.dart';
@@ -55,10 +57,20 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
   String? _loadError;
   int _loadGeneration = 0;
   Timer? _balanceRefreshTimer;
+  late final String _memoryTrimId =
+      'finance_budget_cache_${identityHashCode(this)}';
 
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _categoryCacheSource = null;
+      _categoryMapCache = const {};
+      _categoryDisplayNames.clear();
+      _paymentMethodCacheSource = null;
+      _paymentMethodMapCache = const {};
+      _paymentMethodDisplayNames.clear();
+    });
     final initial = widget.initialMonth ?? widget.clock();
     _month = DateTime(initial.year, initial.month);
     startListeningToFinanceRevision();
@@ -67,6 +79,7 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _balanceRefreshTimer?.cancel();
     super.dispose();
   }
@@ -849,12 +862,15 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
             style: TextStyle(color: foreground),
           ),
           const SizedBox(height: 20),
-          LinearProgressIndicator(
+          AppAnimatedBar(
             value: progress,
-            minHeight: 8,
-            borderRadius: BorderRadius.circular(8),
-            color: foreground,
-            backgroundColor: foreground.withValues(alpha: 0.14),
+            builder: (animatedValue) => LinearProgressIndicator(
+              value: animatedValue,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              color: foreground,
+              backgroundColor: foreground.withValues(alpha: 0.14),
+            ),
           ),
           const SizedBox(height: 10),
           Text(
@@ -969,12 +985,15 @@ class _FinanceBudgetScreenState extends State<FinanceBudgetScreen>
           ),
           if (!budget.isPaymentMethod) ...[
             const SizedBox(height: 18),
-            LinearProgressIndicator(
+            AppAnimatedBar(
               value: progress,
-              minHeight: 7,
-              borderRadius: BorderRadius.circular(8),
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: progressColor,
+              builder: (animatedValue) => LinearProgressIndicator(
+                value: animatedValue,
+                minHeight: 7,
+                borderRadius: BorderRadius.circular(8),
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                color: progressColor,
+              ),
             ),
           ],
           const SizedBox(height: 12),

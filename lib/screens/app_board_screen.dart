@@ -10,6 +10,7 @@ import '../services/power_save_mode_service.dart';
 import '../course_import/course_schedule_semantics.dart';
 import '../utils/android_energy_policy.dart';
 import '../utils/calendar_date_math.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/app_skeleton.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/optional_liquid_glass_surface.dart';
@@ -43,7 +44,7 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   bool _isLoading = true;
   String _mobileTab = 'stream'; // stream, roadmap, mission
   String _missionTab = 'active'; // active, completed
-  double _dayWidth = 60.0;
+  double? _dayWidth;
   TodoItem? _detailTask;
   DateTime _now = DateTime.now();
   final ValueNotifier<DateTime> _nowNotifier = ValueNotifier(DateTime.now());
@@ -53,11 +54,15 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   Timer? _marqueeTimer;
   bool _appInForeground = true;
   bool _tickerModeEnabled = false;
+  bool _marqueeEnabled = false;
 
   bool get _shouldRunTimers =>
       mounted && _appInForeground && _tickerModeEnabled;
-  bool get _shouldRunMarquee =>
-      _shouldRunTimers && AndroidEnergyPolicy.shouldRunDecorativeMotion;
+  bool get _shouldRunMarquee => _shouldRunTimers && _marqueeEnabled;
+  bool get _allowsMarquee =>
+      MediaQuery.sizeOf(context).width >= 1024 &&
+      !MediaQuery.disableAnimationsOf(context) &&
+      AndroidEnergyPolicy.shouldRunDecorativeMotion;
 
   @override
   void initState() {
@@ -74,8 +79,13 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final tickerModeEnabled = TickerMode.valuesOf(context).enabled;
-    if (_tickerModeEnabled == tickerModeEnabled) return;
+    final marqueeEnabled = _allowsMarquee;
+    if (_tickerModeEnabled == tickerModeEnabled &&
+        _marqueeEnabled == marqueeEnabled) {
+      return;
+    }
     _tickerModeEnabled = tickerModeEnabled;
+    _marqueeEnabled = marqueeEnabled;
     _syncTimersWithVisibility();
   }
 
@@ -111,7 +121,12 @@ class _AppBoardScreenState extends State<AppBoardScreen>
       _refreshCurrentTime();
       _scheduleClockRefresh();
     }
-    if (_shouldRunMarquee) _scheduleMarqueeTick(Duration.zero);
+    if (_shouldRunMarquee) {
+      _scheduleMarqueeTick(Duration.zero);
+    } else {
+      _marqueeTimer?.cancel();
+      _marqueeTimer = null;
+    }
   }
 
   void _scheduleClockRefresh() {
@@ -164,7 +179,9 @@ class _AppBoardScreenState extends State<AppBoardScreen>
             30 * scrollInterval.inMicroseconds / Duration.microsecondsPerSecond;
         final currentScroll = _marqueeController.offset;
         _marqueeController.jumpTo(
-          currentScroll >= maxScroll - 1 ? 0 : currentScroll + scrollDistance,
+          currentScroll >= maxScroll - 1
+              ? 0
+              : math.min(currentScroll + scrollDistance, maxScroll),
         );
         // Keep the original ~30px/s speed while Android batches the decorative
         // movement into half as many timer wakeups.
@@ -175,8 +192,9 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   }
 
   void _onPowerSaveModeChanged() {
-    _stopTimers();
-    _refreshCurrentTime();
+    final enabled = _allowsMarquee;
+    if (enabled == _marqueeEnabled) return;
+    setState(() => _marqueeEnabled = enabled);
     _syncTimersWithVisibility();
   }
 
@@ -206,10 +224,16 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     try {
-      final todos = await StorageService.getTodos(widget.username, limit: 500);
-      final countdowns = await StorageService.getCountdowns(widget.username);
-      final courses = await CourseService.getAllCourses(widget.username);
-      final semesterStart = await StorageService.getSemesterStart();
+      final results = await Future.wait([
+        StorageService.getTodosReadOnly(widget.username, limit: 500),
+        StorageService.getCountdowns(widget.username),
+        CourseService.getAllCourses(widget.username),
+        StorageService.getSemesterStart(),
+      ]);
+      final todos = results[0] as List<TodoItem>;
+      final countdowns = results[1] as List<CountdownItem>;
+      final courses = results[2] as List<CourseItem>;
+      final semesterStart = results[3] as DateTime?;
 
       if (mounted) {
         // De-duplicate courses to prevent multi-week loading issues
@@ -246,22 +270,11 @@ class _AppBoardScreenState extends State<AppBoardScreen>
           _semesterStart = semesterStart;
           _isLoading = false;
         });
-
-        // Auto-scroll Gantt to Today after a short delay to allow layout
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          _scrollToToday();
-        });
       }
     } catch (e) {
       // debugPrint('Error loading board data: $e');
       if (mounted) setState(() => _isLoading = false);
     }
-  }
-
-  void _scrollToToday() {
-    // This is a placeholder since the scroll controllers for the sub-widgets
-    // are not directly accessible here. In a real scenario, we might use a
-    // shared ScrollController or a global key.
   }
 
   @override
@@ -529,6 +542,8 @@ class _AppBoardScreenState extends State<AppBoardScreen>
         builder: (context, constraints) {
           final availableHeight = constraints.maxHeight;
           final availableWidth = constraints.maxWidth;
+          final dayWidth =
+              _dayWidth ?? (availableWidth * 0.5 / 37).clamp(10.0, 150.0);
 
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -562,7 +577,7 @@ class _AppBoardScreenState extends State<AppBoardScreen>
                           size: 18,
                         ),
                         onPressed: () => setState(
-                          () => _dayWidth = math.max(10, _dayWidth - 5),
+                          () => _dayWidth = math.max(10, dayWidth - 5),
                         ),
                       ),
                       IconButton(
@@ -572,16 +587,14 @@ class _AppBoardScreenState extends State<AppBoardScreen>
                           size: 18,
                         ),
                         onPressed: () => setState(
-                          () => _dayWidth = math.min(150, _dayWidth + 5),
+                          () => _dayWidth = math.min(150, dayWidth + 5),
                         ),
                       ),
                     ],
                   ),
                   child: GanttChart(
                     todos: _ganttTodos,
-                    dayWidth: _dayWidth == 60.0
-                        ? (availableWidth * 0.5 / 37)
-                        : _dayWidth, // Default fit
+                    dayWidth: dayWidth,
                     onTaskClick: (task) => setState(() => _detailTask = task),
                   ),
                 ),
@@ -602,7 +615,7 @@ class _AppBoardScreenState extends State<AppBoardScreen>
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                      Text(
+                      AppMetricText(
                         '${_calculateCompletionRate()}%',
                         style: const TextStyle(
                           color: emeraldAccent,
@@ -634,7 +647,7 @@ class _AppBoardScreenState extends State<AppBoardScreen>
       child: LayoutBuilder(
         builder: (context, constraints) {
           final availableHeight = constraints.maxHeight;
-          return switch (_mobileTab) {
+          final tab = switch (_mobileTab) {
             'stream' => GlassCard(
               title: '今日执行流',
               child: TodayHourlyTimeline(
@@ -650,7 +663,7 @@ class _AppBoardScreenState extends State<AppBoardScreen>
               title: '战略路线图',
               child: GanttChart(
                 todos: _ganttTodos,
-                dayWidth: _dayWidth,
+                dayWidth: _dayWidth ?? 60,
                 onTaskClick: (task) => setState(() => _detailTask = task),
               ),
             ),
@@ -666,6 +679,13 @@ class _AppBoardScreenState extends State<AppBoardScreen>
             ),
             _ => const SizedBox.shrink(),
           };
+          // MissionControl already animates its active list.
+          if (_mobileTab == 'mission') return tab;
+          return AppEntrance(
+            key: ValueKey(_mobileTab),
+            card: false,
+            child: tab,
+          );
         },
       ),
     );
@@ -723,30 +743,33 @@ class _AppBoardScreenState extends State<AppBoardScreen>
   }
 
   Widget _buildFooter() {
+    final message = Text(
+      '【公告】 实时执行流同步中... 祝您今日工作愉快！',
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.6),
+        fontSize: 14,
+        fontWeight: FontWeight.bold,
+      ),
+    );
     return Container(
       height: 40,
       width: double.infinity,
       color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
       child: Center(
         child: RepaintBoundary(
-          child: SingleChildScrollView(
-            controller: _marqueeController,
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const SizedBox(width: 1000), // Start from outside
-                Text(
-                  '【公告】 实时执行流同步中... 祝您今日工作愉快！',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
+          child: !_marqueeEnabled
+              ? message
+              : SingleChildScrollView(
+                  controller: _marqueeController,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 1000), // Start from outside
+                      message,
+                      const SizedBox(width: 1000), // Gap
+                    ],
                   ),
                 ),
-                const SizedBox(width: 1000), // Gap
-              ],
-            ),
-          ),
         ),
       ),
     );

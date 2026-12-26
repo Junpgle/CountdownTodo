@@ -199,6 +199,7 @@ class FinanceDonutSlice {
 class _FinanceCumulativeBalanceTrendPainter extends CustomPainter {
   final List<FinanceCumulativeBalancePoint> points;
   final int selectedIndex;
+  final bool paintAxes;
   final ColorScheme colorScheme;
 
   static final Paint _gridPaint = Paint()..strokeWidth = 1;
@@ -216,6 +217,7 @@ class _FinanceCumulativeBalanceTrendPainter extends CustomPainter {
   const _FinanceCumulativeBalanceTrendPainter({
     required this.points,
     required this.selectedIndex,
+    required this.paintAxes,
     required this.colorScheme,
   });
 
@@ -253,22 +255,63 @@ class _FinanceCumulativeBalanceTrendPainter extends CustomPainter {
       return plot.top + (maximum - value) / (maximum - minimum) * plot.height;
     }
 
-    _gridPaint.color = colorScheme.outlineVariant.withValues(alpha: 0.45);
-    canvas.drawLine(plot.topLeft, plot.topRight, _gridPaint);
-    canvas.drawLine(plot.bottomLeft, plot.bottomRight, _gridPaint);
-    if (minimum <= 0 && maximum >= 0) {
-      final zeroY = yFor(0);
-      canvas.drawLine(
-        Offset(plot.left, zeroY),
-        Offset(plot.right, zeroY),
-        _gridPaint,
+    if (paintAxes) {
+      _gridPaint.color = colorScheme.outlineVariant.withValues(alpha: 0.45);
+      canvas.drawLine(plot.topLeft, plot.topRight, _gridPaint);
+      canvas.drawLine(plot.bottomLeft, plot.bottomRight, _gridPaint);
+      if (minimum <= 0 && maximum >= 0) {
+        final zeroY = yFor(0);
+        canvas.drawLine(
+          Offset(plot.left, zeroY),
+          Offset(plot.right, zeroY),
+          _gridPaint,
+        );
+      }
+
+      final labelPainter = TextPainter(
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
       );
+      final labelStyle = TextStyle(
+        fontSize: 10,
+        color: colorScheme.onSurfaceVariant,
+      );
+      try {
+        for (var index = 0; index < points.length; index++) {
+          final center = Offset(xFor(index), yFor(points[index].balanceMinor));
+          final showLabel =
+              index.isEven ||
+              index == points.length - 1 ||
+              index == selectedIndex;
+          if (!showLabel) continue;
+          labelPainter
+            ..text = TextSpan(
+              text: '${points[index].month.month}月',
+              style: labelStyle,
+            )
+            ..layout(maxWidth: 34);
+          final labelX = (center.dx - labelPainter.width / 2).clamp(
+            0.0,
+            size.width - labelPainter.width,
+          );
+          labelPainter.paint(
+            canvas,
+            Offset(labelX, size.height - labelPainter.height),
+          );
+        }
+      } finally {
+        labelPainter.dispose();
+      }
+
+      return;
     }
 
     const baselineValue = 0;
     final fillPath = _fillPath;
     fillPath.reset();
-    fillPath.moveTo(xFor(0), yFor(baselineValue));
+    fillPath
+      ..moveTo(xFor(0), yFor(baselineValue))
+      ..lineTo(xFor(0), yFor(points.first.balanceMinor));
     final linePath = _linePath;
     linePath.reset();
     linePath.moveTo(xFor(0), yFor(points.first.balanceMinor));
@@ -291,51 +334,20 @@ class _FinanceCumulativeBalanceTrendPainter extends CustomPainter {
     _pointSurfacePaint.color = colorScheme.surface;
     _pointPrimaryPaint.color = colorScheme.primary;
 
-    final labelPainter = TextPainter(
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    );
-    final labelStyle = TextStyle(
-      fontSize: 10,
-      color: colorScheme.onSurfaceVariant,
-    );
-    try {
-      for (var index = 0; index < points.length; index++) {
-        final center = Offset(xFor(index), yFor(points[index].balanceMinor));
-        if (index == selectedIndex) {
-          canvas.drawCircle(center, 6, _pointSurfacePaint);
-          canvas.drawCircle(center, 5, _pointPrimaryPaint);
-        } else {
-          canvas.drawCircle(center, 3.25, _pointPrimaryPaint);
-        }
-
-        final showLabel =
-            index.isEven ||
-            index == points.length - 1 ||
-            index == selectedIndex;
-        if (!showLabel) continue;
-        labelPainter
-          ..text = TextSpan(
-            text: '${points[index].month.month}月',
-            style: labelStyle,
-          )
-          ..layout(maxWidth: 34);
-        final labelX = (center.dx - labelPainter.width / 2).clamp(
-          0.0,
-          size.width - labelPainter.width,
-        );
-        labelPainter.paint(
-          canvas,
-          Offset(labelX, size.height - labelPainter.height),
-        );
+    for (var index = 0; index < points.length; index++) {
+      final center = Offset(xFor(index), yFor(points[index].balanceMinor));
+      if (index == selectedIndex) {
+        canvas.drawCircle(center, 6, _pointSurfacePaint);
+        canvas.drawCircle(center, 5, _pointPrimaryPaint);
+      } else {
+        canvas.drawCircle(center, 3.25, _pointPrimaryPaint);
       }
-    } finally {
-      labelPainter.dispose();
     }
   }
 
   @override
   bool shouldRepaint(covariant _FinanceCumulativeBalanceTrendPainter old) =>
+      old.paintAxes != paintAxes ||
       old.points != points ||
       old.selectedIndex != selectedIndex ||
       old.colorScheme.primary != colorScheme.primary ||

@@ -255,7 +255,10 @@ mixin _HomeDashboardLifecycleMixin on _HomeDashboardStateBase {
       unawaited(_runStartupPrompts());
       unawaited(_checkClipboardShareAfterStartup());
       Future.delayed(const Duration(milliseconds: 1000), () {
-        if (mounted) _initScreenTime();
+        if (mounted) {
+          _initScreenTime();
+          unawaited(_loadWearBarHealth());
+        }
       });
       // 灵动岛启动时自动显示 idle 状态
       Future.delayed(const Duration(milliseconds: 1500), () {
@@ -452,6 +455,8 @@ mixin _HomeDashboardLifecycleMixin on _HomeDashboardStateBase {
     _timelineRevision.dispose();
     _pomodoroRevision.dispose();
     _habitsRevision.dispose();
+    _wearBarHealthNotifier.dispose();
+    _huaweiNeedsLoginNotifier.dispose();
     _isGlobalLoadingNotifier.dispose();
     _selectedTabIndexNotifier.dispose();
     _isSyncingNotifier.dispose();
@@ -989,6 +994,7 @@ mixin _HomeDashboardLifecycleMixin on _HomeDashboardStateBase {
       if (mounted) {
         final backgroundUnread =
             await BackgroundNotificationService.getUnreadBackgroundNotifications();
+        if (!mounted) return;
         setState(
           () => _teamPendingCount = totalPending + backgroundUnread.length,
         );

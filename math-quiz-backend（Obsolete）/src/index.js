@@ -126,9 +126,9 @@ export default {
            method: "POST",
            headers: { "Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json" },
            body: JSON.stringify({
-             from: "Math Quiz <Math&Quiz@junpgle.me>",
+             from: "CountDownTodo <CounDownTodo@junpgle.dev>",
              to: email,
-             subject: "验证您的账号 - Math Quiz",
+             subject: "验证您的账号 - CountDownTodo",
              html: `<div style="font-family: sans-serif; padding: 20px;"><h2>欢迎注册!</h2><p>您的验证码是：</p><p style="font-size: 32px; font-weight: bold; letter-spacing: 5px; color: #4F46E5;">${newCode}</p></div>`
            })
          });
@@ -187,9 +187,9 @@ export default {
             method: "POST",
             headers: {"Authorization": `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json"},
             body: JSON.stringify({
-                from: "Math Quiz <Math&Quiz@junpgle.me>",
+                from: "CountDownTodo <CountDownTodo@junpgle.me>",
                 to: email,
-                subject: "重置您的密码 - Math Quiz",
+                subject: "重置您的密码 - CountDownTodo",
                 html: `<div style="font-family: sans-serif; padding: 20px;">
                         <h2>重置密码请求</h2>
                         <p>我们收到了您重置密码的请求。您的验证码是：</p>

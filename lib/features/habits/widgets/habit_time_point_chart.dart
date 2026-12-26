@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../utils/time_utils.dart';
@@ -91,15 +92,29 @@ class HabitTimePointChart extends StatelessWidget {
                 children: [
                   SizedBox(
                     height: _chartHeight,
-                    child: RepaintBoundary(
-                      child: CustomPaint(
-                        key: const ValueKey('habit-time-point-chart-canvas'),
-                        painter: _HabitTimePointChartPainter(
-                          data: data,
-                          colorScheme: colorScheme,
-                          scale: scale,
+                    child: AppChartReveal(
+                      trigger: Object.hashAll(
+                        data.map(
+                          (p) => (
+                            p.date,
+                            p.actualTime,
+                            p.onTime,
+                            p.targetTimeMinute,
+                            p.dayBoundaryMinute,
+                          ),
                         ),
-                        child: const SizedBox.expand(),
+                      ),
+                      builder: (motion) => RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey('habit-time-point-chart-canvas'),
+                          painter: _HabitTimePointChartPainter(
+                            motion: motion,
+                            data: data,
+                            colorScheme: colorScheme,
+                            scale: scale,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
                       ),
                     ),
                   ),
@@ -253,11 +268,13 @@ class _HabitTimePointChartPainter extends CustomPainter {
   static final Paint _onTimeDotPaint = Paint()..style = PaintingStyle.fill;
   static final Paint _lateDotPaint = Paint()..style = PaintingStyle.fill;
 
-  const _HabitTimePointChartPainter({
+  final Animation<double> motion;
+  _HabitTimePointChartPainter({
+    required this.motion,
     required this.data,
     required this.colorScheme,
     required this.scale,
-  });
+  }) : super(repaint: motion);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -271,7 +288,14 @@ class _HabitTimePointChartPainter extends CustomPainter {
     }
 
     _drawTargetLines(canvas, size);
+    final t = motion.value;
+    if (t <= 0) return;
+    canvas.save();
+    if (t < 1) {
+      canvas.clipRect(Rect.fromLTWH(0, 0, size.width * t, size.height));
+    }
     _drawActualLines(canvas, size);
+    canvas.restore();
   }
 
   void _drawTargetLines(Canvas canvas, Size size) {
@@ -302,41 +326,40 @@ class _HabitTimePointChartPainter extends CustomPainter {
     _lateDotPaint.color = colorScheme.error;
 
     Offset? previousPoint;
-    var previousIndex = -2;
     for (var index = 0; index < data.length; index++) {
       final minute = data[index].displayActualTimeMinute;
-      if (minute == null || !scale.contains(minute)) {
-        previousPoint = null;
-        previousIndex = -2;
-        continue;
+      final point = minute != null && scale.contains(minute)
+          ? Offset(_xFor(index, size.width), _yFor(minute, size.height))
+          : null;
+      if (previousPoint != null) {
+        if (point != null) canvas.drawLine(previousPoint, point, _linePaint);
+        // Paint each marker after both adjoining lines, including at gaps.
+        _drawMarker(canvas, previousPoint, data[index - 1].onTime);
       }
-
-      final point = Offset(
-        _xFor(index, size.width),
-        _yFor(minute, size.height),
-      );
-      if (previousPoint != null && previousIndex == index - 1) {
-        canvas.drawLine(previousPoint, point, _linePaint);
-      }
-
-      canvas.drawCircle(point, 5, _dotOutlinePaint);
-      canvas.drawCircle(
-        point,
-        3.5,
-        data[index].onTime ? _onTimeDotPaint : _lateDotPaint,
-      );
       previousPoint = point;
-      previousIndex = index;
     }
+    if (previousPoint != null) {
+      _drawMarker(canvas, previousPoint, data.last.onTime);
+    }
+  }
+
+  void _drawMarker(Canvas canvas, Offset point, bool onTime) {
+    canvas.drawCircle(point, 5, _dotOutlinePaint);
+    canvas.drawCircle(point, 3.5, onTime ? _onTimeDotPaint : _lateDotPaint);
   }
 
   double _xFor(int index, double width) {
     if (data.length <= 1) return width / 2;
-    return index / (data.length - 1) * width;
+    final inset = math.min(5.0, width / 2);
+    return inset + index / (data.length - 1) * (width - 2 * inset);
   }
 
   double _yFor(int minute, double height) {
-    return height - scale.ratioFor(minute) * height;
+    final inset = math.min(5.0, height / 2);
+    return (height - scale.ratioFor(minute) * height).clamp(
+      inset,
+      height - inset,
+    );
   }
 
   void _drawDashedLine(Canvas canvas, Offset start, Offset end, Paint paint) {
@@ -359,7 +382,8 @@ class _HabitTimePointChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _HabitTimePointChartPainter oldDelegate) {
-    return !identical(oldDelegate.data, data) ||
+    return oldDelegate.motion != motion ||
+        !identical(oldDelegate.data, data) ||
         oldDelegate.colorScheme != colorScheme ||
         oldDelegate.scale.minMinute != scale.minMinute ||
         oldDelegate.scale.maxMinute != scale.maxMinute;

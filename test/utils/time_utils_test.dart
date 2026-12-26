@@ -114,6 +114,8 @@ void main() {
       // 2026-11-25 is Wednesday (weekday == 3)
       final dt = DateTime(2026, 11, 25, 8, 5, 9);
       expect(AppTimeFormats.weekdayLabel(dt), '周三');
+      expect(AppTimeFormats.yearMonth(DateTime(2026, 3, 5)), '2026-03');
+      expect(AppTimeFormats.yearMonth(dt), '2026-11');
       expect(AppTimeFormats.fileTimestamp(dt), '20261125_080509');
       expect(AppTimeFormats.hourMinute(8, 5), '08:05');
       expect(AppTimeFormats.hourMinute(19, 42), '19:42');

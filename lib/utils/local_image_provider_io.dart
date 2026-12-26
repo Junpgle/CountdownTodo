@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
+import '../services/memory_pressure_registry.dart';
 import 'app_platform.dart';
 
 const int _maxExistenceCacheEntries = 256;
@@ -9,6 +10,20 @@ const Duration _existsTrueTtl = Duration(seconds: 30);
 const Duration _existsFalseTtl = Duration(seconds: 5);
 final Map<String, ({bool exists, DateTime expiresAt})> _existenceCache =
     <String, ({bool exists, DateTime expiresAt})>{};
+bool _existenceCacheRegistered = false;
+
+void _ensureExistenceCacheRegistered() {
+  if (_existenceCacheRegistered) return;
+  _existenceCacheRegistered = true;
+  MemoryPressureRegistry.register('local_image_existence_cache', (level) {
+    if (level == MemoryTrimLevel.background) {
+      final now = DateTime.now();
+      _existenceCache.removeWhere((_, entry) => !now.isBefore(entry.expiresAt));
+    } else {
+      _existenceCache.clear();
+    }
+  });
+}
 
 void invalidateLocalImageExistenceCache([String? path]) {
   if (path == null) {
@@ -20,6 +35,7 @@ void invalidateLocalImageExistenceCache([String? path]) {
 
 bool localImageExists(String? path) {
   if (path == null || path.isEmpty) return false;
+  _ensureExistenceCacheRegistered();
   final now = DateTime.now();
   final cached = _existenceCache.remove(path);
   if (cached != null && now.isBefore(cached.expiresAt)) {

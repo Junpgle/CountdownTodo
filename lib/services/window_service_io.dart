@@ -99,11 +99,17 @@ class WindowService extends WindowListener {
     }
   }
 
+  static const String macLiveActivitiesPrefKey =
+      'macos_live_activities_enabled';
+  static const String macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
+
   static Future<void> initMacIslandAfterWindowReady() async {
     if (!Platform.isMacOS || _macIslandInitialized) return;
     _macIslandInitialized = true;
     debugPrint('[WindowService] macOS island initialization starting');
     await configureMacIsland();
+    await configureMacLiveActivities();
   }
 
   static Future<void> configureMacIsland() async {
@@ -113,13 +119,19 @@ class WindowService extends WindowListener {
         prefs.getBool('macos_island_enabled') ??
         prefs.getBool('macos_status_bar_enabled') ??
         true;
+    final liveActivitiesEnabled =
+        prefs.getBool(macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(macLiveActivitiesAutoSwitchPrefKey) ?? false;
     final showOnNotchlessDisplay =
         prefs.getBool('macos_island_show_without_notch') ?? true;
     final remindersEnabled =
         prefs.getBool('macos_island_reminders_enabled') ?? true;
     final clipboardLinksEnabled =
         prefs.getBool('macos_island_clipboard_links_enabled') ?? true;
-    PomodoroSyncService.instance.setKeepConnectedInBackground(enabled);
+    PomodoroSyncService.instance.setKeepConnectedInBackground(
+      enabled || liveActivitiesEnabled || autoSwitchWithIsland,
+    );
     await _macAppStatusBarChannel.invokeMethod('configureIsland', {
       'enabled': enabled,
       'showOnNotchlessDisplay': showOnNotchlessDisplay,
@@ -135,6 +147,88 @@ class WindowService extends WindowListener {
     );
     if (!shortcutRegistered) {
       debugPrint('[WindowService] macOS island shortcut registration failed');
+    }
+  }
+
+  static Future<void> configureMacLiveActivities() async {
+    if (!Platform.isMacOS) return;
+    final prefs = await SharedPreferences.getInstance();
+    final islandEnabled =
+        prefs.getBool('macos_island_enabled') ??
+        prefs.getBool('macos_status_bar_enabled') ??
+        true;
+    final liveActivitiesEnabled =
+        prefs.getBool(macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(macLiveActivitiesAutoSwitchPrefKey) ?? false;
+    PomodoroSyncService.instance.setKeepConnectedInBackground(
+      islandEnabled || liveActivitiesEnabled || autoSwitchWithIsland,
+    );
+    try {
+      await _macAppStatusBarChannel.invokeMethod('configureLiveActivities', {
+        'enabled': liveActivitiesEnabled,
+        'autoSwitchWithIsland': autoSwitchWithIsland,
+      });
+    } on PlatformException catch (error) {
+      debugPrint(
+        '[WindowService] configure macOS Live Activities failed: $error',
+      );
+    } on MissingPluginException catch (error) {
+      debugPrint(
+        '[WindowService] macOS Live Activities plugin unavailable: $error',
+      );
+    }
+  }
+
+  static Future<Map<String, dynamic>> getMacLiveActivitiesStatus() async {
+    if (!Platform.isMacOS) {
+      return <String, dynamic>{
+        'supported': false,
+        'systemEnabled': false,
+        'enabled': false,
+        'focusActive': false,
+        'ongoingActive': false,
+      };
+    }
+    try {
+      final raw = await _macAppStatusBarChannel.invokeMethod<dynamic>(
+        'getLiveActivitiesStatus',
+      );
+      if (raw is Map) {
+        return Map<String, dynamic>.from(raw);
+      }
+      return <String, dynamic>{};
+    } on PlatformException catch (error) {
+      debugPrint(
+        '[WindowService] get macOS Live Activities status failed: $error',
+      );
+      return <String, dynamic>{};
+    } on MissingPluginException catch (error) {
+      debugPrint(
+        '[WindowService] macOS Live Activities plugin unavailable: $error',
+      );
+      return <String, dynamic>{};
+    }
+  }
+
+  static Future<bool> triggerMacLiveActivityDemo(String kind) async {
+    if (!Platform.isMacOS || kind.isEmpty) return false;
+    try {
+      return await _macAppStatusBarChannel.invokeMethod<bool>(
+            'triggerLiveActivityDemo',
+            {'kind': kind},
+          ) ??
+          false;
+    } on PlatformException catch (error) {
+      debugPrint(
+        '[WindowService] trigger macOS Live Activity demo failed: $error',
+      );
+      return false;
+    } on MissingPluginException catch (error) {
+      debugPrint(
+        '[WindowService] macOS Live Activities plugin unavailable: $error',
+      );
+      return false;
     }
   }
 

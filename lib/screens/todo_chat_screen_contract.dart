@@ -334,12 +334,14 @@ abstract class _TodoChatScreenStateBase extends State<TodoChatScreen> {
     bool nativeToolCalls = false,
     bool? queryTools,
     bool settingsNavigation = true,
+    String activeFocusPromptBlock = '',
   });
   List<Map<String, dynamic>> _buildApiMessages({
     String? pendingUserText,
     bool trackSmartContext = true,
     String financeContext = '',
     String habitContext = '',
+    String activeFocusPromptBlock = '',
     bool nativeToolCalls = false,
     bool includeReasoningContent = false,
     bool? contextInjection,

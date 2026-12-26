@@ -24,6 +24,7 @@ enum TodoMapsOrdering { updatedAtDescending, fixedScheduleRelations }
 abstract class _DatabaseHelperBase {
   final Set<String> _verifiedSchemaPaths = <String>{};
   bool? _todoFtsAvailable;
+  bool _todoFtsIsTrigram = false;
   Database? _todoFtsDatabase;
   Future<bool>? _todoFtsAvailabilityFuture;
 
@@ -57,6 +58,10 @@ class DatabaseHelper extends _DatabaseHelperBase
   static Future<Database>? _openingDatabase;
   static String? _activeUsername;
   static int _openGeneration = 0;
+
+  /// Monotonically incremented whenever the database connection is closed or
+  /// switched, allowing in-memory read caches to invalidate without SQL I/O.
+  static int get openGeneration => _openGeneration;
 
   DatabaseHelper._init();
 
@@ -187,6 +192,24 @@ class DatabaseHelper extends _DatabaseHelperBase
     return db;
   }
 
+  /// 释放 SQLite 页缓存内存；在后台空闲时顺带执行 WAL passive checkpoint 与优化。
+  Future<void> trimMemory({bool checkpointWal = false}) async {
+    if (kIsWeb) return;
+    final db = _database;
+    if (db == null || !db.isOpen) return;
+    try {
+      await db.rawQuery('PRAGMA shrink_memory');
+    } catch (_) {}
+    if (checkpointWal) {
+      try {
+        await db.rawQuery('PRAGMA wal_checkpoint(PASSIVE)');
+      } catch (_) {}
+      try {
+        await db.rawQuery('PRAGMA optimize');
+      } catch (_) {}
+    }
+  }
+
   /// 🚀 Uni-Sync: 强制关闭并重置数据库连接（用于登出或切换用户）
   @override
   Future<void> closeDatabase() async {
@@ -209,6 +232,7 @@ class DatabaseHelper extends _DatabaseHelperBase
     }
     _activeUsername = null;
     _todoFtsAvailable = null;
+    _todoFtsIsTrigram = false;
     _todoFtsDatabase = null;
     _todoFtsAvailabilityFuture = null;
   }
@@ -239,6 +263,8 @@ class DatabaseHelper extends _DatabaseHelperBase
   static Future<void> ensureTeamsSchema(Database db) => _ensureTeamsSchema(db);
   static Future<void> ensureScreenTimeSchema(Database db) =>
       _ensureScreenTimeSchema(db);
+  static Future<void> ensureLocalStorageTablesSchema(Database db) =>
+      _ensureLocalStorageTablesSchema(db);
   static Future<void> ensureMissingIndexes(Database db) =>
       _ensureMissingIndexes(db);
 }

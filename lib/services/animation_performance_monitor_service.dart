@@ -290,6 +290,34 @@ class PerformanceMetricsSnapshot {
   final int jankCount;
   final double frameBudgetMs;
   final double frameBudgetUtilization;
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is PerformanceMetricsSnapshot &&
+        other.currentFps == currentFps &&
+        other.targetRefreshRate == targetRefreshRate &&
+        other.avgBuildMs == avgBuildMs &&
+        other.avgRasterMs == avgRasterMs &&
+        other.totalRenderMs == totalRenderMs &&
+        other.smoothnessPercent == smoothnessPercent &&
+        other.jankCount == jankCount &&
+        other.frameBudgetMs == frameBudgetMs &&
+        other.frameBudgetUtilization == frameBudgetUtilization;
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    currentFps,
+    targetRefreshRate,
+    avgBuildMs,
+    avgRasterMs,
+    totalRenderMs,
+    smoothnessPercent,
+    jankCount,
+    frameBudgetMs,
+    frameBudgetUtilization,
+  );
 }
 
 /// 全局动画与流畅度监控服务（支持页面内仪表与全局悬浮窗）
@@ -316,6 +344,8 @@ class AnimationPerformanceMonitorService {
   static Timer? _refreshTimer;
   static bool _isCallbackRegistered = false;
   static int _consumerCount = 0;
+  static bool _timingsDirty = false;
+  static double? _lastTargetRate;
 
   // 缓存的特效配置
   static bool _animationsEnabled = true;
@@ -412,7 +442,7 @@ class AnimationPerformanceMonitorService {
       _layerBlurEnabled = results[2];
       _screenRadiusEnabled = results[3];
       _lazyLoadEnabled = results[4];
-      _computeAndNotifyMetrics();
+      _computeAndNotifyMetrics(force: true);
     } catch (_) {}
   }
 
@@ -439,9 +469,14 @@ class AnimationPerformanceMonitorService {
       SchedulerBinding.instance.removeTimingsCallback(_handleTimings);
     } catch (_) {}
     _recentTimings.clear();
+    _timingsDirty = false;
+    _lastTargetRate = null;
   }
 
   static void _handleTimings(List<FrameTiming> timings) {
+    if (timings.isNotEmpty) {
+      _timingsDirty = true;
+    }
     _recentTimings.addAll(timings);
     if (_recentTimings.length > _maxFrameWindow) {
       _recentTimings.removeRange(0, _recentTimings.length - _maxFrameWindow);
@@ -462,8 +497,13 @@ class AnimationPerformanceMonitorService {
     return 60.0;
   }
 
-  static void _computeAndNotifyMetrics() {
+  static void _computeAndNotifyMetrics({bool force = false}) {
     final targetRate = detectRefreshRate();
+    if (!force && !_timingsDirty && _lastTargetRate == targetRate) {
+      return;
+    }
+    _timingsDirty = false;
+    _lastTargetRate = targetRate;
     final frameBudgetMs = 1000.0 / targetRate;
 
     if (_recentTimings.isEmpty) {
@@ -551,6 +591,8 @@ class AnimationPerformanceMonitorService {
   static void resetForTesting() {
     _stopTimings();
     _consumerCount = 0;
+    _timingsDirty = false;
+    _lastTargetRate = null;
     testRefreshRate = null;
     enablePeriodicTimer = false;
     isFloatingActiveListenable.value = false;

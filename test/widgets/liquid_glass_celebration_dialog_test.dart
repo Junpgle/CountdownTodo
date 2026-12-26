@@ -25,6 +25,49 @@ void main() {
   });
 
   group('LiquidGlassCelebrationDialog', () {
+    testWidgets('中途关闭动画不再绘制彩带，仍保留完整阅读时间', (tester) async {
+      var dismissals = 0;
+      Future<void> show(bool reduced) => tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: LiquidGlassCelebrationDialog(
+            title:'任务完成',
+            onDismiss: () => dismissals++,
+          ),
+        ),
+      ));
+      await show(false);
+      await tester.pump(const Duration(milliseconds: 180));
+      expect(find.byType(ConfettiParticleCanvas), findsOneWidget);
+      await show(true);
+      await tester.pump();
+      expect(find.byType(ConfettiParticleCanvas), findsNothing);
+      expect(find.text('任务完成'), findsOneWidget);
+      expect(tester.hasRunningAnimations,isFalse);
+      await tester.pump(const Duration(milliseconds: 2219));
+      expect(dismissals, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(dismissals, 1);
+    });
+
+    testWidgets('关闭动画时首帧可操作，手动关闭后不会重复回调', (tester) async {
+      var dismissals = 0;
+      await tester.pumpWidget(MaterialApp(
+        home:MediaQuery(
+          data: const MediaQueryData(disableAnimations:true),
+          child:LiquidGlassCelebrationDialog(
+            title:'完成',
+            onDismiss: () => dismissals++,
+          ),
+        ),
+      ));
+      expect(tester.hasRunningAnimations, isFalse);
+      await tester.tap(find.text('太棒了'));
+      expect(dismissals, 1);
+      await tester.pump(const Duration(seconds: 3));
+      expect(dismissals, 1);
+    });
+
     testWidgets(
       'renders header badge, title, content, description and dismisses',
       (tester) async {

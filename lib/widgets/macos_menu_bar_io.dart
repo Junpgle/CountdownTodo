@@ -283,95 +283,103 @@ class MacosMenuBar extends StatelessWidget {
 
     showAppDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('添加重要日'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '事项名称',
-                    border: OutlineInputBorder(),
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [titleCtrl],
+        child: StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('添加重要日'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: titleCtrl,
+                    decoration: const InputDecoration(
+                      labelText: '事项名称',
+                      border: OutlineInputBorder(),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: Theme.of(context).dividerColor),
-                  ),
-                  title: Text(
-                    '目标日期: ${AppTimeFormats.date(selectedDate)}',
-                    style: const TextStyle(fontSize: 14),
-                  ),
-                  trailing: const Icon(Icons.calendar_today, size: 20),
-                  onTap: () async {
-                    final picked = await showAppDatePicker(
-                      context: context,
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime(2100),
-                      initialDate: selectedDate,
-                    );
-                    if (picked != null) {
-                      setDialogState(() => selectedDate = picked);
-                    }
-                  },
-                ),
-                const SizedBox(height: 16),
-                DropdownButtonFormField<String?>(
-                  initialValue: selectedTeamUuid,
-                  decoration: InputDecoration(
-                    labelText: '关联团队 (可选)',
-                    border: OutlineInputBorder(
+                  const SizedBox(height: 16),
+                  ListTile(
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Theme.of(context).dividerColor),
                     ),
-                    prefixIcon: const Icon(Icons.groups_rounded),
+                    title: Text(
+                      '目标日期: ${AppTimeFormats.date(selectedDate)}',
+                      style: const TextStyle(fontSize: 14),
+                    ),
+                    trailing: const Icon(Icons.calendar_today, size: 20),
+                    onTap: () async {
+                      final picked = await showAppDatePicker(
+                        context: context,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime(2100),
+                        initialDate: selectedDate,
+                      );
+                      if (picked != null && ctx.mounted) {
+                        setDialogState(() => selectedDate = picked);
+                      }
+                    },
                   ),
-                  items: [
-                    const DropdownMenuItem(value: null, child: Text('仅自己可见')),
-                    ...teams.map(
-                      (t) =>
-                          DropdownMenuItem(value: t.uuid, child: Text(t.name)),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String?>(
+                    initialValue: selectedTeamUuid,
+                    decoration: InputDecoration(
+                      labelText: '关联团队 (可选)',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      prefixIcon: const Icon(Icons.groups_rounded),
                     ),
-                  ],
-                  onChanged: (val) {
-                    setDialogState(() {
-                      selectedTeamUuid = val;
-                      selectedTeamName = val != null
-                          ? teams.where((t) => t.uuid == val).firstOrNull?.name
-                          : null;
-                    });
-                  },
-                ),
-              ],
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('仅自己可见')),
+                      ...teams.map(
+                        (t) => DropdownMenuItem(
+                          value: t.uuid,
+                          child: Text(t.name),
+                        ),
+                      ),
+                    ],
+                    onChanged: (val) {
+                      setDialogState(() {
+                        selectedTeamUuid = val;
+                        selectedTeamName = val != null
+                            ? teams
+                                  .where((t) => t.uuid == val)
+                                  .firstOrNull
+                                  ?.name
+                            : null;
+                      });
+                    },
+                  ),
+                ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  if (titleCtrl.text.trim().isEmpty) return;
+                  final countdown = CountdownItem(
+                    title: titleCtrl.text.trim(),
+                    targetDate: selectedDate,
+                    teamUuid: selectedTeamUuid,
+                    teamName: selectedTeamName,
+                  );
+                  _saveCountdown(username, countdown, selectedTeamUuid);
+                  Navigator.pop(ctx);
+                },
+                child: const Text('确定'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isEmpty) return;
-                final countdown = CountdownItem(
-                  title: titleCtrl.text.trim(),
-                  targetDate: selectedDate,
-                  teamUuid: selectedTeamUuid,
-                  teamName: selectedTeamName,
-                );
-                _saveCountdown(username, countdown, selectedTeamUuid);
-                Navigator.pop(ctx);
-              },
-              child: const Text('确定'),
-            ),
-          ],
         ),
       ),
     );

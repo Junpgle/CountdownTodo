@@ -253,6 +253,7 @@ mixin _HomeDashboardWallpaperMixin on _HomeDashboardStateBase {
         date: today,
         params: paramsKey,
       );
+      if (!mounted) return;
       setState(() {
         _wallpaperShow = true;
         _wallpaperDominantColor = null;
@@ -316,6 +317,7 @@ mixin _HomeDashboardWallpaperMixin on _HomeDashboardStateBase {
     final manifestUrl = UpdateService.wallpaperUrlNotifier.value;
 
     if (manifestShow && manifestUrl != null && manifestUrl.isNotEmpty) {
+      if (!mounted) return;
       setState(() {
         _wallpaperShow = true;
         _wallpaperDominantColor = null;

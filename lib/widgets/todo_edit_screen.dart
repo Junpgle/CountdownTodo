@@ -960,7 +960,7 @@ class TodoEditScreenState extends State<TodoEditScreen> {
                                         _recurrenceEndDate ??
                                         _now.add(const Duration(days: 30)),
                                   );
-                                  if (picked != null) {
+                                  if (picked != null && mounted) {
                                     setState(() => _recurrenceEndDate = picked);
                                   }
                                 },

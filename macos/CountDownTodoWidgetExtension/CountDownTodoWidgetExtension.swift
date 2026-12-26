@@ -2410,6 +2410,13 @@ struct CountDownTodoWidgetBundle: WidgetBundle {
         CountDownTodoFinanceWidget()
         CountDownTodoHabitWidget()
         CountDownTodoRecurrenceWidget()
+        #if canImport(ActivityKit)
+        if #available(macOS 27.3, *) {
+            CountDownTodoFocusLiveActivity()
+            CountDownTodoOngoingLiveActivity()
+            CountDownTodoAlertLiveActivity()
+        }
+        #endif
     }
 }
 

@@ -895,18 +895,11 @@ class _TodoDetailScreenState extends State<TodoDetailScreen> {
     );
   }
 
-  Widget _buildFocusRecordVisualized(PomodoroRecord r, int maxDuration) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final startLocal = AppTimeFormats.localFromServerTimestamp(r.startTime);
-    final durationMin = r.effectiveDuration ~/ 60;
-
-    final safeMax = maxDuration > 0 ? maxDuration : 1;
-    final ratio = (durationMin / safeMax).clamp(0.05, 1.0);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+  Widget _buildFocusRecordVisualized(PomodoroRecord r, int maxDuration) =>
+      _FocusRecordRow(
+        key: ValueKey(r.uuid),
+        record: r,
+        maxMinutes: maxDuration,
         onTap: () {
           Navigator.push(
             context,
@@ -915,6 +908,45 @@ class _TodoDetailScreenState extends State<TodoDetailScreen> {
             ),
           );
         },
+      );
+}
+
+class _FocusRecordRow extends StatelessWidget {
+  const _FocusRecordRow({
+    super.key,
+    required this.record,
+    required this.maxMinutes,
+    required this.onTap,
+  });
+
+  final PomodoroRecord record;
+  final int maxMinutes;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final startLocal = AppTimeFormats.localFromServerTimestamp(
+      record.startTime,
+    );
+    final durationMin = record.effectiveDuration ~/ 60;
+    final ratio = maxMinutes <= 0
+        ? 0.0
+        : (durationMin / maxMinutes).clamp(0.0, 1.0);
+    final color = record.isCompleted ? colorScheme.primary : colorScheme.error;
+    final radius = BorderRadius.circular(5);
+    final fill = DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [color.withValues(alpha: .6), color]),
+        borderRadius: radius,
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -933,54 +965,39 @@ class _TodoDetailScreenState extends State<TodoDetailScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
-                    color: r.isCompleted
-                        ? colorScheme.primary
-                        : colorScheme.error,
+                    color: color,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return Stack(
-                  children: [
-                    Container(
-                      height: 10,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(5),
+            RepaintBoundary(
+              child: SizedBox(
+                width: double.infinity,
+                height: 10,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: radius,
+                  ),
+                  child: AppAnimatedBar(
+                    value: ratio,
+                    builder: (value) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: FractionallySizedBox(
+                        widthFactor: value,
+                        heightFactor: 1,
+                        child: fill,
                       ),
                     ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOutCubic,
-                      height: 10,
-                      width: constraints.maxWidth * ratio,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: r.isCompleted
-                              ? [
-                                  colorScheme.primary.withValues(alpha: 0.6),
-                                  colorScheme.primary,
-                                ]
-                              : [
-                                  colorScheme.error.withValues(alpha: 0.6),
-                                  colorScheme.error,
-                                ],
-                        ),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                    ),
-                  ],
-                );
-              },
+                  ),
+                ),
+              ),
             ),
-            if (r.note != null && r.note!.isNotEmpty) ...[
+            if (record.note != null && record.note!.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                r.note!,
+                record.note!,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -1553,18 +1570,11 @@ class _PomodoroTagDetailScreenState extends State<PomodoroTagDetailScreen> {
     );
   }
 
-  Widget _buildFocusRecordVisualized(PomodoroRecord r, int maxDuration) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final startLocal = AppTimeFormats.localFromServerTimestamp(r.startTime);
-    final durationMin = r.effectiveDuration ~/ 60;
-
-    final safeMax = maxDuration > 0 ? maxDuration : 1;
-    final ratio = (durationMin / safeMax).clamp(0.05, 1.0);
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+  Widget _buildFocusRecordVisualized(PomodoroRecord r, int maxDuration) =>
+      _FocusRecordRow(
+        key: ValueKey(r.uuid),
+        record: r,
+        maxMinutes: maxDuration,
         onTap: () {
           Navigator.push(
             context,
@@ -1576,85 +1586,7 @@ class _PomodoroTagDetailScreenState extends State<PomodoroTagDetailScreen> {
             _loadTagRecords();
           });
         },
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  AppTimeFormats.compactDateTime(startLocal),
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                Text(
-                  '$durationMin 分钟',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: r.isCompleted
-                        ? colorScheme.primary
-                        : colorScheme.error,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                return Stack(
-                  children: [
-                    Container(
-                      height: 10,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: colorScheme.surfaceContainerHighest,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                    ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 600),
-                      curve: Curves.easeOutCubic,
-                      height: 10,
-                      width: constraints.maxWidth * ratio,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: r.isCompleted
-                              ? [
-                                  colorScheme.primary.withValues(alpha: 0.6),
-                                  colorScheme.primary,
-                                ]
-                              : [
-                                  colorScheme.error.withValues(alpha: 0.6),
-                                  colorScheme.error,
-                                ],
-                        ),
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-            if (r.note != null && r.note!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Text(
-                r.note!,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {

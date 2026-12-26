@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:countdown_todo/screens/animation_settings_page.dart';
+import 'package:countdown_todo/services/animation_performance_monitor_service.dart';
 import 'package:countdown_todo/services/liquid_glass_effect_service.dart';
 import 'package:countdown_todo/widgets/animation_performance_metric_card.dart';
 
@@ -89,6 +90,16 @@ void main() {
       expect(evaluation.isHighPressure, isTrue);
       expect(evaluation.cautionTitle, '开启较多特效可能会导致卡顿');
       expect(evaluation.cautionDescription, contains('不堪重负'));
+    });
+
+    test('PerformanceMetricsSnapshot implements value equality', () {
+      const a = PerformanceMetricsSnapshot.empty(targetRefreshRate: 60.0);
+      const b = PerformanceMetricsSnapshot.empty(targetRefreshRate: 60.0);
+      const c = PerformanceMetricsSnapshot.empty(targetRefreshRate: 120.0);
+
+      expect(a, equals(b));
+      expect(a.hashCode, equals(b.hashCode));
+      expect(a, isNot(equals(c)));
     });
 
     test('high-resolution wide-screen devices report higher load pressure', () {
@@ -380,6 +391,37 @@ void main() {
 
         expect(find.text('应用省电模式'), findsOneWidget);
         expect(find.text('已开启'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AnimationPerformanceMetricCard settles cleanly without idle rebuild loops',
+      (tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: AnimationPerformanceMetricCard(
+                  animationsEnabled: true,
+                  motionBlurEnabled: false,
+                  layerBlurEnabled: false,
+                  liquidGlassEnabled: false,
+                  liquidGlassMode: LiquidGlassEffectMode.standard,
+                  liquidGlassBlur: 0,
+                  liquidGlassTransparency: 0,
+                  screenRadiusEnabled: false,
+                  lazyLoadEnabled: true,
+                  powerSaveModeEnabled: false,
+                  testRefreshRate: 60.0,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 2));
+        expect(find.text('流畅度与负载压力'), findsOneWidget);
+        expect(find.text('60 Hz 刷新率'), findsOneWidget);
       },
     );
   });

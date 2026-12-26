@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import 'floating_glass_control.dart';
@@ -63,12 +64,15 @@ class AppDetailHeader extends StatelessWidget {
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
+                  child: AppAnimatedBar(
                     value: progress!.clamp(0.0, 1.0),
-                    minHeight: 8,
-                    backgroundColor: accent.withValues(alpha: 0.1),
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      progressColor ?? accent,
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      value: animatedValue,
+                      minHeight: 8,
+                      backgroundColor: accent.withValues(alpha: 0.1),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        progressColor ?? accent,
+                      ),
                     ),
                   ),
                 ),

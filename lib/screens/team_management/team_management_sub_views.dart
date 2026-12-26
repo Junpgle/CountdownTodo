@@ -621,6 +621,7 @@ class __TeamMembersViewState extends State<_TeamMembersView> {
     if (widget.team.userRole == TeamRole.admin) {
       requests = await ApiService.fetchPendingRequests(widget.team.uuid);
     }
+    if (!mounted) return;
     setState(() {
       _members = members;
       _requests = requests;

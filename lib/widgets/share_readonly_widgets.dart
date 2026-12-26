@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -885,6 +886,7 @@ class _ShareTodoSectionState extends State<ShareTodoSection> {
     final colorScheme = Theme.of(context).colorScheme;
     final now = widget.clock?.call() ?? DateTime.now();
     final DateTime today = CalendarDateMath.dateOnly(now);
+    final remark = todo.remark?.trim();
 
     // 进度
     final cDate = AppTimeFormats.localFromServerTimestamp(
@@ -1060,17 +1062,27 @@ class _ShareTodoSectionState extends State<ShareTodoSection> {
               ],
             ),
           ],
+          if (remark != null && remark.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            _buildShareRemarkRow(
+              context,
+              remark,
+              alpha: todo.isDone ? 0.45 : 0.88,
+            ),
+          ],
           if (!todo.isDone && progress > 0) ...[
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
+              child: AppAnimatedBar(
                 value: progress,
-                minHeight: 4,
-                backgroundColor: colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.3,
+                builder: (animatedValue) => LinearProgressIndicator(
+                  value: animatedValue,
+                  minHeight: 4,
+                  backgroundColor: colorScheme.surfaceContainerHighest
+                      .withValues(alpha: 0.3),
+                  color: isOverdue ? Colors.redAccent : colorScheme.primary,
                 ),
-                color: isOverdue ? Colors.redAccent : colorScheme.primary,
               ),
             ),
           ],
@@ -1277,6 +1289,7 @@ class ShareScheduleSection extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final phase = item.phaseAt(now);
     final phaseColor = _phaseColor(colorScheme, phase);
+    final remark = item.remark?.trim();
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -1357,6 +1370,10 @@ class ShareScheduleSection extends StatelessWidget {
                       ),
                     ],
                   ),
+                ],
+                if (remark != null && remark.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  _buildShareRemarkRow(context, remark),
                 ],
               ],
             ),
@@ -1441,6 +1458,34 @@ class ShareScheduleSection extends StatelessWidget {
       FixedSchedulePhase.upcoming => '即将开始',
     };
   }
+}
+
+/// 分享页只读卡片通用的备注行。
+Widget _buildShareRemarkRow(
+  BuildContext context,
+  String remark, {
+  double alpha = 0.88,
+}) {
+  final remarkColor = Theme.of(context).colorScheme.onSurfaceVariant
+      .withValues(alpha: alpha);
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: const EdgeInsets.only(top: 1),
+        child: Icon(Icons.notes_rounded, size: 14, color: remarkColor),
+      ),
+      const SizedBox(width: 5),
+      Expanded(
+        child: Text(
+          remark,
+          maxLines: 3,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, height: 1.35, color: remarkColor),
+        ),
+      ),
+    ],
+  );
 }
 
 /// 分享页只读倒计时组件

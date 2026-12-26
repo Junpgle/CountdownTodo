@@ -491,6 +491,9 @@ extension _FeatureExplorerScheduleFocusCatalog on _FeatureExplorerScreenState {
           '周报',
           '月报',
           '年报',
+          '年终总结',
+          '年终来信',
+          '后来呢',
           '统计',
           '效率分析',
           'v4.16',
@@ -498,6 +501,7 @@ extension _FeatureExplorerScheduleFocusCatalog on _FeatureExplorerScreenState {
         steps: const [
           '从侧边栏点击「个人报告」，或切换到首页右下角「专注」Tab 点击个人时间轴卡片。',
           '支持按日、周、月、年四个维度查看效率趋势、时间分布饼图与里程碑回顾。',
+          '切换到年视图，点开「后来呢？」年终来信，翻看根据当年记录选出的明信片。',
           '在报告页还可进入「勋章墙」，查看已解锁的专注与坚持成就。',
         ],
         actionLabel: '查看个人报告',

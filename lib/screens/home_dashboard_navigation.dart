@@ -51,7 +51,7 @@ mixin _HomeDashboardNavigationMixin on _HomeDashboardStateBase {
               domains: const {DataRefreshDomain.fixedSchedules},
             );
             if (_pendingTodoConfirm != null) {
-              setState(() => _pendingTodoConfirm = null);
+              if (mounted) setState(() => _pendingTodoConfirm = null);
               ExternalShareHandler.clearPendingTodoConfirm();
             }
           },
@@ -60,7 +60,7 @@ mixin _HomeDashboardNavigationMixin on _HomeDashboardStateBase {
             await _batchAddTodos(confirmedResults, teamUuid, teamName);
             // 清除待确认数据（如果有）
             if (_pendingTodoConfirm != null) {
-              setState(() => _pendingTodoConfirm = null);
+              if (mounted) setState(() => _pendingTodoConfirm = null);
               ExternalShareHandler.clearPendingTodoConfirm();
             }
           },

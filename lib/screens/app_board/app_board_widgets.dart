@@ -70,6 +70,7 @@ class AnimatedBackground extends StatefulWidget {
 class _AnimatedBackgroundState extends State<AnimatedBackground>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
+  bool _motionEnabled = false;
 
   @override
   void initState() {
@@ -79,11 +80,19 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
       duration: const Duration(seconds: 10),
     );
     PowerSaveModeService.enabledListenable.addListener(_syncAnimation);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionEnabled =
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
     _syncAnimation();
   }
 
   void _syncAnimation() {
-    if (AndroidEnergyPolicy.shouldRunDecorativeMotion) {
+    if (_motionEnabled && AndroidEnergyPolicy.shouldRunDecorativeMotion) {
       if (!_controller.isAnimating) {
         _controller.repeat(
           reverse: true,
@@ -91,9 +100,7 @@ class _AnimatedBackgroundState extends State<AnimatedBackground>
         );
       }
     } else {
-      _controller
-        ..stop()
-        ..reset();
+      _controller.stop();
     }
   }
 
@@ -384,110 +391,124 @@ class MissionControl extends StatelessWidget {
             child: Row(
               children: [
                 _buildTab(
+                  context,
                   'active',
                   '活跃任务',
                   Theme.of(context).colorScheme.primary,
                 ),
-                _buildTab('completed', '历史记录', emerald),
+                _buildTab(context, 'completed', '历史记录', emerald),
               ],
             ),
           ),
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            findItemIndexCallback: (Key key) {
-              if (key is ValueKey<String>) {
-                final id = key.value;
-                final idx = displayTasks.indexWhere((t) => t.id == id);
-                return idx != -1 ? idx : null;
-              }
-              return null;
-            },
-            itemCount: displayTasks.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (context, index) {
-              final task = displayTasks[index];
-              final isOverdue = task.isOverdueAt(now) && !task.isDone;
+          child: AppEntrance(
+            key: PageStorageKey(activeTab),
+            card: false,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              findItemIndexCallback: (Key key) {
+                if (key is ValueKey<String>) {
+                  final id = key.value;
+                  final idx = displayTasks.indexWhere((t) => t.id == id);
+                  return idx != -1 ? idx : null;
+                }
+                return null;
+              },
+              itemCount: displayTasks.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                final task = displayTasks[index];
+                final isOverdue = task.isOverdueAt(now) && !task.isDone;
 
-              return RepaintBoundary(
-                key: ValueKey<String>(task.id),
-                child: InkWell(
-                  onTap: () => onTaskClick(task),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: isOverdue
-                          ? Colors.red.withValues(alpha: 0.05)
-                          : Colors.white.withValues(alpha: 0.02),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
+                return RepaintBoundary(
+                  key: ValueKey<String>(task.id),
+                  child: InkWell(
+                    onTap: () => onTaskClick(task),
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
                         color: isOverdue
-                            ? Colors.red.withValues(alpha: 0.2)
-                            : Colors.white.withValues(alpha: 0.05),
+                            ? Colors.red.withValues(alpha: 0.05)
+                            : Colors.white.withValues(alpha: 0.02),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: isOverdue
+                              ? Colors.red.withValues(alpha: 0.2)
+                              : Colors.white.withValues(alpha: 0.05),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: activeTab == 'active'
+                                  ? Theme.of(context).colorScheme.secondary
+                                  : emeraldAccent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  task.title,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    decoration: task.isDone
+                                        ? TextDecoration.lineThrough
+                                        : null,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                Text(
+                                  '${task.creatorName ?? "用户"} · ${task.dueDate != null ? dueTimeFormat.format(task.dueDate!) : "无时间"}',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    fontSize: 8,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: activeTab == 'active'
-                                ? Theme.of(context).colorScheme.secondary
-                                : emeraldAccent,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                task.title,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  decoration: task.isDone
-                                      ? TextDecoration.lineThrough
-                                      : null,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                '${task.creatorName ?? "用户"} · ${task.dueDate != null ? dueTimeFormat.format(task.dueDate!) : "无时间"}',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  fontSize: 8,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildTab(String tab, String label, Color activeColor) {
-    bool isSelected = activeTab == tab;
+  Widget _buildTab(
+    BuildContext context,
+    String tab,
+    String label,
+    Color activeColor,
+  ) {
+    final isSelected = activeTab == tab;
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return Expanded(
       child: GestureDetector(
         onTap: () => onTabChanged(tab),
-        child: Container(
+        child: AnimatedContainer(
+          key: ValueKey(reduced),
+          duration: reduced ? Duration.zero : const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: isSelected ? activeColor : Colors.transparent,

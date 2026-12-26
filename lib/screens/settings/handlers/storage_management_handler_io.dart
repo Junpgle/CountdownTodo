@@ -119,18 +119,20 @@ class StorageManagementHandler {
         if (extDir != null) await _deletePackageFilesInDir(extDir);
       }
 
-      try {
-        final tasks = await FlutterDownloader.loadTasks();
-        if (tasks != null) {
-          for (var task in tasks) {
-            await FlutterDownloader.remove(
-              taskId: task.taskId,
-              shouldDeleteContent: true,
-            );
+      if (Platform.isAndroid) {
+        try {
+          final tasks = await FlutterDownloader.loadTasks();
+          if (tasks != null) {
+            for (var task in tasks) {
+              await FlutterDownloader.remove(
+                taskId: task.taskId,
+                shouldDeleteContent: true,
+              );
+            }
           }
+        } catch (e) {
+          debugPrint('清理下载任务失败: $e');
         }
-      } catch (e) {
-        debugPrint('清理下载任务失败: $e');
       }
     } catch (e) {
       debugPrint("深度清理缓存失败: $e");

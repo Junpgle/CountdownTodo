@@ -412,14 +412,17 @@ class _HomeTextConfigPageState extends State<HomeTextConfigPage> {
 
     showAppDialog(
       context: context,
-      builder: (context) => _SalutationSlotEditDialog(
-        slot: slot,
-        textController: textController,
-        onSave: (updatedSlot) {
-          setState(() {
-            _salutationSlots[index] = updatedSlot;
-          });
-        },
+      builder: (context) => AppDialogDisposer(
+        disposables: [textController],
+        child: _SalutationSlotEditDialog(
+          slot: slot,
+          textController: textController,
+          onSave: (updatedSlot) {
+            setState(() {
+              _salutationSlots[index] = updatedSlot;
+            });
+          },
+        ),
       ),
     );
   }
@@ -456,14 +459,17 @@ class _HomeTextConfigPageState extends State<HomeTextConfigPage> {
 
     showAppDialog(
       context: context,
-      builder: (context) => _TimeSlotEditDialog(
-        slot: slot,
-        greetingController: greetingController,
-        onSave: (updatedSlot) {
-          setState(() {
-            _timeSlots[index] = updatedSlot;
-          });
-        },
+      builder: (context) => AppDialogDisposer(
+        disposables: [greetingController],
+        child: _TimeSlotEditDialog(
+          slot: slot,
+          greetingController: greetingController,
+          onSave: (updatedSlot) {
+            setState(() {
+              _timeSlots[index] = updatedSlot;
+            });
+          },
+        ),
       ),
     );
   }
@@ -1337,7 +1343,7 @@ class _SalutationSlotEditDialogState extends State<_SalutationSlotEditDialog> {
         );
       },
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         if (isStart) {
           _startTime = picked;
@@ -1493,7 +1499,7 @@ class _TimeSlotEditDialogState extends State<_TimeSlotEditDialog> {
         );
       },
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         if (isStart) {
           _startTime = picked;

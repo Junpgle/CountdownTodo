@@ -1,5 +1,14 @@
 part of '../personal_timeline_screen.dart';
 
+// The offscreen poster must contain the final chart values on its first frame.
+@visibleForTesting
+const timelinePosterMedia = MediaQueryData(
+  size: Size(1080, 1920),
+  devicePixelRatio: 1,
+  textScaler: TextScaler.noScaling,
+  disableAnimations: true,
+);
+
 extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
   Future<void> _chooseAndExportTimelinePoster() async {
     if (_summary == null || _isExportingPoster) return;
@@ -390,11 +399,7 @@ extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
                   child: Theme(
                     data: theme,
                     child: MediaQuery(
-                      data: const MediaQueryData(
-                        size: Size(1080, 1920),
-                        devicePixelRatio: 1,
-                        textScaler: TextScaler.noScaling,
-                      ),
+                      data: timelinePosterMedia,
                       child: _buildSharePoster(
                         cs,
                         includeMedals: includeMedals,
@@ -420,7 +425,12 @@ extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
       }
 
       final image = await boundary.toImage(pixelRatio: 2);
-      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      final ByteData? bytes;
+      try {
+        bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      } finally {
+        image.dispose();
+      }
       if (bytes == null) {
         throw StateError('PNG 编码失败');
       }
@@ -576,7 +586,7 @@ extension _PersonalTimelinePosterExt on _PersonalTimelineScreenState {
   }
 
   Widget _buildWebsiteQr(ColorScheme cs) {
-    const siteUrl = 'https://countdowntodo.junpgle.me/';
+    const siteUrl = 'https://countdowntodo.junpgle.dev/';
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(

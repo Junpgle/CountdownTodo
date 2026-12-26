@@ -753,10 +753,13 @@ extension _HabitDetailSections on _HabitDetailScreenState {
                 height: 8,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
+                  child: AppAnimatedBar(
                     value: summary.rate30.clamp(0.0, 1.0),
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation(colorScheme.tertiary),
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      value: animatedValue,
+                      backgroundColor: colorScheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation(colorScheme.tertiary),
+                    ),
                   ),
                 ),
               ),
@@ -826,10 +829,13 @@ extension _HabitDetailSections on _HabitDetailScreenState {
                 height: 8,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
+                  child: AppAnimatedBar(
                     value: summary.rate30.clamp(0.0, 1.0),
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation(colorScheme.tertiary),
+                    builder: (animatedValue) => LinearProgressIndicator(
+                      value: animatedValue,
+                      backgroundColor: colorScheme.surfaceContainerHighest,
+                      valueColor: AlwaysStoppedAnimation(colorScheme.tertiary),
+                    ),
                   ),
                 ),
               ),

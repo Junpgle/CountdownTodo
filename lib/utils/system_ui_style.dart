@@ -61,7 +61,7 @@ class AppSystemUiRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!AppPlatform.isAndroid) return child;
+    if (!AppPlatform.isAndroid && !AppPlatform.isIOS) return child;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: AppSystemUiStyle.forBrightness(backgroundBrightness),

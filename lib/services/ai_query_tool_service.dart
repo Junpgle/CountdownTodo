@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import '../course_import/course_schedule_semantics.dart';
 import '../features/finance/models/finance_models.dart';
 import '../features/finance/services/finance_repository.dart';
+import '../models.dart';
 import '../models/chat_message.dart';
 import '../utils/calendar_date_math.dart';
 import 'ai_chat_service.dart';
@@ -32,6 +34,9 @@ typedef AiFinanceBalanceTransactionLoader =
     });
 typedef AiFinanceLoanRepaymentLoader =
     Future<List<FinanceLoanInstallment>> Function();
+typedef AiCourseSemesterLoader =
+    Future<({List<SemesterInfo> semesters, String activeSemesterId})>
+    Function();
 
 /// Read-only entry points. The model selects the domain and filters; no user
 /// text or keyword routing is used to decide which business records to load.
@@ -47,6 +52,8 @@ class AiQueryToolService {
     Future<List<FinanceBudget>> Function()? loadBudgets,
     AiFinanceBalanceTransactionLoader? loadBalanceTransactions,
     AiFinanceLoanRepaymentLoader? loadPaidLoanInstallments,
+    this.loadCourseSemesters,
+    this.loadActiveFocus,
     Future<Map<String, dynamic>> Function({required bool includeLocation})?
     loadDeviceContext,
     DateTime Function()? now,
@@ -91,6 +98,8 @@ class AiQueryToolService {
   final Future<List<FinanceCategory>> Function() loadCategories;
   final Future<List<FinancePaymentMethod>> Function() loadPaymentMethods;
   final Future<List<FinanceBudget>> Function() loadBudgets;
+  final AiCourseSemesterLoader? loadCourseSemesters;
+  final Future<Map<String, dynamic>> Function()? loadActiveFocus;
   late final Future<Map<String, dynamic>> Function({
     required bool includeLocation,
   })
@@ -112,6 +121,7 @@ class AiQueryToolService {
     'time_logs',
     'pomodoro_records',
     'pomodoro_tags',
+    'active_focus',
     'countdowns',
     'teams',
     'conflicts',
@@ -188,7 +198,7 @@ class AiQueryToolService {
     ),
     _tool(
       'query_app_data',
-      '通常只查询与问题相关的一个业务域；统计用summary，不读取明细；列表默认10条简要字段，详情用真实id和detail。日期按业务日期筛选；无日期待办仅在不指定日期时返回。计划、日程、课程和倒计时按业务时间升序；待办按截止日期升序，未设置截止日期的排最后；时间日志按与范围重叠查询，专注按开始时间倒序。time_logs是用户手动记录的时间段，pomodoro_records是番茄钟会话，两者是独立数据源。用户泛指专注记录或学习时长且未限定来源时，应分别查询这两个域并标明来源；用户要求综合时长时同时给出来源拆分和合计。屏幕时间screen_time必须提供明确日期范围，数据来自已保存的应用/设备历史；summary按实际记录汇总总时长、每日时长及应用设备分布。多设备总时长是设备记录求和；未返回记录表示没有可读取的已保存记录，不代表实际使用为零。专注总时长summary只返回整个范围的合计；要核验逐日专注趋势，必须用list读取每条记录并按start_time分组，只汇总实际返回的记录；查询已完成番茄钟会话时带record_status=completed，结果has_more=true时才按next_offset继续。完整数量与分页分开，不得把第一页当作全部数据，也不得根据summary编造每日数值。',
+      '通常只查询与问题相关的一个业务域；统计用summary，不读取明细；列表默认10条简要字段，详情用真实id和detail。日期按业务日期筛选；无日期待办仅在不指定日期时返回。查询当前正在进行的专注（正在专注什么、已持续多久、是否暂停、剩余时间）用active_focus。课程默认仅查询当前学期（如需历史或全部学期请传semester）；计划、日程、课程和倒计时按业务时间升序；待办按截止日期升序，未设置截止日期的排最后；时间日志按与范围重叠查询，专注按开始时间倒序。time_logs是用户手动记录的时间段，pomodoro_records是番茄钟会话，两者是独立数据源。用户泛指专注记录或学习时长且未限定来源时，应分别查询这两个域并标明来源；用户要求综合时长时同时给出来源拆分和合计。屏幕时间screen_time必须提供明确日期范围，数据来自已保存的应用/设备历史；summary按实际记录汇总总时长、每日时长及应用设备分布。多设备总时长是设备记录求和；未返回记录表示没有可读取的已保存记录，不代表实际使用为零。专注总时长summary只返回整个范围的合计；要核验逐日专注趋势，必须用list读取每条记录并按start_time分组，只汇总实际返回的记录；查询已完成番茄钟会话时带record_status=completed，结果has_more=true时才按next_offset继续。完整数量与分页分开，不得把第一页当作全部数据，也不得根据summary编造每日数值。',
       {
         'domain': {
           'type': 'string',
@@ -205,6 +215,10 @@ class AiQueryToolService {
         'group_id': {
           'type': 'string',
           'description': '仅待办：按真实分类ID筛选，避免查出全部分类的任务。',
+        },
+        'semester': {
+          'type': 'string',
+          'description': '仅课程(courses)使用：按学期ID或名称筛选，默认仅查当前学期；传all查全部学期。',
         },
         'date_status': {
           'type': 'string',
@@ -810,6 +824,9 @@ query_*自动执行只读查询；propose_*只生成待确认操作草案，不�
         (args.containsKey('group_id') || args.containsKey('date_status'))) {
       throw const FormatException('group_id和date_status仅适用于待办');
     }
+    if (domain != 'courses' && args.containsKey('semester')) {
+      throw const FormatException('semester仅适用于课程');
+    }
     if (args.containsKey('record_status') &&
         !{
           'plan_blocks',
@@ -842,10 +859,29 @@ query_*自动执行只读查询；propose_*只生成待确认操作草案，不�
         {
           'todo_groups',
           'pomodoro_tags',
+          'active_focus',
           'teams',
           'conflicts',
         }.contains(domain)) {
       throw const FormatException('该数据域不支持日期筛选');
+    }
+    if (domain == 'active_focus') {
+      final snapshot =
+          await loadActiveFocus?.call() ??
+          const {'active': false, 'status': 'idle'};
+      final isActive = snapshot['active'] == true;
+      return {
+        'domain': 'active_focus',
+        'view': view,
+        'filters': args,
+        'active_focus': snapshot,
+        'summary': {
+          'active': isActive,
+          'elapsed_seconds': snapshot['elapsed_seconds'] ?? 0,
+        },
+        'total_count': isActive ? 1 : 0,
+        if (view != 'summary') ...page(isActive ? [snapshot] : const [], args),
+      };
     }
     final loadedRows = domain == 'screen_time'
         ? await loadScreenTimeData(range!.$1, range.$2)
@@ -853,6 +889,16 @@ query_*自动执行只读查询；propose_*只生成待确认操作草案，不�
     var rows = loadedRows
         .where((row) => row['is_deleted'] != 1 && row['is_deleted'] != true)
         .toList();
+    Map<String, dynamic>? courseSemesterContext;
+    if (domain == 'courses' && loadCourseSemesters != null) {
+      final filtered = await _filterCoursesBySemester(
+        rows,
+        args: args,
+        range: range,
+      );
+      rows = filtered.rows;
+      courseSemesterContext = filtered.semesterContext;
+    }
     if (args['id'] != null) {
       rows = rows
           .where((row) => (row['id'] ?? row['uuid'])?.toString() == args['id'])
@@ -913,10 +959,15 @@ query_*自动执行只读查询；propose_*只生成待确认操作草案，不�
           (row) => row['duration_in_range_seconds'] ?? row['duration_seconds'],
         )
         .whereType<num>();
+    final activeFocus = domain == 'pomodoro_records' && loadActiveFocus != null
+        ? await loadActiveFocus!()
+        : null;
     return {
       'domain': domain,
       'view': view,
       'filters': args,
+      'semester_context': ?courseSemesterContext,
+      'active_focus': ?activeFocus,
       'summary': {
         'count': rows.length,
         if (domain == 'todos')
@@ -955,6 +1006,240 @@ query_*自动执行只读查询；propose_*只生成待确认操作草案，不�
       if (view != 'summary')
         ...page(_briefRows(rows, detail: view == 'detail'), args),
     };
+  }
+
+  Future<
+    ({List<Map<String, dynamic>> rows, Map<String, dynamic>? semesterContext})
+  >
+  _filterCoursesBySemester(
+    List<Map<String, dynamic>> rows, {
+    required Map<String, dynamic> args,
+    required (DateTime, DateTime)? range,
+  }) async {
+    final (:semesters, :activeSemesterId) = await loadCourseSemesters!();
+    final canonicalActiveId = CourseScheduleSemantics.canonicalSemesterId(
+      activeSemesterId,
+    );
+    String rowSemesterId(Map<String, dynamic> row) =>
+        CourseScheduleSemantics.canonicalSemesterId(
+          (row['semester_id'] ?? row['semesterId'] ?? row['semester'])
+              ?.toString(),
+        );
+
+    final distinctCourseSemesters = <String>{
+      for (final row in rows) rowSemesterId(row),
+    };
+    var effectiveSemesters = semesters;
+    if (semesters.length == 1 &&
+        CourseScheduleSemantics.canonicalSemesterId(semesters.single.id) ==
+            'default' &&
+        !distinctCourseSemesters.contains('default') &&
+        distinctCourseSemesters.length == 1) {
+      final onlyId = distinctCourseSemesters.single;
+      final sole = semesters.single;
+      effectiveSemesters = [
+        SemesterInfo(
+          id: onlyId,
+          name: sole.name,
+          startDate: sole.startDate,
+          endDate: sole.endDate,
+          isCurrent: sole.isCurrent,
+        ),
+      ];
+    }
+
+    final semesterById = <String, SemesterInfo>{
+      for (final sem in effectiveSemesters)
+        CourseScheduleSemantics.canonicalSemesterId(sem.id): sem,
+    };
+    final today = CalendarDateMath.dateOnly(now());
+    final currentSemester = _resolveCurrentSemester(
+      effectiveSemesters,
+      activeSemesterId: canonicalActiveId,
+      today: today,
+    );
+    final requestedSemester = args['semester']?.toString().trim() ?? '';
+
+    Set<String>? allowedSemesterIds;
+    if (args['id'] == null) {
+      if (requestedSemester.isNotEmpty) {
+        if (requestedSemester.toLowerCase() != 'all') {
+          final canonicalRequested =
+              CourseScheduleSemantics.canonicalSemesterId(requestedSemester);
+          allowedSemesterIds = {
+            canonicalRequested,
+            for (final sem in effectiveSemesters)
+              if (CourseScheduleSemantics.canonicalSemesterId(sem.id) ==
+                      canonicalRequested ||
+                  sem.name == requestedSemester)
+                CourseScheduleSemantics.canonicalSemesterId(sem.id),
+          };
+        }
+      } else if (range != null) {
+        if (currentSemester != null) {
+          final currentId = CourseScheduleSemantics.canonicalSemesterId(
+            currentSemester.id,
+          );
+          final curStart = CalendarDateMath.dateOnly(currentSemester.startDate);
+          final endInclusive = CalendarDateMath.dateOnly(
+            range.$2.subtract(const Duration(days: 1)),
+          );
+          final curMatchesRange =
+              _semesterOverlapsRange(currentSemester, range) ||
+              (currentSemester.endDate == null &&
+                  !endInclusive.isBefore(curStart));
+          if (curMatchesRange) {
+            allowedSemesterIds = {currentId};
+          } else {
+            final overlappingOthers = effectiveSemesters
+                .where(
+                  (sem) =>
+                      CourseScheduleSemantics.canonicalSemesterId(sem.id) !=
+                          currentId &&
+                      _semesterOverlapsRange(sem, range),
+                )
+                .map(
+                  (sem) => CourseScheduleSemantics.canonicalSemesterId(sem.id),
+                )
+                .toSet();
+            allowedSemesterIds = overlappingOthers.isNotEmpty
+                ? overlappingOthers
+                : {currentId};
+          }
+        }
+      } else if (currentSemester != null) {
+        allowedSemesterIds = {
+          CourseScheduleSemantics.canonicalSemesterId(currentSemester.id),
+        };
+      } else if (distinctCourseSemesters.length > 1) {
+        allowedSemesterIds = {
+          if (canonicalActiveId != 'default' &&
+              distinctCourseSemesters.contains(canonicalActiveId))
+            canonicalActiveId
+          else
+            _pickLatestCourseSemester(rows, rowSemesterId),
+        };
+      }
+    }
+
+    final filteredRows = <Map<String, dynamic>>[
+      for (final row in rows)
+        if (allowedSemesterIds == null ||
+            allowedSemesterIds.contains(rowSemesterId(row)))
+          {
+            ...row,
+            if (semesterById[rowSemesterId(row)] case final sem?)
+              'semester_name': sem.name,
+          },
+    ];
+
+    final semesterContext =
+        (effectiveSemesters.isNotEmpty || distinctCourseSemesters.isNotEmpty)
+        ? <String, dynamic>{
+            'active_semester': currentSemester == null
+                ? null
+                : {
+                    'id': CourseScheduleSemantics.canonicalSemesterId(
+                      currentSemester.id,
+                    ),
+                    'name': currentSemester.name,
+                  },
+            'filtered_semesters': allowedSemesterIds == null
+                ? 'all'
+                : allowedSemesterIds.toList(growable: false),
+            'available_semesters': [
+              for (final sem in effectiveSemesters)
+                {
+                  'id': CourseScheduleSemantics.canonicalSemesterId(sem.id),
+                  'name': sem.name,
+                  'start_date': AppTimeFormats.date(sem.startDate),
+                  'end_date': sem.endDate == null
+                      ? null
+                      : AppTimeFormats.date(sem.endDate!),
+                  'is_current': sem.isCurrent,
+                },
+            ],
+          }
+        : null;
+
+    return (rows: filteredRows, semesterContext: semesterContext);
+  }
+
+  static (DateTime, DateTime) _semesterBounds(SemesterInfo semester) {
+    final start = CalendarDateMath.dateOnly(semester.startDate);
+    final end = semester.endDate == null
+        ? start.add(const Duration(days: 120))
+        : CalendarDateMath.dateOnly(semester.endDate!);
+    return (start, end);
+  }
+
+  static bool _semesterOverlapsRange(
+    SemesterInfo semester,
+    (DateTime, DateTime) range,
+  ) {
+    final (semStart, semEnd) = _semesterBounds(semester);
+    final rangeStart = CalendarDateMath.dateOnly(range.$1);
+    final rangeEndExclusive = CalendarDateMath.dateOnly(range.$2);
+    return semStart.isBefore(rangeEndExclusive) && !semEnd.isBefore(rangeStart);
+  }
+
+  static SemesterInfo? _resolveCurrentSemester(
+    List<SemesterInfo> semesters, {
+    required String activeSemesterId,
+    required DateTime today,
+  }) {
+    if (semesters.isEmpty) return null;
+    for (final sem in semesters) {
+      if (sem.isCurrent &&
+          CourseScheduleSemantics.canonicalSemesterId(sem.id) ==
+              activeSemesterId) {
+        return sem;
+      }
+    }
+    for (final sem in semesters) {
+      if (sem.isCurrent) return sem;
+    }
+    for (final sem in semesters) {
+      if (CourseScheduleSemantics.canonicalSemesterId(sem.id) ==
+          activeSemesterId) {
+        return sem;
+      }
+    }
+    SemesterInfo pickLatest(Iterable<SemesterInfo> items) => items.reduce(
+      (best, cur) => !cur.startDate.isBefore(best.startDate) ? cur : best,
+    );
+    final covering = semesters.where((sem) {
+      final (start, end) = _semesterBounds(sem);
+      return !today.isBefore(start) && !today.isAfter(end);
+    }).toList();
+    if (covering.isNotEmpty) return pickLatest(covering);
+    return pickLatest(semesters);
+  }
+
+  static String _pickLatestCourseSemester(
+    List<Map<String, dynamic>> rows,
+    String Function(Map<String, dynamic>) rowSemesterId,
+  ) {
+    final latestBySem = <String, String>{};
+    for (final row in rows) {
+      final semId = rowSemesterId(row);
+      final dateStr =
+          (row['date'] ?? row['start_time'])?.toString().trim() ?? '';
+      final prev = latestBySem[semId];
+      if (prev == null || dateStr.compareTo(prev) > 0) {
+        latestBySem[semId] = dateStr;
+      }
+    }
+    var bestSem = 'default';
+    var bestDate = '';
+    for (final entry in latestBySem.entries) {
+      if (bestSem == 'default' && bestDate.isEmpty ||
+          entry.value.compareTo(bestDate) > 0) {
+        bestSem = entry.key;
+        bestDate = entry.value;
+      }
+    }
+    return bestSem;
   }
 
   static bool _matchesRange(

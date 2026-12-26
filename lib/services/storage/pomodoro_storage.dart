@@ -81,6 +81,95 @@ class PomodoroStorage {
     if (sync) requestSync(username);
   }
 
+  static Future<void> _ensureTimeLogsMigrated(
+    String username,
+    SharedPreferences prefs,
+    Database db, {
+    required TimeLogMigrationSaver saveMigratedTimeLogs,
+  }) async {
+    final String migrationKey = "migrated_timelogs_$username";
+    final bool migrated = prefs.getBool(migrationKey) ?? false;
+    final scopedLegacyKey = "${_timeLogsKey}_$username";
+
+    if (!migrated) {
+      List<String> legacyJsonList = prefs.getStringList(scopedLegacyKey) ?? [];
+      if (legacyJsonList.isEmpty && username.isNotEmpty) {
+        legacyJsonList = prefs.getStringList(_timeLogsKey) ?? [];
+      }
+
+      if (legacyJsonList.isNotEmpty) {
+        final legacyItems = <TimeLogItem>[];
+        for (var e in legacyJsonList) {
+          try {
+            legacyItems.add(TimeLogItem.fromJson(jsonDecode(e)));
+          } catch (_) {}
+        }
+        await saveMigratedTimeLogs(username, legacyItems, sync: false);
+        if (prefs.containsKey(scopedLegacyKey)) {
+          await prefs.remove(scopedLegacyKey);
+        }
+        if (prefs.containsKey(_timeLogsKey)) {
+          await prefs.remove(_timeLogsKey);
+        }
+      }
+      await prefs.setBool(migrationKey, true);
+    } else if (prefs.containsKey(scopedLegacyKey)) {
+      final existingRows = await db.rawQuery('SELECT 1 FROM time_logs LIMIT 1');
+      final hasSqlRows = existingRows.isNotEmpty;
+      final legacyJsonList = prefs.getStringList(scopedLegacyKey) ?? [];
+      if (!hasSqlRows && legacyJsonList.isNotEmpty) {
+        final legacyItems = <TimeLogItem>[];
+        for (final e in legacyJsonList) {
+          try {
+            legacyItems.add(TimeLogItem.fromJson(jsonDecode(e)));
+          } catch (_) {}
+        }
+        if (legacyItems.isNotEmpty) {
+          await saveMigratedTimeLogs(username, legacyItems, sync: false);
+        }
+      }
+    }
+  }
+
+  static Future<bool> deleteTimeLog(
+    String username,
+    String uuid, {
+    bool sync = true,
+    required void Function(String username) requestSync,
+    required TimeLogMigrationSaver saveMigratedTimeLogs,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final db = await DatabaseHelper.instance.databaseForUser(username);
+    await _ensureTimeLogsMigrated(
+      username,
+      prefs,
+      db,
+      saveMigratedTimeLogs: saveMigratedTimeLogs,
+    );
+
+    final rows = await db.query(
+      'time_logs',
+      columns: ['uuid', 'version', 'is_deleted'],
+      where: 'uuid = ? AND (is_deleted = 0 OR is_deleted IS NULL)',
+      whereArgs: [uuid],
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+
+    final currentVersion = _parseNullableInt(rows.first['version']) ?? 1;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final updated = await db.update(
+      'time_logs',
+      {'is_deleted': 1, 'version': currentVersion + 1, 'updated_at': now},
+      where: 'uuid = ? AND (is_deleted = 0 OR is_deleted IS NULL)',
+      whereArgs: [uuid],
+    );
+    if (updated == 0) return false;
+
+    if (sync) requestSync(username);
+    return true;
+  }
+
   static Future<List<TimeLogItem>> getTimeLogs(
     String username, {
     int? limit,
@@ -93,54 +182,12 @@ class PomodoroStorage {
 
     try {
       final db = await dbHelper.databaseForUser(username);
-      final String migrationKey = "migrated_timelogs_$username";
-      final bool migrated = prefs.getBool(migrationKey) ?? false;
-      final scopedLegacyKey = "${_timeLogsKey}_$username";
-
-      if (!migrated) {
-        List<String> legacyJsonList =
-            prefs.getStringList(scopedLegacyKey) ?? [];
-        if (legacyJsonList.isEmpty && username.isNotEmpty) {
-          legacyJsonList = prefs.getStringList(_timeLogsKey) ?? [];
-        }
-
-        if (legacyJsonList.isNotEmpty) {
-          //           debugPrint("🚀 发现未迁移专注记录，正在执行迁移...");
-          final legacyItems = <TimeLogItem>[];
-          for (var e in legacyJsonList) {
-            try {
-              legacyItems.add(TimeLogItem.fromJson(jsonDecode(e)));
-            } catch (_) {}
-          }
-          await saveMigratedTimeLogs(username, legacyItems, sync: false);
-          if (prefs.containsKey(scopedLegacyKey)) {
-            await prefs.remove(scopedLegacyKey);
-          }
-          if (prefs.containsKey(_timeLogsKey)) {
-            await prefs.remove(_timeLogsKey);
-          }
-          //           debugPrint("✅ 专注记录迁移完成并已物理清理。");
-        }
-        await prefs.setBool(migrationKey, true);
-      } else if (prefs.containsKey(scopedLegacyKey)) {
-        final existingRows = await db.rawQuery(
-          'SELECT 1 FROM time_logs LIMIT 1',
-        );
-        final hasSqlRows = existingRows.isNotEmpty;
-        final legacyJsonList = prefs.getStringList(scopedLegacyKey) ?? [];
-        if (!hasSqlRows && legacyJsonList.isNotEmpty) {
-          final legacyItems = <TimeLogItem>[];
-          for (final e in legacyJsonList) {
-            try {
-              legacyItems.add(TimeLogItem.fromJson(jsonDecode(e)));
-            } catch (_) {}
-          }
-          if (legacyItems.isNotEmpty) {
-            await saveMigratedTimeLogs(username, legacyItems, sync: false);
-            //             debugPrint("✅ 专注记录从 Prefs 修复回 SQL: ${legacyItems.length} 条");
-          }
-        }
-      }
+      await _ensureTimeLogsMigrated(
+        username,
+        prefs,
+        db,
+        saveMigratedTimeLogs: saveMigratedTimeLogs,
+      );
       final timeConditions = <String>[];
       final timeArgs = <Object?>[];
       if (from != null) {

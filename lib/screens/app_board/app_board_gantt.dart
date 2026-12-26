@@ -62,6 +62,7 @@ class _GanttTaskLayoutInput {
 
 class _GanttLayout {
   const _GanttLayout({
+    required this.revealTrigger,
     required this.minDate,
     required this.totalDays,
     required this.startDates,
@@ -69,11 +70,36 @@ class _GanttLayout {
     required this.completedRows,
   });
 
+  final int revealTrigger;
   final DateTime minDate;
   final int totalDays;
   final Map<TodoItem, DateTime> startDates;
   final List<List<TodoItem>> activeRows;
   final List<List<TodoItem>> completedRows;
+}
+
+/// Reveal only the visible part of the timeline, even for multi-year tasks.
+class _GanttClipper extends CustomClipper<Rect> {
+  _GanttClipper(this.progress, this.offset, this.viewportWidth)
+    : super(reclip: progress);
+
+  final Animation<double> progress;
+  final ValueNotifier<double> offset;
+  final double viewportWidth;
+
+  @override
+  Rect getClip(Size size) {
+    final t = progress.value;
+    if (t >= 1) return Offset.zero & size;
+    final right = offset.value + math.min(size.width, viewportWidth) * t;
+    return Rect.fromLTWH(0, 0, right.clamp(0.0, size.width), size.height);
+  }
+
+  @override
+  bool shouldReclip(_GanttClipper oldClipper) =>
+      oldClipper.progress != progress ||
+      oldClipper.offset != offset ||
+      oldClipper.viewportWidth != viewportWidth;
 }
 
 class _GanttDayGridPainter extends CustomPainter {
@@ -131,9 +157,13 @@ class GanttChart extends StatefulWidget {
 }
 
 class _GanttChartState extends State<GanttChart> {
-  final ScrollController _scrollController = ScrollController();
+  late final _scrollController = ScrollController(
+    keepScrollOffset: false,
+    onAttach: (position) =>
+        position.correctBy(_horizontalOffset.value - position.pixels),
+  );
   final ValueNotifier<double> _horizontalOffset = ValueNotifier<double>(0);
-  bool _hasScrolledToToday = false;
+  ({DateTime start, double dayWidth, double viewport, int days})? _axis;
   List<TodoItem>? _layoutTodoSource;
   List<_GanttTaskLayoutInput>? _layoutInputs;
   DateTime? _layoutToday;
@@ -144,15 +174,6 @@ class _GanttChartState extends State<GanttChart> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleHorizontalScroll);
-  }
-
-  @override
-  void didUpdateWidget(covariant GanttChart oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.dayWidth != widget.dayWidth ||
-        oldWidget.todos.length != widget.todos.length) {
-      _hasScrolledToToday = false;
-    }
   }
 
   @override
@@ -168,25 +189,30 @@ class _GanttChartState extends State<GanttChart> {
     _horizontalOffset.value = _scrollController.offset;
   }
 
-  void _scheduleScrollToToday(DateTime minDate, double dayWidth) {
-    if (_hasScrolledToToday) return;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scrollController.hasClients) return;
-      if (!_scrollController.position.hasContentDimensions) return;
-
-      final now = DateTime.now();
-      final today = CalendarDateMath.dateOnly(now);
-      final todayOffset = CalendarDateMath.dayOffset(minDate, today) * dayWidth;
-      final viewportWidth = _scrollController.position.viewportDimension;
-      final targetOffset = todayOffset - (viewportWidth / 2) + (dayWidth / 2);
-      final clampedOffset = targetOffset
-          .clamp(0.0, _scrollController.position.maxScrollExtent)
-          .toDouble();
-
-      _scrollController.jumpTo(clampedOffset);
-      _hasScrolledToToday = true;
-    });
+  // Correct the position during layout, before painting either bars or sticky
+  // labels. A post-frame jump briefly shows the old offset at the new scale.
+  void _alignTimeline(_GanttLayout layout, double dayWidth, double viewport) {
+    if (dayWidth <= 0 || viewport <= 0) return;
+    final axis = (
+      start: layout.minDate,
+      dayWidth: dayWidth,
+      viewport: viewport,
+      days: layout.totalDays,
+    );
+    final previous = _axis;
+    if (previous == axis) return;
+    _axis = axis;
+    final centerDay = previous == null
+        ? CalendarDateMath.daysBetween(axis.start, _layoutToday!) + 0.5
+        : CalendarDateMath.daysBetween(axis.start, previous.start) +
+              (_horizontalOffset.value + previous.viewport / 2) /
+                  previous.dayWidth;
+    final maxOffset = math.max(0.0, axis.days * dayWidth - viewport);
+    final target = (centerDay * dayWidth - viewport / 2).clamp(0.0, maxOffset);
+    if (_scrollController.hasClients) {
+      _scrollController.position.correctBy(target - _scrollController.offset);
+    }
+    _horizontalOffset.value = target;
   }
 
   List<List<TodoItem>> _packTasks(
@@ -273,7 +299,7 @@ class _GanttChartState extends State<GanttChart> {
   DateTime _taskStartDate(TodoItem task) {
     return task.createdAt != 0
         ? DateTime.fromMillisecondsSinceEpoch(task.createdAt)
-        : task.dueDate!.subtract(const Duration(days: 3));
+        : CalendarDateMath.addDays(task.dueDate!, -3);
   }
 
   _GanttLayout _layoutFor(List<TodoItem> todos, DateTime now) {
@@ -322,6 +348,16 @@ class _GanttChartState extends State<GanttChart> {
     maxDate = CalendarDateMath.addDays(CalendarDateMath.dateOnly(maxDate), 7);
     final totalDays = CalendarDateMath.daysBetween(minDate, maxDate);
     final layout = _GanttLayout(
+      revealTrigger: Object.hashAll(
+        layoutInputs.map(
+          (input) => (
+            input.todo.id,
+            input.isDone,
+            input.createdAt,
+            input.dueDateMicros,
+          ),
+        ),
+      ),
       minDate: minDate,
       totalDays: totalDays,
       startDates: startDates,
@@ -491,7 +527,7 @@ class _GanttChartState extends State<GanttChart> {
           6.0,
           math.min(8.0, completedRowHeight * 0.55),
         );
-        _scheduleScrollToToday(minDate, effectiveDayWidth);
+        _alignTimeline(layout, effectiveDayWidth, availableWidth);
         final weekdayFormatter = AppTimeFormats.dateFormatter('E');
 
         return SingleChildScrollView(
@@ -510,10 +546,7 @@ class _GanttChartState extends State<GanttChart> {
                     Row(
                       children: List.generate(totalDays, (index) {
                         final date = CalendarDateMath.addDays(minDate, index);
-                        final isToday =
-                            date.day == now.day &&
-                            date.month == now.month &&
-                            date.year == now.year;
+                        final isToday = AppTimeFormats.isSameDay(date, now);
                         return Container(
                           width: effectiveDayWidth,
                           height: 40,
@@ -524,36 +557,39 @@ class _GanttChartState extends State<GanttChart> {
                               ),
                             ),
                           ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                weekdayFormatter.format(date).toUpperCase(),
-                                style: TextStyle(
-                                  color: isToday
-                                      ? Theme.of(context).colorScheme.primary
-                                      : Colors.white12,
-                                  fontSize: math.max(
-                                    6.0,
-                                    effectiveDayWidth / 5,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  weekdayFormatter.format(date).toUpperCase(),
+                                  style: TextStyle(
+                                    color: isToday
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Colors.white12,
+                                    fontSize: (effectiveDayWidth / 5).clamp(
+                                      6.0,
+                                      11.0,
+                                    ),
+                                    fontWeight: FontWeight.w900,
                                   ),
-                                  fontWeight: FontWeight.w900,
                                 ),
-                              ),
-                              Text(
-                                date.day.toString(),
-                                style: TextStyle(
-                                  color: isToday
-                                      ? Colors.white
-                                      : Colors.white30,
-                                  fontSize: math.max(
-                                    8.0,
-                                    effectiveDayWidth / 4,
+                                Text(
+                                  date.day.toString(),
+                                  style: TextStyle(
+                                    color: isToday
+                                        ? Colors.white
+                                        : Colors.white30,
+                                    fontSize: (effectiveDayWidth / 4).clamp(
+                                      8.0,
+                                      13.0,
+                                    ),
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                  fontWeight: FontWeight.bold,
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         );
                       }),
@@ -590,70 +626,88 @@ class _GanttChartState extends State<GanttChart> {
                   left: 0,
                   right: 0,
                   top: taskTopOffset,
-                  child: Column(
-                    children: [
-                      ...List.generate(activeRows.length, (rowIndex) {
-                        final rowTasks = activeRows[rowIndex];
-                        return Padding(
-                          padding: EdgeInsets.only(
-                            bottom: rowIndex == activeRows.length - 1
-                                ? 0
-                                : activeRowGap,
-                          ),
-                          child: _buildTaskRow(
-                            rowTasks: rowTasks,
-                            startDates: startDates,
-                            minDate: minDate,
-                            effectiveDayWidth: effectiveDayWidth,
-                            rowHeight: activeRowHeight,
-                            taskFontSize: activeFontSize,
-                            isCompleted: false,
-                          ),
-                        );
-                      }),
-                      if (activeRows.isEmpty)
-                        SizedBox(
-                          height: math.max(0.0, activeAreaHeight),
-                          child: const Center(
-                            child: Text(
-                              '暂无未完成日期任务',
-                              style: TextStyle(color: Colors.white24),
-                            ),
-                          ),
-                        ),
-                      if (completedRows.isNotEmpty && activeRows.isNotEmpty)
-                        const SizedBox(height: 10),
-                      if (completedRows.isNotEmpty)
-                        SizedBox(
-                          height: completedHeight,
-                          child: SingleChildScrollView(
-                            physics: const BouncingScrollPhysics(),
-                            child: Column(
-                              children: List.generate(completedRows.length, (
-                                rowIndex,
-                              ) {
-                                final rowTasks = completedRows[rowIndex];
-                                return Padding(
-                                  padding: EdgeInsets.only(
-                                    bottom: rowIndex == completedRows.length - 1
-                                        ? 0
-                                        : 3,
+                  child: AppChartReveal(
+                    trigger: layout.revealTrigger,
+                    builder: (motion) => ClipRect(
+                      clipper: _GanttClipper(
+                        motion,
+                        _horizontalOffset,
+                        availableWidth,
+                      ),
+                      child: RepaintBoundary(
+                        child: Column(
+                          children: [
+                            ...List.generate(activeRows.length, (rowIndex) {
+                              final rowTasks = activeRows[rowIndex];
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: rowIndex == activeRows.length - 1
+                                      ? 0
+                                      : activeRowGap,
+                                ),
+                                child: _buildTaskRow(
+                                  rowTasks: rowTasks,
+                                  startDates: startDates,
+                                  minDate: minDate,
+                                  effectiveDayWidth: effectiveDayWidth,
+                                  rowHeight: activeRowHeight,
+                                  taskFontSize: activeFontSize,
+                                  isCompleted: false,
+                                ),
+                              );
+                            }),
+                            if (activeRows.isEmpty)
+                              SizedBox(
+                                height: math.max(0.0, activeAreaHeight),
+                                child: const Center(
+                                  child: Text(
+                                    '暂无未完成日期任务',
+                                    style: TextStyle(color: Colors.white24),
                                   ),
-                                  child: _buildTaskRow(
-                                    rowTasks: rowTasks,
-                                    startDates: startDates,
-                                    minDate: minDate,
-                                    effectiveDayWidth: effectiveDayWidth,
-                                    rowHeight: completedRowHeight,
-                                    taskFontSize: completedFontSize,
-                                    isCompleted: true,
+                                ),
+                              ),
+                            if (completedRows.isNotEmpty &&
+                                activeRows.isNotEmpty)
+                              const SizedBox(height: 10),
+                            if (completedRows.isNotEmpty)
+                              SizedBox(
+                                height: completedHeight,
+                                child: SingleChildScrollView(
+                                  physics: const BouncingScrollPhysics(),
+                                  child: Column(
+                                    children: List.generate(
+                                      completedRows.length,
+                                      (rowIndex) {
+                                        final rowTasks =
+                                            completedRows[rowIndex];
+                                        return Padding(
+                                          padding: EdgeInsets.only(
+                                            bottom:
+                                                rowIndex ==
+                                                    completedRows.length - 1
+                                                ? 0
+                                                : 3,
+                                          ),
+                                          child: _buildTaskRow(
+                                            rowTasks: rowTasks,
+                                            startDates: startDates,
+                                            minDate: minDate,
+                                            effectiveDayWidth:
+                                                effectiveDayWidth,
+                                            rowHeight: completedRowHeight,
+                                            taskFontSize: completedFontSize,
+                                            isCompleted: true,
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ),
-                                );
-                              }),
-                            ),
-                          ),
+                                ),
+                              ),
+                          ],
                         ),
-                    ],
+                      ),
+                    ),
                   ),
                 ),
               ],

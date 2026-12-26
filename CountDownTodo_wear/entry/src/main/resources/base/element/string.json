@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "待办、倒计时、课表与番茄钟"
+    },
+    {
+      "name": "MainAbility_desc",
+      "value": "待办、倒计时、课表与番茄钟"
+    },
+    {
+      "name": "MainAbility_label",
+      "value": "CountDownTodo Lite"
+    }
+  ]
+}

@@ -20,6 +20,7 @@ String _buildLeanSystemPrompt({
   bool settingsNavigation = true,
   bool memoryEnabled = false,
   String memoryPromptBlock = '',
+  String activeFocusPromptBlock = '',
   DateTime? now,
 }) {
   final nowValue = now ?? DateTime.now();
@@ -60,9 +61,13 @@ $fallbackNowLine所有上下文时间均为本地时间，格式为yyyy-MM-dd HH
       ? '\n\n${AiMemoryService.buildInstructionPrompt(nativeToolCalls: nativeToolCalls)}'
             '${memoryPromptBlock.trim().isNotEmpty ? '\n\n${memoryPromptBlock.trim()}' : ''}'
       : '';
+  final activeFocusBlock = activeFocusPromptBlock.trim().isNotEmpty
+      ? '\n\n${activeFocusPromptBlock.trim()}'
+      : '';
   return '$resolvedBasePrompt\n\n$sharedRules\n\n$_dynamicSuggestionRules\n\n'
       '历史消息中的READ_ONLY_TOOL_HISTORY等上下文块只供参考，不要在回复中复述其标记或JSON。'
       '只有实际输出操作调用或操作块后才能说已生成待确认草案。'
+      '$activeFocusBlock'
       '$memoryBlock'
       '${settingsNavigation ? '\n\n${AiSettingsNavigationService.buildPrompt(nativeToolCalls: nativeToolCalls)}' : ''}';
 }

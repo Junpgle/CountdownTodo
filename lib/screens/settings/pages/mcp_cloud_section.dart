@@ -8,6 +8,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
     'finance': '记账财务（敏感）',
     'screenTime': '屏幕时间（敏感）',
     'teamData': '团队数据（敏感）',
+    'health': '运动健康（WearBar）',
   };
 
   Widget _buildCloudMcpBody(BuildContext context, {required bool isDesktop}) {
@@ -36,93 +37,110 @@ extension _McpCloudSection on _McpIntroductionPageState {
               ),
             ],
           )
-        else ...[
-          AppSettingsSection(
-            title: '云端 MCP Token 管理',
-            trailing: Wrap(
-              spacing: 4,
-              children: [
-                IconButton(
-                  tooltip: '刷新列表',
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
-                  onPressed: _refreshCloudTokens,
-                ),
-                FilledButton.tonalIcon(
-                  onPressed: () => unawaited(_showCreateCloudTokenDialog()),
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('新建 Token'),
-                ),
-              ],
-            ),
-            children: [
-              FutureBuilder<CloudMcpOverview>(
-                future: _cloudOverviewFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return Padding(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '加载失败：${snapshot.error.toString().replaceFirst('Bad state: ', '')}',
-                            style: TextStyle(
-                              color: colorScheme.error,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          TextButton.icon(
-                            onPressed: _refreshCloudTokens,
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
-                            label: const Text('重试'),
-                          ),
-                        ],
-                      ),
-                    );
-                  }
-                  final overview =
-                      snapshot.data ??
-                      const CloudMcpOverview(tokens: <CloudMcpToken>[]);
-                  final tokens = overview.tokens;
-                  final quota = overview.quota;
-                  return Column(
-                    children: [
-                      if (quota != null) ...[
-                        _buildCloudQuotaBanner(context, quota),
-                        const AppSettingsDivider(),
+        else
+          FutureBuilder<CloudMcpOverview>(
+            future: _cloudOverviewFuture,
+            builder: (context, snapshot) {
+              final isWaiting =
+                  snapshot.connectionState == ConnectionState.waiting;
+              final hasError = snapshot.hasError;
+              final overview =
+                  snapshot.data ??
+                  const CloudMcpOverview(tokens: <CloudMcpToken>[]);
+              final tokens = overview.tokens;
+              final quota = overview.quota;
+              final recentLogs = overview.recentLogs;
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  AppSettingsSection(
+                    title: '云端 MCP Token 管理',
+                    trailing: Wrap(
+                      spacing: 4,
+                      children: [
+                        IconButton(
+                          tooltip: '刷新列表',
+                          icon: const Icon(Icons.refresh_rounded, size: 20),
+                          onPressed: _refreshCloudTokens,
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: () =>
+                              unawaited(_showCreateCloudTokenDialog()),
+                          icon: const Icon(Icons.add_rounded, size: 18),
+                          label: const Text('新建 Token'),
+                        ),
                       ],
-                      if (tokens.isEmpty)
+                    ),
+                    children: [
+                      if (isWaiting)
+                        const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (hasError)
                         Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Text(
-                            '还没有云端 MCP Token。点击右上角「新建 Token」，创建后可直接一键复制给 AI 的接入提示词。',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: colorScheme.onSurfaceVariant,
-                              height: 1.5,
-                            ),
+                          padding: const EdgeInsets.all(18),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '加载失败：${snapshot.error.toString().replaceFirst('Bad state: ', '')}',
+                                style: TextStyle(
+                                  color: colorScheme.error,
+                                  fontSize: 13,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextButton.icon(
+                                onPressed: _refreshCloudTokens,
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('重试'),
+                              ),
+                            ],
                           ),
                         )
                       else ...[
-                        for (var i = 0; i < tokens.length; i++) ...[
-                          if (i > 0) const AppSettingsDivider(),
-                          _buildCloudTokenTile(context, tokens[i]),
+                        if (quota != null) ...[
+                          _buildCloudQuotaBanner(context, quota),
+                          const AppSettingsDivider(),
+                        ],
+                        if (tokens.isEmpty)
+                          Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Text(
+                              '还没有云端 MCP Token。点击右上角「新建 Token」，创建后可直接一键复制给 AI 的接入提示词。',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colorScheme.onSurfaceVariant,
+                                height: 1.5,
+                              ),
+                            ),
+                          )
+                        else ...[
+                          for (var i = 0; i < tokens.length; i++) ...[
+                            if (i > 0) const AppSettingsDivider(),
+                            _buildCloudTokenTile(context, tokens[i]),
+                          ],
                         ],
                       ],
                     ],
-                  );
-                },
-              ),
-            ],
+                  ),
+                  if (!hasError) ...[
+                    const SizedBox(height: 8),
+                    _buildCloudRecentLogsSection(
+                      context,
+                      isWaiting: isWaiting,
+                      logs: recentLogs,
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
-        ],
       ],
     );
   }
@@ -179,11 +197,14 @@ extension _McpCloudSection on _McpIntroductionPageState {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
+            child: AppAnimatedBar(
               value: quota.progress,
-              minHeight: 6,
-              backgroundColor: colorScheme.surfaceContainerHighest,
-              color: accentColor,
+              builder: (animatedValue) => LinearProgressIndicator(
+                value: animatedValue,
+                minHeight: 6,
+                backgroundColor: colorScheme.surfaceContainerHighest,
+                color: accentColor,
+              ),
             ),
           ),
           const SizedBox(height: 8),
@@ -262,7 +283,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
           ),
           const SizedBox(height: 8),
           Text(
-            '无需保持桌面端开机，兼容任何支持远程 HTTP MCP 的手机/网页/云端 AI 客户端。访问已同步到云端的待办、分类、日程、规划块、时间日志、番茄钟、习惯、记账、课程与屏幕时间。',
+            '无需保持桌面端开机，兼容任何支持远程 HTTP MCP 的手机/网页/云端 AI 客户端。访问已同步到云端的待办、分类、日程、规划块、时间日志、番茄钟、习惯、记账、课程、屏幕时间与运动健康。',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: colorScheme.onSecondaryContainer,
               height: 1.5,
@@ -361,6 +382,7 @@ extension _McpCloudSection on _McpIntroductionPageState {
       'finance': false,
       'screenTime': false,
       'teamData': false,
+      'health': true,
     };
 
     final confirmed = await showAppDialog<bool>(
@@ -678,5 +700,288 @@ extension _McpCloudSection on _McpIntroductionPageState {
         );
       }
     }
+  }
+
+  Widget _buildCloudRecentLogsSection(
+    BuildContext context, {
+    required bool isWaiting,
+    required List<CloudMcpActivityLog> logs,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return AppSettingsSection(
+      title: '最近云端 MCP 操作记录',
+      trailing: IconButton(
+        tooltip: '刷新记录',
+        icon: const Icon(Icons.refresh_rounded, size: 20),
+        onPressed: _refreshCloudTokens,
+      ),
+      children: [
+        if (isWaiting)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (logs.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(20),
+            child: Text(
+              '暂无云端 MCP 操作记录。外部 AI 通过云端 MCP 读取或操作数据后，这里会自动保留最近 15 条记录。',
+              style: TextStyle(
+                fontSize: 13,
+                color: colorScheme.onSurfaceVariant,
+                height: 1.5,
+              ),
+            ),
+          )
+        else ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.history_rounded,
+                  size: 16,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '仅保留最近 15 次工具调用记录（含读取与写入），点击可查看详情',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const AppSettingsDivider(),
+          for (var i = 0; i < logs.length; i++) ...[
+            if (i > 0) const AppSettingsDivider(),
+            _buildCloudActivityLogTile(context, logs[i]),
+          ],
+        ],
+      ],
+    );
+  }
+
+  (IconData, Color, String) _cloudLogVisualMeta(
+    ColorScheme colorScheme,
+    CloudMcpActivityLog log,
+  ) {
+    if (log.status == 'error') {
+      return (Icons.error_outline_rounded, colorScheme.error, '失败');
+    }
+    return switch (log.actionType) {
+      'read' => (Icons.visibility_outlined, colorScheme.primary, '读取'),
+      'write' => (Icons.edit_outlined, colorScheme.secondary, '写入'),
+      'delete' => (Icons.delete_outline_rounded, colorScheme.error, '删除'),
+      'preview' => (Icons.fact_check_outlined, colorScheme.tertiary, '待确认'),
+      'status' => (Icons.monitor_heart_outlined, colorScheme.outline, '状态'),
+      _ => (Icons.code_rounded, colorScheme.secondary, '操作'),
+    };
+  }
+
+  Widget _buildCloudActivityLogTile(
+    BuildContext context,
+    CloudMcpActivityLog log,
+  ) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final (icon, iconColor, actionLabel) = _cloudLogVisualMeta(
+      colorScheme,
+      log,
+    );
+    final timeText = log.createdAt > 0
+        ? AppTimeFormats.compactDateTime(
+            DateTime.fromMillisecondsSinceEpoch(log.createdAt),
+          )
+        : '';
+    final subtitleParts = <String>[
+      actionLabel,
+      if (log.resultSummary != null && log.resultSummary!.isNotEmpty)
+        log.resultSummary!,
+      log.tokenName,
+      if (timeText.isNotEmpty) timeText,
+    ];
+
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      leading: Icon(icon, color: iconColor, size: 22),
+      title: Text(
+        log.summary,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Text(
+          subtitleParts.join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+        ),
+      ),
+      trailing: Icon(
+        Icons.chevron_right_rounded,
+        size: 18,
+        color: colorScheme.onSurfaceVariant,
+      ),
+      onTap: () => unawaited(_showCloudActivityLogDetailDialog(log)),
+    );
+  }
+
+  Future<void> _showCloudActivityLogDetailDialog(
+    CloudMcpActivityLog log,
+  ) async {
+    final colorScheme = Theme.of(context).colorScheme;
+    final (_, statusColor, actionLabel) = _cloudLogVisualMeta(colorScheme, log);
+    final timeText = log.createdAt > 0
+        ? AppTimeFormats.fullDateTime(
+            DateTime.fromMillisecondsSinceEpoch(log.createdAt),
+          )
+        : '未知';
+    final statusText = switch (log.status) {
+      'error' => '执行失败',
+      'preview' => '等待二次确认',
+      _ => '成功',
+    };
+    final tokenLabel = log.tokenPrefix != null && log.tokenPrefix!.isNotEmpty
+        ? '${log.tokenName} (${log.tokenPrefix}…)'
+        : log.tokenName;
+    final formattedParams = log.params.isEmpty
+        ? null
+        : const JsonEncoder.withIndent('  ').convert(log.params);
+
+    await showAppDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Expanded(
+              child: Text(
+                '云端 MCP 操作详情',
+                style: Theme.of(ctx).textTheme.titleMedium,
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$actionLabel · $statusText',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: statusColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: 460,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildLogDetailRow(ctx, '操作摘要', log.summary),
+                if (log.resultSummary != null && log.resultSummary!.isNotEmpty)
+                  _buildLogDetailRow(ctx, '返回结果', log.resultSummary!),
+                _buildLogDetailRow(ctx, '调用工具', log.toolName, monospace: true),
+                if (log.targetDomain != null && log.targetDomain!.isNotEmpty)
+                  _buildLogDetailRow(
+                    ctx,
+                    '业务域',
+                    log.targetDomain!,
+                    monospace: true,
+                  ),
+                _buildLogDetailRow(ctx, '使用 Token', tokenLabel),
+                _buildLogDetailRow(
+                  ctx,
+                  '执行时间',
+                  '$timeText（耗时 ${log.durationMs} ms）',
+                ),
+                if (formattedParams != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '请求参数',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: SelectableText(
+                      formattedParams,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLogDetailRow(
+    BuildContext context,
+    String label,
+    String value, {
+    bool monospace = false,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 76,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Expanded(
+            child: SelectableText(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontFamily: monospace ? 'monospace' : null,
+                color: colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

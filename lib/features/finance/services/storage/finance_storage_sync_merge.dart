@@ -6,19 +6,26 @@ part of '../finance_storage.dart';
 /// child appears first in a backup or sync response.
 Future<Set<String>> _invalidCategoryHierarchyUuids(
   DatabaseExecutor db,
-  Iterable<FinanceCategory> candidates,
-) async {
+  Iterable<FinanceCategory> candidates, {
+  Map<String, FinanceCategory>? existingByUuid,
+}) async {
   final candidateByUuid = <String, FinanceCategory>{
     for (final item in candidates)
       if (!item.isSystem && !_isSystemUuid(item.uuid)) item.uuid: item,
   };
   if (candidateByUuid.isEmpty) return <String>{};
 
-  final rows = await db.query('finance_categories');
-  final currentByUuid = <String, FinanceCategory>{
-    for (final row in rows)
-      FinanceCategory.fromMap(row).uuid: FinanceCategory.fromMap(row),
-  };
+  final Map<String, FinanceCategory> currentByUuid;
+  if (existingByUuid != null) {
+    currentByUuid = existingByUuid;
+  } else {
+    final rows = await db.query('finance_categories');
+    currentByUuid = <String, FinanceCategory>{};
+    for (final row in rows) {
+      final category = FinanceCategory.fromMap(row);
+      currentByUuid[category.uuid] = category;
+    }
+  }
   final structuralCandidates = <String>{};
   for (final entry in candidateByUuid.entries) {
     final current = currentByUuid[entry.key];
@@ -125,6 +132,38 @@ Future<Set<String>> _invalidCategoryHierarchyUuids(
   return rejected;
 }
 
+const int _syncMergeInChunkSize = 400;
+
+Future<Map<String, Map<String, Object?>>> _loadExistingRowsByUuid(
+  DatabaseExecutor db,
+  String table,
+  Iterable<String> uuids,
+) async {
+  final unique = uuids.toSet().toList(growable: false);
+  final result = <String, Map<String, Object?>>{};
+  for (
+    var offset = 0;
+    offset < unique.length;
+    offset += _syncMergeInChunkSize
+  ) {
+    final end = offset + _syncMergeInChunkSize < unique.length
+        ? offset + _syncMergeInChunkSize
+        : unique.length;
+    final chunk = unique.sublist(offset, end);
+    final placeholders = List.filled(chunk.length, '?').join(',');
+    final rows = await db.query(
+      table,
+      where: 'uuid IN ($placeholders)',
+      whereArgs: chunk,
+    );
+    for (final row in rows) {
+      final uuid = row['uuid'] as String?;
+      if (uuid != null) result[uuid] = row;
+    }
+  }
+  return result;
+}
+
 String? _normalizeCategoryParentUuid(String? value) =>
     AppTextUtils.trimToNull(value);
 
@@ -133,14 +172,22 @@ Future<int> _mergeCategories(
   List<FinanceCategory> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
+
+  final existingRows = await db.query('finance_categories');
+  final existingByUuid = <String, FinanceCategory>{};
+  for (final row in existingRows) {
+    final category = FinanceCategory.fromMap(row);
+    existingByUuid[category.uuid] = category;
+  }
+
   final hierarchyCandidates = <FinanceCategory>[];
   for (final item in items.where((item) => !item.isSystem)) {
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing == null) {
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
       hierarchyCandidates.add(item);
       continue;
     }
-    final current = FinanceCategory.fromMap(existing);
     if (forceRemoteKeys.contains('categories:${item.uuid}') ||
         _isIncomingWinner(
           item.updatedAt,
@@ -154,20 +201,23 @@ Future<int> _mergeCategories(
   final invalidCategoryUuids = await _invalidCategoryHierarchyUuids(
     db,
     hierarchyCandidates,
+    existingByUuid: existingByUuid,
   );
 
   var changed = 0;
+  final batch = db.batch();
   for (final item in items) {
     if (!item.isSystem && invalidCategoryUuids.contains(item.uuid)) {
       continue;
     }
-    final existing = await _findByUuid(db, 'finance_categories', item.uuid);
-    if (existing == null) {
-      await db.insert('finance_categories', _remoteValues(item.toMap()));
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
+      final values = _remoteValues(item.toMap());
+      batch.insert('finance_categories', values);
+      existingByUuid[item.uuid] = FinanceCategory.fromMap(values);
       changed++;
       continue;
     }
-    final current = FinanceCategory.fromMap(existing);
     final isSystemOverride =
         item.isSystem &&
         _isSystemCategoryUuid(item.uuid) &&
@@ -203,13 +253,18 @@ Future<int> _mergeCategories(
         )) {
       continue;
     }
-    await db.update(
+    final values = _remoteValues(item.toMap());
+    batch.update(
       'finance_categories',
-      _remoteValues(item.toMap()),
+      values,
       where: 'uuid = ?',
       whereArgs: [item.uuid],
     );
+    existingByUuid[item.uuid] = FinanceCategory.fromMap(values);
     changed++;
+  }
+  if (changed > 0) {
+    await batch.commit(noResult: true);
   }
   return changed;
 }
@@ -219,19 +274,27 @@ Future<int> _mergePaymentMethods(
   List<FinancePaymentMethod> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
+  final existingRows = await _loadExistingRowsByUuid(
+    db,
+    'finance_payment_methods',
+    items.map((item) => item.uuid),
+  );
+  final existingByUuid = <String, FinancePaymentMethod>{
+    for (final entry in existingRows.entries)
+      entry.key: FinancePaymentMethod.fromMap(entry.value),
+  };
   var changed = 0;
+  final batch = db.batch();
   for (final item in items) {
-    final existing = await _findByUuid(
-      db,
-      'finance_payment_methods',
-      item.uuid,
-    );
-    if (existing == null) {
-      await db.insert('finance_payment_methods', _remoteValues(item.toMap()));
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
+      final values = _remoteValues(item.toMap());
+      batch.insert('finance_payment_methods', values);
+      existingByUuid[item.uuid] = FinancePaymentMethod.fromMap(values);
       changed++;
       continue;
     }
-    final current = FinancePaymentMethod.fromMap(existing);
     if (!forceRemoteKeys.contains('payment_methods:${item.uuid}') &&
         !_isIncomingWinner(
           item.updatedAt,
@@ -241,13 +304,18 @@ Future<int> _mergePaymentMethods(
         )) {
       continue;
     }
-    await db.update(
+    final values = _remoteValues(item.toMap());
+    batch.update(
       'finance_payment_methods',
-      _remoteValues(item.toMap()),
+      values,
       where: 'uuid = ?',
       whereArgs: [item.uuid],
     );
+    existingByUuid[item.uuid] = FinancePaymentMethod.fromMap(values);
     changed++;
+  }
+  if (changed > 0) {
+    await batch.commit(noResult: true);
   }
   return changed;
 }
@@ -578,6 +646,7 @@ Future<int> _mergeLoans(
   List<FinanceLoan> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
   var changed = 0;
   const batchSize = 400;
   final loanUuids = items.map((item) => item.uuid).toSet().toList();
@@ -626,10 +695,11 @@ Future<int> _mergeLoans(
     paidLoanUuids.addAll(rows.map((row) => row['loan_uuid'] as String));
   }
 
+  final writeBatch = db.batch();
   for (final item in items) {
     final current = loansByUuid[item.uuid];
     if (current == null) {
-      await db.insert('finance_loans', _remoteValues(item.toMap()));
+      writeBatch.insert('finance_loans', _remoteValues(item.toMap()));
       loansByUuid[item.uuid] = item;
       changed++;
       continue;
@@ -646,7 +716,7 @@ Future<int> _mergeLoans(
     if (_loanTermsDiffer(current, item) && paidLoanUuids.contains(item.uuid)) {
       continue;
     }
-    await db.update(
+    writeBatch.update(
       'finance_loans',
       _remoteValues(item.toMap()),
       where: 'uuid = ?',
@@ -654,6 +724,9 @@ Future<int> _mergeLoans(
     );
     loansByUuid[item.uuid] = item;
     changed++;
+  }
+  if (changed > 0) {
+    await writeBatch.commit(noResult: true);
   }
   return changed;
 }
@@ -1034,20 +1107,28 @@ Future<int> _mergeRecurringRules(
   List<FinanceRecurringRule> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
+  final existingRows = await _loadExistingRowsByUuid(
+    db,
+    'finance_recurring_rules',
+    items.map((item) => item.uuid),
+  );
+  final existingByUuid = <String, FinanceRecurringRule>{
+    for (final entry in existingRows.entries)
+      entry.key: FinanceRecurringRule.fromMap(entry.value),
+  };
   var changed = 0;
+  final batch = db.batch();
   for (final item in items) {
-    final existing = await _findByUuid(
-      db,
-      'finance_recurring_rules',
-      item.uuid,
-    );
-    if (existing == null) {
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
       item.lastGeneratedPeriod = item.effectiveLastGeneratedPeriod;
-      await db.insert('finance_recurring_rules', _remoteValues(item.toMap()));
+      final values = _remoteValues(item.toMap());
+      batch.insert('finance_recurring_rules', values);
+      existingByUuid[item.uuid] = FinanceRecurringRule.fromMap(values);
       changed++;
       continue;
     }
-    final current = FinanceRecurringRule.fromMap(existing);
     if (!forceRemoteKeys.contains('recurring_rules:${item.uuid}') &&
         !_isIncomingWinner(
           item.updatedAt,
@@ -1058,13 +1139,18 @@ Future<int> _mergeRecurringRules(
       continue;
     }
     item.lastGeneratedPeriod = _mergeRecurringGenerationPeriod(current, item);
-    await db.update(
+    final values = _remoteValues(item.toMap());
+    batch.update(
       'finance_recurring_rules',
-      _remoteValues(item.toMap()),
+      values,
       where: 'uuid = ?',
       whereArgs: [item.uuid],
     );
+    existingByUuid[item.uuid] = FinanceRecurringRule.fromMap(values);
     changed++;
+  }
+  if (changed > 0) {
+    await batch.commit(noResult: true);
   }
   return changed;
 }
@@ -1074,19 +1160,27 @@ Future<int> _mergeTemplates(
   List<FinanceEntryTemplate> items, {
   Set<String> forceRemoteKeys = const {},
 }) async {
+  if (items.isEmpty) return 0;
+  final existingRows = await _loadExistingRowsByUuid(
+    db,
+    'finance_entry_templates',
+    items.map((item) => item.uuid),
+  );
+  final existingByUuid = <String, FinanceEntryTemplate>{
+    for (final entry in existingRows.entries)
+      entry.key: FinanceEntryTemplate.fromMap(entry.value),
+  };
   var changed = 0;
+  final batch = db.batch();
   for (final item in items) {
-    final existing = await _findByUuid(
-      db,
-      'finance_entry_templates',
-      item.uuid,
-    );
-    if (existing == null) {
-      await db.insert('finance_entry_templates', _remoteValues(item.toMap()));
+    final current = existingByUuid[item.uuid];
+    if (current == null) {
+      final values = _remoteValues(item.toMap());
+      batch.insert('finance_entry_templates', values);
+      existingByUuid[item.uuid] = FinanceEntryTemplate.fromMap(values);
       changed++;
       continue;
     }
-    final current = FinanceEntryTemplate.fromMap(existing);
     if (!forceRemoteKeys.contains('templates:${item.uuid}') &&
         !_isIncomingWinner(
           item.updatedAt,
@@ -1096,13 +1190,18 @@ Future<int> _mergeTemplates(
         )) {
       continue;
     }
-    await db.update(
+    final values = _remoteValues(item.toMap());
+    batch.update(
       'finance_entry_templates',
-      _remoteValues(item.toMap()),
+      values,
       where: 'uuid = ?',
       whereArgs: [item.uuid],
     );
+    existingByUuid[item.uuid] = FinanceEntryTemplate.fromMap(values);
     changed++;
+  }
+  if (changed > 0) {
+    await batch.commit(noResult: true);
   }
   return changed;
 }

@@ -62,7 +62,9 @@ class FinanceGlassSegmentSelector<T> extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
                 top: 0,
                 bottom: 0,

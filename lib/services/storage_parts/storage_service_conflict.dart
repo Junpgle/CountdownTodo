@@ -574,10 +574,11 @@ mixin _StorageConflict on _StorageServiceBase {
   ) => _repairLocalRecurrenceSeriesAliases(todos, historicalSeriesByTodoId);
   Future<Set<String>> _repairLocalRecurrenceSeriesAliasesFromHistory(
     Database db,
-    List<TodoItem> todos,
-  ) async {
+    List<TodoItem> todos, {
+    void Function()? onBeforeMutate,
+  }) async {
     final relevantIds = todos
-        .where((todo) => todo.recurrenceSeriesId?.isNotEmpty == true)
+        .where((todo) => todo.recurrenceSeriesId?.trim() == todo.id)
         .map((todo) => todo.id)
         .toList();
     if (relevantIds.isEmpty) return <String>{};
@@ -621,13 +622,18 @@ mixin _StorageConflict on _StorageServiceBase {
         }
       }
     }
-    return _repairLocalRecurrenceSeriesAliases(todos, historicalSeriesByTodoId);
+    return _repairLocalRecurrenceSeriesAliases(
+      todos,
+      historicalSeriesByTodoId,
+      onBeforeMutate: onBeforeMutate,
+    );
   }
 
   Set<String> _repairLocalRecurrenceSeriesAliases(
     List<TodoItem> todos,
-    Map<String, List<String>> historicalSeriesByTodoId,
-  ) {
+    Map<String, List<String>> historicalSeriesByTodoId, {
+    void Function()? onBeforeMutate,
+  }) {
     final aliases = <String, String>{};
     for (final todo in todos) {
       final currentSeriesId = todo.recurrenceSeriesId?.trim();
@@ -673,6 +679,7 @@ mixin _StorageConflict on _StorageServiceBase {
       if (currentSeriesId == null || currentSeriesId.isEmpty) continue;
       final canonicalSeriesId = resolve(currentSeriesId);
       if (canonicalSeriesId == currentSeriesId) continue;
+      onBeforeMutate?.call();
       todo.recurrenceSeriesId = canonicalSeriesId;
       repairedIds.add(todo.id);
     }

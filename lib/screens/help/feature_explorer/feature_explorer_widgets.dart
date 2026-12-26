@@ -200,11 +200,14 @@ extension _FeatureExplorerWidgets on _FeatureExplorerScreenState {
             // 第三行：进度条 + 快捷恢复首页清单
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
+              child: AppAnimatedBar(
                 value: progress,
-                minHeight: 6,
-                backgroundColor: scheme.surfaceContainerHighest,
-                valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+                builder: (animatedValue) => LinearProgressIndicator(
+                  value: animatedValue,
+                  minHeight: 6,
+                  backgroundColor: scheme.surfaceContainerHighest,
+                  valueColor: AlwaysStoppedAnimation<Color>(scheme.primary),
+                ),
               ),
             ),
             const SizedBox(height: 10),

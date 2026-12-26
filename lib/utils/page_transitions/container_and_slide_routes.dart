@@ -41,6 +41,7 @@ class ContainerTransformRoute<T> extends PageRouteBuilder<T> {
       return child;
     }
     final transition = _ContainerTransformWidget(
+      offstage: offstage,
       animation: animation,
       secondaryAnimation: secondaryAnimation,
       sourceRect: sourceRect,
@@ -61,6 +62,7 @@ class ContainerTransformRoute<T> extends PageRouteBuilder<T> {
 }
 
 class _ContainerTransformWidget extends StatefulWidget {
+  final bool offstage;
   final Animation<double> animation;
   final Animation<double> secondaryAnimation;
   final IconData placeholderIcon;
@@ -73,6 +75,7 @@ class _ContainerTransformWidget extends StatefulWidget {
   final Widget child;
 
   const _ContainerTransformWidget({
+    required this.offstage,
     required this.animation,
     required this.secondaryAnimation,
     required this.placeholderIcon,
@@ -125,8 +128,10 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
     if (_AnimSettings.lazyLoad) {
       // 懒加载：容器变换动画期间只显示来源色遮罩盒（类似启动遮罩），
       // 入场动画完成后一次性揭示页面内容。
-      _contentVisible = false;
-      widget.animation.addStatusListener(_revealOnEntranceCompleted);
+      // 唤醒后转场组件可能重新挂载，已结束的动画不会再发完成通知。
+      // 首帧预布局时 Flutter 会临时将代理动画置为已完成。
+      _entranceCompleted = !widget.offstage && widget.animation.isCompleted;
+      _contentVisible = _entranceCompleted;
       widget.animation.addStatusListener(_handleLazyLoadAnimationStatus);
     } else {
       _contentVisible = true;
@@ -140,13 +145,6 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
     _screenCornerRadii = _AnimSettings.screenRadius
         ? _screenCornerRadiiForContext(context)
         : BorderRadius.zero;
-  }
-
-  void _revealOnEntranceCompleted(AnimationStatus status) {
-    if (status != AnimationStatus.completed) return;
-    _entranceCompleted = true;
-    widget.animation.removeStatusListener(_revealOnEntranceCompleted);
-    _setContentVisible(true);
   }
 
   void _handleAnimationStatus(AnimationStatus status) {
@@ -174,6 +172,7 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
       }
     } else if (status == AnimationStatus.completed) {
       _entranceCompleted = true;
+      _setContentVisible(true);
     }
   }
 
@@ -194,7 +193,6 @@ class _ContainerTransformWidgetState extends State<_ContainerTransformWidget> {
 
   @override
   void dispose() {
-    widget.animation.removeStatusListener(_revealOnEntranceCompleted);
     widget.animation.removeStatusListener(_handleAnimationStatus);
     widget.animation.removeStatusListener(_handleLazyLoadAnimationStatus);
     _predictiveBackGestureProgress.removeListener(

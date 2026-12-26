@@ -21,6 +21,7 @@ class McpSettings {
     this.allowFocusAndTimeLogs = true,
     this.allowFinance = false,
     this.allowScreenTime = false,
+    this.allowHealth = false,
     this.allowTeamData = false,
     this.allowMemory = false,
   });
@@ -39,6 +40,7 @@ class McpSettings {
   final bool allowFocusAndTimeLogs;
   final bool allowFinance;
   final bool allowScreenTime;
+  final bool allowHealth;
   final bool allowTeamData;
   final bool allowMemory;
 
@@ -61,7 +63,12 @@ class McpSettings {
       ]);
     }
     if (allowFocusAndTimeLogs) {
-      domains.addAll(const ['time_logs', 'pomodoro_records', 'pomodoro_tags']);
+      domains.addAll(const [
+        'time_logs',
+        'pomodoro_records',
+        'pomodoro_tags',
+        'active_focus',
+      ]);
     }
     if (allowScreenTime) {
       domains.add('screen_time');
@@ -85,6 +92,7 @@ class McpSettings {
     bool? allowFocusAndTimeLogs,
     bool? allowFinance,
     bool? allowScreenTime,
+    bool? allowHealth,
     bool? allowTeamData,
     bool? allowMemory,
   }) {
@@ -101,6 +109,7 @@ class McpSettings {
           allowFocusAndTimeLogs ?? this.allowFocusAndTimeLogs,
       allowFinance: allowFinance ?? this.allowFinance,
       allowScreenTime: allowScreenTime ?? this.allowScreenTime,
+      allowHealth: allowHealth ?? this.allowHealth,
       allowTeamData: allowTeamData ?? this.allowTeamData,
       allowMemory: allowMemory ?? this.allowMemory,
     );
@@ -116,6 +125,7 @@ class McpSettings {
     'allowFocusAndTimeLogs': allowFocusAndTimeLogs,
     'allowFinance': allowFinance,
     'allowScreenTime': allowScreenTime,
+    'allowHealth': allowHealth,
     'allowTeamData': allowTeamData,
     'allowMemory': allowMemory,
   };
@@ -135,6 +145,7 @@ class McpSettings {
       allowFocusAndTimeLogs: json['allowFocusAndTimeLogs'] != false,
       allowFinance: json['allowFinance'] == true,
       allowScreenTime: json['allowScreenTime'] == true,
+      allowHealth: json['allowHealth'] == true,
       allowTeamData: json['allowTeamData'] == true,
       allowMemory: json['allowMemory'] == true,
     );
@@ -158,6 +169,7 @@ class McpSettings {
         other.allowFocusAndTimeLogs == allowFocusAndTimeLogs &&
         other.allowFinance == allowFinance &&
         other.allowScreenTime == allowScreenTime &&
+        other.allowHealth == allowHealth &&
         other.allowTeamData == allowTeamData &&
         other.allowMemory == allowMemory;
   }
@@ -174,6 +186,7 @@ class McpSettings {
     allowFocusAndTimeLogs,
     allowFinance,
     allowScreenTime,
+    allowHealth,
     allowTeamData,
     allowMemory,
   );
@@ -322,6 +335,7 @@ abstract final class McpClientConfigBuilder {
       if (scopes['finance'] == true) '记账财务',
       if (scopes['screenTime'] == true) '屏幕时间',
       if (scopes['teamData'] == true) '团队数据',
+      if (scopes['health'] == true) '运动健康（WearBar）',
     ];
     final scopeSummary = enabledScopes.isEmpty
         ? '仅 mcp_status'
@@ -388,6 +402,7 @@ $httpConfig
       if (settings.allowFocusAndTimeLogs) '番茄钟与时间日志',
       if (settings.allowFinance) '记账财务',
       if (settings.allowScreenTime) '屏幕时间',
+      if (settings.allowHealth) '运动健康（华为健康）',
       if (settings.allowTeamData) '团队数据',
       if (settings.allowMemory) 'AI 记忆',
     ];

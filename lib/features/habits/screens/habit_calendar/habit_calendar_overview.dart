@@ -106,12 +106,15 @@ extension _HabitCalendarOverview on _HabitCalendarTabState {
               (!hasLit && ratio > 0.0 && aggregate == _DayAggregate.partial)
               ? Align(
                   alignment: Alignment.bottomCenter,
-                  child: FractionallySizedBox(
-                    heightFactor: ratio,
-                    widthFactor: 1.0,
-                    child: Container(
-                      color: colorScheme.tertiaryContainer.withValues(
-                        alpha: 0.6,
+                  child: AppColumnGrowth(
+                    trigger: ratio.hashCode,
+                    child: FractionallySizedBox(
+                      heightFactor: ratio,
+                      widthFactor: 1.0,
+                      child: Container(
+                        color: colorScheme.tertiaryContainer.withValues(
+                          alpha: 0.6,
+                        ),
                       ),
                     ),
                   ),

@@ -124,8 +124,6 @@ mixin _TodoSectionContract {
 
   Widget _buildTodoDragHandleIcon(TodoItem todo, Color color);
 
-  Widget _buildExpandTransition(Widget child, Animation<double> animation);
-
   Widget _buildAnimatedSection({required bool expanded, required Widget child});
 
   Widget _buildGroupLabel({
@@ -156,5 +154,8 @@ mixin _TodoSectionContract {
 
   void _showIndependentTodoStatus(TodoItem todo);
 
-  void _checkAndTriggerTodayAllDoneCelebration(TodoItem justCompletedTodo);
+  void _checkAndTriggerTodayAllDoneCelebration(
+    TodoItem justCompletedTodo,
+    _TodoSectionViewModel? vm,
+  );
 }

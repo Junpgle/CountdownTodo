@@ -1753,18 +1753,34 @@ final class _DataImportRollbackSnapshot {
   Future<void> restore() async {
     final db = await DatabaseHelper.instance.database;
     await db.transaction((txn) async {
+      const maxBatchOps = 500;
+      var batch = txn.batch();
+      var pendingOps = 0;
+
+      Future<void> flushIfNeeded({bool force = false}) async {
+        if (pendingOps == 0 || (!force && pendingOps < maxBatchOps)) return;
+        await batch.commit(noResult: true);
+        batch = txn.batch();
+        pendingOps = 0;
+      }
+
       for (final table in _tables.keys.toList().reversed) {
-        await txn.delete(table);
+        batch.delete(table);
+        pendingOps++;
+        await flushIfNeeded();
       }
       for (final entry in _tables.entries) {
         for (final row in entry.value) {
-          await txn.insert(
+          batch.insert(
             entry.key,
             row,
             conflictAlgorithm: ConflictAlgorithm.replace,
           );
+          pendingOps++;
+          await flushIfNeeded();
         }
       }
+      await flushIfNeeded(force: true);
     });
 
     final prefs = await SharedPreferences.getInstance();
@@ -1789,5 +1805,6 @@ final class _DataImportRollbackSnapshot {
         );
       }
     }
+    StorageService.triggerRefresh();
   }
 }

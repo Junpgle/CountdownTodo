@@ -25,7 +25,9 @@ import '../services/sync_health_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/github_resource_service.dart';
+import '../widgets/app_state_views.dart';
 import '../widgets/app_skeleton.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/optional_liquid_glass_surface.dart';
 import '../services/app_memory_monitor.dart';
@@ -44,7 +46,7 @@ class AboutScreen extends StatefulWidget {
 
 class _AboutScreenState extends State<AboutScreen>
     with SettingsNavigationMixin<AboutScreen> {
-  static const _appIconAsset = 'assets/icon/app_icon.png';
+  static const _appIconAsset = 'assets/icon/app_icon.webp';
   static final GitHubResourceService _resourceService = GitHubResourceService();
   static final RegExp _privacyDatePattern = RegExp(r'\*\*版本日期：(.+?)\*\*');
   String _version = '加载中...';

@@ -26,10 +26,21 @@ mixin _TodoChatSendManual on _TodoChatScreenStateBase {
             goals: _habitGoals,
           )
         : null;
+    var activeFocusPromptBlock = '';
+    if (useContextInjection) {
+      try {
+        activeFocusPromptBlock = AiQueryDataSource.formatActiveFocusPromptBlock(
+          await AiQueryDataSource.readActiveFocusSnapshot(),
+        );
+      } catch (_) {
+        activeFocusPromptBlock = '';
+      }
+    }
     final apiMessages = _buildApiMessages(
       pendingUserText: text,
       financeContext: financeContext,
       habitContext: habitContext ?? '',
+      activeFocusPromptBlock: activeFocusPromptBlock,
       contextInjection: useContextInjection,
       queryTools: false,
     );

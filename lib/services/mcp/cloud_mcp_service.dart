@@ -41,6 +41,7 @@ class CloudMcpToken {
       'finance': false,
       'screenTime': false,
       'teamData': false,
+      'health': true,
     };
     if (rawScopes is Map) {
       for (final key in scopes.keys) {
@@ -110,11 +111,72 @@ class CloudMcpQuota {
 }
 
 @immutable
+class CloudMcpActivityLog {
+  const CloudMcpActivityLog({
+    required this.id,
+    required this.tokenName,
+    required this.actionType,
+    required this.toolName,
+    required this.summary,
+    required this.params,
+    required this.status,
+    required this.durationMs,
+    required this.createdAt,
+    this.tokenUuid,
+    this.tokenPrefix,
+    this.targetDomain,
+    this.resultSummary,
+  });
+
+  final int id;
+  final String? tokenUuid;
+  final String tokenName;
+  final String? tokenPrefix;
+  final String actionType;
+  final String toolName;
+  final String? targetDomain;
+  final String summary;
+  final Map<String, dynamic> params;
+  final String? resultSummary;
+  final String status;
+  final int durationMs;
+  final int createdAt;
+
+  factory CloudMcpActivityLog.fromJson(Map<String, dynamic> json) {
+    final rawParams = json['params'];
+    final params = rawParams is Map
+        ? Map<String, dynamic>.unmodifiable(Map<String, dynamic>.from(rawParams))
+        : const <String, dynamic>{};
+
+    return CloudMcpActivityLog(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      tokenUuid: json['tokenUuid']?.toString(),
+      tokenName: json['tokenName']?.toString() ?? 'Cloud MCP Token',
+      tokenPrefix: json['tokenPrefix']?.toString(),
+      actionType: json['actionType']?.toString() ?? 'read',
+      toolName: json['toolName']?.toString() ?? '',
+      targetDomain: json['targetDomain']?.toString(),
+      summary: json['summary']?.toString() ?? '',
+      params: params,
+      resultSummary: json['resultSummary']?.toString(),
+      status: json['status']?.toString() ?? 'success',
+      durationMs: (json['durationMs'] as num?)?.toInt() ?? 0,
+      createdAt: (json['createdAt'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
+@immutable
 class CloudMcpOverview {
-  const CloudMcpOverview({required this.tokens, this.quota});
+  const CloudMcpOverview({
+    required this.tokens,
+    this.quota,
+    this.recentLogs = const <CloudMcpActivityLog>[],
+  });
 
   final List<CloudMcpToken> tokens;
   final CloudMcpQuota? quota;
+  final List<CloudMcpActivityLog> recentLogs;
 }
 
 class CloudMcpService {
@@ -137,12 +199,28 @@ class CloudMcpService {
     }
     final list = res['tokens'] as List<Map<String, dynamic>>? ?? const [];
     final rawQuota = res['quota'];
+    final rawLogs =
+        res['recentLogs'] as List<Map<String, dynamic>>? ?? const [];
     return CloudMcpOverview(
       tokens: list.map(CloudMcpToken.fromJson).toList(growable: false),
       quota: rawQuota is Map<String, dynamic>
           ? CloudMcpQuota.fromJson(rawQuota)
           : null,
+      recentLogs: rawLogs
+          .map(CloudMcpActivityLog.fromJson)
+          .toList(growable: false),
     );
+  }
+
+  static Future<List<CloudMcpActivityLog>> fetchRecentLogs({
+    int limit = 15,
+  }) async {
+    final res = await ApiService.fetchCloudMcpLogs(limit: limit);
+    if (res['ok'] != true) {
+      throw StateError(res['error']?.toString() ?? '获取云端 MCP 操作记录失败');
+    }
+    final list = res['logs'] as List<Map<String, dynamic>>? ?? const [];
+    return list.map(CloudMcpActivityLog.fromJson).toList(growable: false);
   }
 
   static Future<List<CloudMcpToken>> listTokens() async {

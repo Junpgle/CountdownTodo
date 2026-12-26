@@ -23,6 +23,7 @@ class PomodoroTrendChart extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final maxVal = data.fold(0, (max, d) => d.value > max ? d.value : max);
     final displayMax = maxVal == 0 ? 3600.0 : maxVal.toDouble();
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     return OptionalLiquidGlassCard(
       height: 220,
@@ -45,6 +46,7 @@ class PomodoroTrendChart extends StatelessWidget {
           final hFactor = d.value / displayMax;
           return Expanded(
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => onSelect(d.date),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -54,43 +56,51 @@ class PomodoroTrendChart extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       child: Container(
                         alignment: Alignment.bottomCenter,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 500),
-                          curve: Curves.easeOutCubic,
-                          width: double.infinity,
-                          height: hFactor * 160,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: d.isSelected
+                        child: AppColumnGrowth(
+                          trigger: d.date.hashCode,
+                          child: AnimatedContainer(
+                            // Only interpolate between values for the same date.
+                            // A new bucket already grows from the baseline.
+                            key: ValueKey((d.date, reduced)),
+                            duration: reduced
+                                ? Duration.zero
+                                : const Duration(milliseconds: 500),
+                            curve: Curves.easeOutCubic,
+                            width: double.infinity,
+                            height: hFactor * 160,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: d.isSelected
+                                    ? [
+                                        colorScheme.primary,
+                                        colorScheme.primary.withValues(
+                                          alpha: 0.7,
+                                        ),
+                                      ]
+                                    : [
+                                        colorScheme.secondary.withValues(
+                                          alpha: 0.3,
+                                        ),
+                                        colorScheme.secondary.withValues(
+                                          alpha: 0.1,
+                                        ),
+                                      ],
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                              ),
+                              borderRadius: BorderRadius.circular(8),
+                              boxShadow: d.isSelected
                                   ? [
-                                      colorScheme.primary,
-                                      colorScheme.primary.withValues(
-                                        alpha: 0.7,
+                                      BoxShadow(
+                                        color: colorScheme.primary.withValues(
+                                          alpha: 0.3,
+                                        ),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
                                       ),
                                     ]
-                                  : [
-                                      colorScheme.secondary.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      colorScheme.secondary.withValues(
-                                        alpha: 0.1,
-                                      ),
-                                    ],
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
+                                  : null,
                             ),
-                            borderRadius: BorderRadius.circular(8),
-                            boxShadow: d.isSelected
-                                ? [
-                                    BoxShadow(
-                                      color: colorScheme.primary.withValues(
-                                        alpha: 0.3,
-                                      ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ]
-                                : null,
                           ),
                         ),
                       ),

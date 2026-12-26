@@ -42,6 +42,7 @@ abstract final class FinanceRepository {
     String? keyword,
     FinanceTransactionType? type,
     int? limit,
+    int offset = 0,
   }) {
     return FinanceStorage.getTransactions(
       from: from,
@@ -49,6 +50,7 @@ abstract final class FinanceRepository {
       keyword: keyword,
       type: type,
       limit: limit,
+      offset: offset,
     );
   }
 
@@ -134,27 +136,9 @@ abstract final class FinanceRepository {
   static Future<List<FinanceCumulativeBalanceEvent>>
   getCumulativeBalanceEvents({required int throughAt}) async {
     final date = DateTime.fromMillisecondsSinceEpoch(throughAt);
-    final transactions = await getTransactions(
-      to: AppTimeFormats.localDayStartOffset(date, 2),
+    return FinanceStorage.getCumulativeBalanceEvents(
+      before: AppTimeFormats.localDayStartOffset(date, 2),
     );
-    final events =
-        transactions
-            .map((transaction) {
-              final changeMinor = switch (transaction.type) {
-                FinanceTransactionType.income ||
-                FinanceTransactionType.refund => transaction.amountMinor,
-                FinanceTransactionType.expense => -transaction.amountMinor,
-                FinanceTransactionType.transfer => 0,
-              };
-              return FinanceCumulativeBalanceEvent(
-                transactionDate: transaction.transactionDate,
-                eventAt: transaction.balanceEventAt(),
-                changeMinor: changeMinor,
-              );
-            })
-            .toList(growable: false)
-          ..sort((left, right) => left.eventAt.compareTo(right.eventAt));
-    return events;
   }
 
   /// Returns the opening balance plus ledger movements through [asOfAt].

@@ -12,7 +12,25 @@ class WindowService {
 
   static void schedulePostShowViewportRepair() {}
 
+  static const String macLiveActivitiesPrefKey =
+      'macos_live_activities_enabled';
+  static const String macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
+
   static Future<void> configureMacIsland() async {}
+
+  static Future<void> configureMacLiveActivities() async {}
+
+  static Future<Map<String, dynamic>> getMacLiveActivitiesStatus() async =>
+      <String, dynamic>{
+        'supported': false,
+        'systemEnabled': false,
+        'enabled': false,
+        'focusActive': false,
+        'ongoingActive': false,
+      };
+
+  static Future<bool> triggerMacLiveActivityDemo(String kind) async => false;
 
   static Future<Map<String, dynamic>> getMacIslandBrowserSettings() async =>
       <String, dynamic>{'browsers': <Map<String, String>>[], 'selectedId': ''};

@@ -232,16 +232,20 @@ class JournalStorage {
         where: 'entry_uuid = ?',
         whereArgs: [entry.id],
       );
-      for (var index = 0; index < attachments.length; index++) {
-        final attachment = attachments[index].copyWith(
-          entryId: entry.id,
-          sortOrder: index,
-        );
-        await txn.insert(
-          'journal_attachments',
-          attachment.toMap(),
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+      if (attachments.isNotEmpty) {
+        final batch = txn.batch();
+        for (var index = 0; index < attachments.length; index++) {
+          final attachment = attachments[index].copyWith(
+            entryId: entry.id,
+            sortOrder: index,
+          );
+          batch.insert(
+            'journal_attachments',
+            attachment.toMap(),
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
       }
     });
   }

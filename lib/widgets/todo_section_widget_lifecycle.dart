@@ -121,9 +121,6 @@ mixin _TodoSectionLifecycleMixin on _TodoSectionStateBase {
     TodoDisplaySettingsService.notifier.removeListener(
       _onTodoDisplayOptionsChanged,
     );
-    for (final controller in _completingAnimations.values) {
-      controller.dispose();
-    }
     super.dispose();
   }
 
@@ -140,7 +137,7 @@ mixin _TodoSectionLifecycleMixin on _TodoSectionStateBase {
   @override
   void didUpdateWidget(TodoSectionWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final now = DateTime.now();
+    final now = widget.clock();
     final today = CalendarDateMath.dateOnly(now);
     final nextSignature = _computeViewModelSignature(today);
     final inputListsChanged =

@@ -133,6 +133,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     });
 
     _recurrenceCheckCache.remove('recurrence_instances_v4_$username');
+    _invalidateTodoReadCache();
     var cacheCleared = true;
     try {
       await _clearTodoPrefsMirror(username);
@@ -218,6 +219,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     await batch.commit(noResult: true);
 
     await _clearTodoPrefsMirror(username);
+    _invalidateTodoReadCache();
     triggerRefresh(const {DataRefreshDomain.todos});
     requestSync(username);
     return historicalIds.length;
@@ -254,11 +256,18 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     triggerRefresh(const {DataRefreshDomain.countdowns});
   }
 
-  Future<List<TodoItem>> getTodos(
+  static const int _maxTodoQuerySnapshotEntries = 8;
+
+  String _currentTodoCacheDayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
+  Future<({List<TodoItem> items, bool needsClone})> _getTodosSnapshotCached(
     String username, {
-    bool includeDeleted = false,
-    int? limit,
-    int offset = 0,
+    required bool includeDeleted,
+    required int? limit,
+    required int offset,
   }) async {
     final requestKey = _todoRequestKey(
       username,
@@ -266,33 +275,96 @@ mixin _StorageTodoQueries on _StorageServiceBase {
       limit: limit,
       offset: offset,
     );
+    final dayKey = _currentTodoCacheDayKey();
+    final currentOpenGen = DatabaseHelper.openGeneration;
+    final cached = _todoQuerySnapshotCache[requestKey];
+    if (cached != null &&
+        cached.revision == _todosCacheRevision &&
+        cached.openGeneration == currentOpenGen &&
+        cached.dayKey == dayKey) {
+      // Move to MRU position.
+      _todoQuerySnapshotCache.remove(requestKey);
+      _todoQuerySnapshotCache[requestKey] = cached;
+      return (items: cached.items, needsClone: true);
+    }
+
+    final startRevision = _todosCacheRevision;
+    final startOpenGen = currentOpenGen;
     final inflight = _inflightTodoRequests[requestKey];
+    late final List<TodoItem> result;
     if (inflight != null) {
       debugPrint("🔁 getTodos 复用进行中请求: $requestKey");
       _sharedInflightTodoFutures[inflight] = _sharedInflightMarker;
       final shared = await inflight;
-      return _cloneTodoItems(shared);
+      result = _cloneTodoItems(shared);
+    } else {
+      final future = _getTodosInternal(
+        username,
+        includeDeleted: includeDeleted,
+        limit: limit,
+        offset: offset,
+      );
+      _inflightTodoRequests[requestKey] = future;
+
+      try {
+        final fetched = await future;
+        result = _sharedInflightTodoFutures[future] != null
+            ? _cloneTodoItems(fetched)
+            : fetched;
+      } finally {
+        if (identical(_inflightTodoRequests[requestKey], future)) {
+          _inflightTodoRequests.remove(requestKey);
+        }
+      }
     }
 
-    final future = _getTodosInternal(
+    if (_todosCacheRevision == startRevision &&
+        DatabaseHelper.openGeneration == startOpenGen &&
+        dayKey == _currentTodoCacheDayKey()) {
+      final snapshot = _cloneTodoItems(result);
+      _todoQuerySnapshotCache.remove(requestKey);
+      if (_todoQuerySnapshotCache.length >= _maxTodoQuerySnapshotEntries) {
+        _todoQuerySnapshotCache.remove(_todoQuerySnapshotCache.keys.first);
+      }
+      _todoQuerySnapshotCache[requestKey] = (
+        revision: startRevision,
+        openGeneration: startOpenGen,
+        dayKey: dayKey,
+        items: snapshot,
+      );
+    }
+    return (items: result, needsClone: false);
+  }
+
+  Future<List<TodoItem>> getTodos(
+    String username, {
+    bool includeDeleted = false,
+    int? limit,
+    int offset = 0,
+  }) async {
+    final res = await _getTodosSnapshotCached(
       username,
       includeDeleted: includeDeleted,
       limit: limit,
       offset: offset,
     );
-    _inflightTodoRequests[requestKey] = future;
+    return res.needsClone ? _cloneTodoItems(res.items) : res.items;
+  }
 
-    try {
-      final result = await future;
-      if (_sharedInflightTodoFutures[future] != null) {
-        return _cloneTodoItems(result);
-      }
-      return result;
-    } finally {
-      if (identical(_inflightTodoRequests[requestKey], future)) {
-        _inflightTodoRequests.remove(requestKey);
-      }
-    }
+  @override
+  Future<List<TodoItem>> getTodosReadOnly(
+    String username, {
+    bool includeDeleted = false,
+    int? limit,
+    int offset = 0,
+  }) async {
+    final res = await _getTodosSnapshotCached(
+      username,
+      includeDeleted: includeDeleted,
+      limit: limit,
+      offset: offset,
+    );
+    return UnmodifiableListView<TodoItem>(res.items);
   }
 
   /// Preserve the legacy preference migration performed by the normal read
@@ -625,8 +697,10 @@ mixin _StorageTodoQueries on _StorageServiceBase {
           (t.created_at >= $startMs AND t.created_at < $endMs) OR
           (t.due_date >= $startMs AND t.due_date < $endMs) OR
           (t.is_completed = 0 AND t.updated_at >= $startMs AND t.updated_at < $endMs) OR
-          (t.is_completed = 1 AND COALESCE(t.completed_at, CASE WHEN TRIM(COALESCE(t.recurrence_series_id, '')) != '' THEN COALESCE(t.created_date, t.due_date, t.created_at, t.updated_at) ELSE t.updated_at END) >= $startMs AND
-           COALESCE(t.completed_at, CASE WHEN TRIM(COALESCE(t.recurrence_series_id, '')) != '' THEN COALESCE(t.created_date, t.due_date, t.created_at, t.updated_at) ELSE t.updated_at END) < $endMs) OR
+          (t.is_completed = 1 AND t.completed_at >= $startMs AND t.completed_at < $endMs) OR
+          (t.is_completed = 1 AND t.completed_at IS NULL AND
+           CASE WHEN TRIM(COALESCE(t.recurrence_series_id, '')) != '' THEN COALESCE(t.created_date, t.due_date, t.created_at, t.updated_at) ELSE t.updated_at END >= $startMs AND
+           CASE WHEN TRIM(COALESCE(t.recurrence_series_id, '')) != '' THEN COALESCE(t.created_date, t.due_date, t.created_at, t.updated_at) ELSE t.updated_at END < $endMs) OR
           (TRIM(COALESCE(t.recurrence_series_id, '')) != '' AND
             COALESCE(t.created_date, t.created_at) >= $startMs AND
             COALESCE(t.created_date, t.created_at) < $endMs)
@@ -718,8 +792,9 @@ mixin _StorageTodoQueries on _StorageServiceBase {
       final migrationKey = "migration_marker_${username}_v4";
       bool alreadyMigrated = prefs.getBool(migrationKey) ?? false;
 
-      if (alreadyMigrated) {
+      if (alreadyMigrated && !_cleanedTodoPrefsMirrorUsers.contains(username)) {
         await _clearTodoPrefsMirror(username);
+        _cleanedTodoPrefsMirrorUsers.add(username);
       }
 
       // 🚀 核心补丁：清理先前版本迁移后遗留的超大数据 (解决 170MB+ 内存占用与启动卡顿)
@@ -1039,6 +1114,7 @@ mixin _StorageTodoQueries on _StorageServiceBase {
     }
 
     debugPrint("🧹 已清理团队 $teamUuid 的本地数据 (SQL + Cache)");
+    _invalidateTodoReadCache();
     triggerRefresh(const {
       DataRefreshDomain.todos,
       DataRefreshDomain.todoGroups,

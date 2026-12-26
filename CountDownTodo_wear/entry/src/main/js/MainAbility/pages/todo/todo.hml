@@ -1,0 +1,16 @@
+<div class="screen">
+    <text class="caption hint">{{counter}}</text>
+    <text class="caption heading accent">待办</text>
+    <div class="card">
+        <text class="caption detail accent">{{status}}</text>
+        <text class="caption title">{{title}}</text>
+        <text class="caption detail">{{note}}</text>
+        <text class="caption detail">{{due}}</text>
+    </div>
+    <div class="controls">
+        <text class="caption arrow" onclick="prev">‹</text>
+        <text class="caption action" onclick="toggle">{{action}}</text>
+        <text class="caption arrow" onclick="next">›</text>
+    </div>
+    <text class="caption home" onclick="home">返回首页</text>
+</div>

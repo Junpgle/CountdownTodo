@@ -23,7 +23,9 @@ import '../services/ai_todo_action_executor.dart';
 import '../services/pomodoro_service.dart';
 import '../services/conflict_visibility_service.dart';
 import '../services/database_helper.dart';
+import '../services/memory_pressure_registry.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/app_state_views.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/app_sheet_widgets.dart';
 import '../widgets/app_skeleton.dart';
@@ -81,6 +83,10 @@ class _TeamManagementScreenState extends State<TeamManagementScreen>
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(
+      'team_management_snapshots',
+      (_) => _cachedSnapshots.clear(),
+    );
     WidgetsBinding.instance.addObserver(this);
     StorageService.scopedDataRefreshNotifier.addListener(_onDataRefreshed);
     _activeCacheOwnerKey = _cacheOwnerKey;

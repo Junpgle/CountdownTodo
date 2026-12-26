@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../utils/android_energy_policy.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../services/power_save_mode_service.dart';
 
 /// 喝水详情页的今日进度卡：用杯内液面表达累计饮水量。
@@ -48,106 +49,106 @@ class HabitWaterProgressCard extends StatelessWidget {
             color: colorScheme.primary.withValues(alpha: 0.18),
           ),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 126,
-              height: 184,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: visualRatio),
-                duration: const Duration(milliseconds: 650),
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedRatio, child) {
-                  return _AnimatedWaterCup(
-                    key: ValueKey('$currentValue:$targetValue'),
-                    ratio: animatedRatio,
-                    colorScheme: colorScheme,
-                  );
-                },
+        child: AppChartReveal.value(
+          value: visualRatio,
+          builder: (level) => Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              SizedBox(
+                width: 126,
+                height: 184,
+                child: _AnimatedWaterCup(
+                  level: level,
+                  target: visualRatio,
+                  colorScheme: colorScheme,
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.water_drop_rounded,
-                        size: 18,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.water_drop_rounded,
+                          size: 18,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          '今日饮水',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: colorScheme.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      '${_formatAmount(currentValue)} $displayUnit',
+                      style: TextStyle(
+                        fontSize: 27,
+                        height: 1.05,
+                        fontWeight: FontWeight.w900,
                         color: colorScheme.primary,
                       ),
-                      const SizedBox(width: 7),
-                      Text(
-                        '今日饮水',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '${_formatAmount(currentValue)} $displayUnit',
-                    style: TextStyle(
-                      fontSize: 27,
-                      height: 1.05,
-                      fontWeight: FontWeight.w900,
-                      color: colorScheme.primary,
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    '目标 ${_formatAmount(safeTarget)} $displayUnit · $percent%',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: visualRatio,
-                      minHeight: 8,
-                      backgroundColor: colorScheme.primaryContainer,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    isComplete
-                        ? '今日目标已完成，继续少量多次即可。'
-                        : '还差 ${_formatAmount(remaining)} $displayUnit 达标',
-                    style: TextStyle(
-                      fontSize: 12,
-                      height: 1.4,
-                      fontWeight: FontWeight.w700,
-                      color: isComplete
-                          ? colorScheme.tertiary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  if (recordCount > 0) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
-                      '今天已记录 $recordCount 次 · 建议少量多次',
+                      '目标 ${_formatAmount(safeTarget)} $displayUnit · $percent%',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 12,
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    const SizedBox(height: 14),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: AnimatedBuilder(
+                        animation: level,
+                        builder: (_, _) => LinearProgressIndicator(
+                          value: level.value,
+                          semanticsValue: '${(visualRatio * 100).round()}%',
+                          minHeight: 8,
+                          backgroundColor: colorScheme.primaryContainer,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      isComplete
+                          ? '今日目标已完成，继续少量多次即可。'
+                          : '还差 ${_formatAmount(remaining)} $displayUnit 达标',
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: isComplete
+                            ? colorScheme.tertiary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    if (recordCount > 0) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        '今天已记录 $recordCount 次 · 建议少量多次',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -161,12 +162,13 @@ class HabitWaterProgressCard extends StatelessWidget {
 }
 
 class _AnimatedWaterCup extends StatefulWidget {
-  final double ratio;
+  final Animation<double> level;
   final ColorScheme colorScheme;
 
+  final double target;
   const _AnimatedWaterCup({
-    super.key,
-    required this.ratio,
+    required this.level,
+    required this.target,
     required this.colorScheme,
   });
 
@@ -177,7 +179,7 @@ class _AnimatedWaterCup extends StatefulWidget {
 class _AnimatedWaterCupState extends State<_AnimatedWaterCup>
     with SingleTickerProviderStateMixin {
   late final AnimationController _waveController;
-  bool _hasCompletedInitialWave = false;
+  bool _motionEnabled = false;
 
   @override
   void initState() {
@@ -185,35 +187,40 @@ class _AnimatedWaterCupState extends State<_AnimatedWaterCup>
     _waveController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
-    )..addStatusListener(_handleAnimationStatus);
+    );
     PowerSaveModeService.enabledListenable.addListener(_syncAnimation);
-    _syncAnimation();
   }
 
-  void _handleAnimationStatus(AnimationStatus status) {
-    if (status == AnimationStatus.completed) {
-      _hasCompletedInitialWave = true;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final enabled =
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    if (_motionEnabled != enabled) {
+      _motionEnabled = enabled;
+      _syncAnimation();
     }
   }
 
+  @override
+  void didUpdateWidget(_AnimatedWaterCup oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.target != widget.target) _syncAnimation();
+  }
+
   void _syncAnimation() {
-    if (_hasCompletedInitialWave) return;
-    if (AndroidEnergyPolicy.shouldRunDecorativeMotion) {
-      if (!_waveController.isAnimating) {
-        final repeatCount =
-            AndroidEnergyPolicy.decorativeRepeatCount(androidCount: 1) ?? 1;
-        _waveController.repeat(count: repeatCount);
-      }
+    if (_motionEnabled &&
+        widget.target > 0 &&
+        AndroidEnergyPolicy.shouldRunDecorativeMotion) {
+      if (!_waveController.isAnimating) _waveController.forward(from: 0);
     } else {
-      _waveController
-        ..stop()
-        ..reset();
+      _waveController.reset();
     }
   }
 
   @override
   void dispose() {
-    _waveController.removeStatusListener(_handleAnimationStatus);
     PowerSaveModeService.enabledListenable.removeListener(_syncAnimation);
     _waveController.dispose();
     super.dispose();
@@ -224,7 +231,7 @@ class _AnimatedWaterCupState extends State<_AnimatedWaterCup>
     return RepaintBoundary(
       child: CustomPaint(
         painter: _WaterProgressCupPainter(
-          ratio: widget.ratio,
+          level: widget.level,
           animation: _waveController,
           colorScheme: widget.colorScheme,
         ),
@@ -250,7 +257,7 @@ class _WaterProgressCupPainter extends CustomPainter {
         );
       }, growable: false);
 
-  final double ratio;
+  final Animation<double> level;
   final Animation<double> animation;
   final ColorScheme colorScheme;
   // Stepped low-alpha shadow fills/strokes avoid MaskFilter.blur saveLayer
@@ -319,10 +326,10 @@ class _WaterProgressCupPainter extends CustomPainter {
   Shader? _waterShader;
 
   _WaterProgressCupPainter({
-    required this.ratio,
+    required this.level,
     required this.animation,
     required this.colorScheme,
-  }) : super(repaint: animation);
+  }) : super(repaint: Listenable.merge([level, animation]));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -349,6 +356,7 @@ class _WaterProgressCupPainter extends CustomPainter {
       _waterShader = null;
     }
 
+    final ratio = level.value;
     final phase = animation.value * math.pi * 2;
     final cup = _cupPathCache!;
     final top = 25.0;
@@ -570,7 +578,7 @@ class _WaterProgressCupPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _WaterProgressCupPainter oldDelegate) {
-    return oldDelegate.ratio != ratio ||
+    return oldDelegate.level != level ||
         oldDelegate.animation != animation ||
         oldDelegate.colorScheme != colorScheme;
   }

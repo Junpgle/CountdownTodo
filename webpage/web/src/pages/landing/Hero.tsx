@@ -90,7 +90,7 @@ export const Hero = ({ version, date }: { version?: string; date?: string }) => 
                 <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000"></div>
                 <Download className="w-6 h-6" /> 立即下载
               </a>
-              <a href="https://cdt.junpgle.me/" target="_blank" rel="noreferrer" className="group flex items-center justify-center gap-3 liquid-glass text-slate-900 px-8 py-5 rounded-[2rem] text-lg font-bold hover:bg-white/90 transition-all hover:-translate-y-1.5 w-full sm:w-auto">
+              <a href="https://cdt.junpgle.dev/" target="_blank" rel="noreferrer" className="group flex items-center justify-center gap-3 liquid-glass text-slate-900 px-8 py-5 rounded-[2rem] text-lg font-bold hover:bg-white/90 transition-all hover:-translate-y-1.5 w-full sm:w-auto">
                 <Globe className="w-6 h-6 text-indigo-600 group-hover:rotate-12 transition-transform" /> 网页版 Beta
               </a>
               <a href="https://github.com/Junpgle/CountdownTodo" target="_blank" rel="noreferrer" className="group flex items-center justify-center gap-2.5 liquid-glass-dark text-white px-7 py-5 rounded-[2rem] text-lg font-bold hover:bg-slate-900 transition-all hover:-translate-y-1.5 w-full sm:w-auto">
@@ -105,7 +105,7 @@ export const Hero = ({ version, date }: { version?: string; date?: string }) => 
                 { Icon: Command, label: 'macOS x64/arm' },
                 { Icon: Smartphone, label: 'Android / Pad' },
                 { Icon: Watch, label: 'Mi Band' },
-                { Icon: Globe, label: 'Web PWA', href: 'https://cdt.junpgle.me/' },
+                { Icon: Globe, label: 'Web PWA', href: 'https://cdt.junpgle.dev/' },
                 { Icon: Github, label: 'GitHub', href: 'https://github.com/Junpgle/CountdownTodo' },
               ].map(({ Icon, label, href }, i) =>
                 href ? (

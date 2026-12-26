@@ -76,6 +76,9 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
     if (refreshAll || domains.contains(DataRefreshDomain.habits)) {
       _habitsRevision.value++;
     }
+    if (refreshAll) {
+      unawaited(_loadWearBarHealth());
+    }
     if (refreshAll || domains.contains(DataRefreshDomain.pomodoro)) {
       _pomodoroRevision.value++;
     }
@@ -99,6 +102,84 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
   void _onScreenTimeDataRefresh() {
     if (!mounted) return;
     unawaited(_loadCachedScreenTime());
+  }
+
+  @override
+  Future<void> _loadWearBarHealth({
+    bool forceHuawei = false,
+    bool syncDataset = false,
+  }) async {
+    if (!mounted) return;
+    if (_wearBarHealthNotifier.value == null) {
+      final cached = await WearBarHealthService.loadCached(widget.username);
+      if (!mounted) return;
+      if (cached != null && _wearBarHealthNotifier.value == null) {
+        _wearBarHealthNotifier.value = cached;
+      }
+    }
+    try {
+      final huaweiResult = await HuaweiHealthSyncService.sync(
+        context,
+        widget.username,
+        force: forceHuawei,
+      );
+      if (!mounted) return;
+      if (huaweiResult.status == HuaweiSyncStatus.needsLogin) {
+        _huaweiNeedsLoginNotifier.value = true;
+      } else if (huaweiResult.status == HuaweiSyncStatus.success ||
+          huaweiResult.status == HuaweiSyncStatus.notConnected) {
+        _huaweiNeedsLoginNotifier.value = false;
+      }
+      if (huaweiResult.dataset != null && huaweiResult.dataset!.hasData) {
+        _wearBarHealthNotifier.value = huaweiResult.dataset!.toStatus();
+      }
+    } catch (_) {
+      // 直连华为抓取失败不应影响云端状态读取
+    }
+    final remote = await WearBarHealthService.fetchRemote(widget.username);
+    if (!mounted) return;
+    if (remote != null) {
+      _wearBarHealthNotifier.value = remote;
+    } else if (ApiService.getToken()?.isNotEmpty != true) {
+      _wearBarHealthNotifier.value = null;
+    }
+    if (syncDataset && (ApiService.getToken()?.isNotEmpty ?? false)) {
+      try {
+        final dataset = await WearBarHealthService.syncDataset(widget.username);
+        if (!mounted) return;
+        if (dataset != null && dataset.hasData && remote == null) {
+          _wearBarHealthNotifier.value = dataset.toStatus();
+        }
+      } catch (_) {
+        // 增量健康数据拉取失败不应影响其他模块同步
+      }
+    }
+  }
+
+  @override
+  Future<void> _hideHealthSection() async {
+    if (!mounted) return;
+    setState(() {
+      _sectionVisibility['health'] = false;
+    });
+    await Future.wait([
+      HomeLayoutService.saveVisibility(
+        firstTarget: HomeLayoutTarget.mobileHome,
+        secondTarget: HomeLayoutTarget.mobileFocus,
+        visibility: _sectionVisibility,
+      ),
+      HomeLayoutService.saveVisibility(
+        firstTarget: HomeLayoutTarget.wideLeft,
+        secondTarget: HomeLayoutTarget.wideRight,
+        visibility: _sectionVisibility,
+      ),
+    ]);
+    if (mounted) {
+      AppSnackBars.show(
+        context,
+        '已隐藏「身体健康」板块，可在设置 → 首页布局中重新开启',
+      );
+    }
   }
 
   String get _timeSalutation {

@@ -1,0 +1,15 @@
+<div class="screen">
+    <text class="caption hint">{{counter}}</text>
+    <text class="caption heading accent">番茄钟</text>
+    <div class="card">
+        <text class="caption detail accent">{{phase}}</text>
+        <text class="caption big">{{clock}}</text>
+        <text class="caption detail">{{info}}</text>
+    </div>
+    <div class="controls">
+        <text if="{{counter !== '手机计时'}}" class="caption arrow" onclick="prev">换时长</text>
+        <text class="caption action" onclick="toggle">{{action}}</text>
+        <text if="{{counter !== '手机计时'}}" class="caption arrow" onclick="next">重置</text>
+    </div>
+    <text class="caption home" onclick="home">返回首页</text>
+</div>

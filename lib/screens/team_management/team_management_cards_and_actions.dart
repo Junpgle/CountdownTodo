@@ -552,6 +552,7 @@ extension _TeamManagementCardsActionsExt on _TeamManagementScreenState {
     _showCustomDialog(
       title: '添加团队成员',
       icon: Icons.person_add_rounded,
+      disposables: [controller],
       content: TextField(
         controller: controller,
         decoration: InputDecoration(

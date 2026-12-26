@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -206,6 +208,9 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
             return ValueListenableBuilder<McpRuntimeStatus>(
               valueListenable: _mcp.statusNotifier,
               builder: (context, status, _) {
+                final cloud =
+                    _selectedMcpEnvironment == 'cloud' ||
+                    !status.isSupportedPlatform;
                 return SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     16,
@@ -247,29 +252,45 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                             ),
                             const SizedBox(height: 16),
                           ],
-                          if (_selectedMcpEnvironment == 'cloud' ||
-                              !status.isSupportedPlatform)
-                            _buildCloudMcpBody(
-                              context,
-                              isDesktop: status.isSupportedPlatform,
-                            )
-                          else ...[
-                            _buildHeroCard(context, settings, status),
-                            const SizedBox(height: 16),
-                            _buildServiceControls(context, settings, status),
-                            const SizedBox(height: 8),
-                            _buildSecuritySection(context, settings),
-                            const SizedBox(height: 8),
-                            _buildDomainPermissionsSection(context, settings),
-                            const SizedBox(height: 8),
-                            _buildClientConfigSection(context, settings),
-                            const SizedBox(height: 8),
-                            _buildAuditLogSection(context),
-                          ],
+                          AppEntrance(
+                            key: ValueKey(cloud),
+                            card: false,
+                            child: cloud
+                                ? _buildCloudMcpBody(
+                                    context,
+                                    isDesktop: status.isSupportedPlatform,
+                                  )
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      _buildHeroCard(context, settings, status),
+                                      const SizedBox(height: 16),
+                                      _buildServiceControls(
+                                        context,
+                                        settings,
+                                        status,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      _buildSecuritySection(context, settings),
+                                      const SizedBox(height: 8),
+                                      _buildDomainPermissionsSection(
+                                        context,
+                                        settings,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      _buildClientConfigSection(
+                                        context,
+                                        settings,
+                                      ),
+                                      const SizedBox(height: 8),
+                                      _buildAuditLogSection(context),
+                                    ],
+                                  ),
+                          ),
                           const SizedBox(height: 14),
                           Text(
-                            _selectedMcpEnvironment == 'cloud' ||
-                                    !status.isSupportedPlatform
+                            cloud
                                 ? '云端 MCP 访问已同步到服务器的数据，写入操作会记录至服务端 audit_logs，各端客户端下次同步时自动拉取。'
                                 : '桌面端 MCP 直接复用应用内 AI 助手的查询与执行服务，所有变更会自动写入同步队列与 AI (MCP) 审计日志，并实时刷新应用界面与提醒计划。',
                             style: TextStyle(
@@ -427,6 +448,18 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
     McpSettings settings,
     McpRuntimeStatus status,
   ) {
+    final allowDeleteCard = SettingsToggleCard(
+      isDesktop: true,
+      icon: Icons.delete_sweep_outlined,
+      title: '允许删除与整系列修改',
+      subtitle: settings.readOnly
+          ? '需先关闭只读模式才可开启'
+          : '控制 delete_* 与整系列修改权限，删除项仍会进入回收站',
+      value: settings.effectiveAllowDelete,
+      onChanged: settings.readOnly
+          ? null
+          : (value) => unawaited(_toggleAllowDelete(settings, value)),
+    );
     return Column(
       children: [
         SettingsToggleCard(
@@ -459,21 +492,10 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
           ),
         ),
         const SizedBox(height: 10),
-        Opacity(
-          opacity: settings.readOnly ? 0.5 : 1.0,
-          child: SettingsToggleCard(
-            isDesktop: true,
-            icon: Icons.delete_sweep_outlined,
-            title: '允许删除与整系列修改',
-            subtitle: settings.readOnly
-                ? '需先关闭只读模式才可开启'
-                : '控制 delete_* 与整系列修改权限，删除项仍会进入回收站',
-            value: settings.effectiveAllowDelete,
-            onChanged: settings.readOnly
-                ? null
-                : (value) => unawaited(_toggleAllowDelete(settings, value)),
-          ),
-        ),
+        if (settings.readOnly)
+          Opacity(opacity: 0.5, child: allowDeleteCard)
+        else
+          allowDeleteCard,
       ],
     );
   }
@@ -598,6 +620,15 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
         ),
         const AppSettingsDivider(),
         _buildScopeTile(
+          icon: Icons.monitor_heart_outlined,
+          title: '运动健康（敏感）',
+          subtitle: '华为运动健康睡眠、静息心率、HRV、跑力与运动记录（只读）',
+          value: settings.allowHealth,
+          onChanged: (v) =>
+              unawaited(_updateSettings(settings.copyWith(allowHealth: v))),
+        ),
+        const AppSettingsDivider(),
+        _buildScopeTile(
           icon: Icons.groups_outlined,
           title: '团队数据（敏感）',
           subtitle: '允许读取团队列表及操作关联团队的任务/倒计时',
@@ -700,24 +731,32 @@ class _McpIntroductionPageState extends State<McpIntroductionPage> {
                 ),
               ),
               const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 280),
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      activeConfig,
-                      style: TextStyle(
-                        fontFamily: _selectedConfigMode == 'prompt'
-                            ? null
-                            : 'monospace',
-                        fontSize: 12,
-                        color: colorScheme.onSurface,
-                        height: 1.45,
+              AnimatedSize(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                alignment: Alignment.topLeft,
+                curve: Curves.easeOutCubic,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: SingleChildScrollView(
+                      key: ValueKey(_selectedConfigMode),
+                      child: SelectableText(
+                        activeConfig,
+                        style: TextStyle(
+                          fontFamily: _selectedConfigMode == 'prompt'
+                              ? null
+                              : 'monospace',
+                          fontSize: 12,
+                          color: colorScheme.onSurface,
+                          height: 1.45,
+                        ),
                       ),
                     ),
                   ),

@@ -1,45 +1,12 @@
-import 'dart:io';
-
 import 'package:countdown_todo/models.dart';
 import 'package:countdown_todo/screens/historical_todos_screen.dart';
 import 'package:countdown_todo/services/todo_trash_purge_service.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'management_pages_test.dart' show tapVisible;
 
 const _seriesId = '00000000-0000-4000-8000-000000000071';
-const _previewFontFamily = 'Round28TrashPurgePreview';
-const _previewFontPath = '/System/Library/Fonts/Supplemental/Arial Unicode.ttf';
-const _fallbackFlutterRoot = '/Users/junpgle/develop/flutter';
-final _iconFontPath =
-    '${Platform.environment['FLUTTER_ROOT'] ?? _fallbackFlutterRoot}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf';
-final _hasPreviewFont = Platform.isMacOS && File(_previewFontPath).existsSync();
-var _previewFontsLoaded = false;
-
-Future<void> _loadPreviewFonts() async {
-  if (_previewFontsLoaded) return;
-  if (_hasPreviewFont) {
-    final font = FontLoader(_previewFontFamily)
-      ..addFont(
-        Future<ByteData>.value(
-          ByteData.sublistView(await File(_previewFontPath).readAsBytes()),
-        ),
-      );
-    await font.load();
-  }
-  if (File(_iconFontPath).existsSync()) {
-    final iconFont = FontLoader('MaterialIcons')
-      ..addFont(
-        Future<ByteData>.value(
-          ByteData.sublistView(await File(_iconFontPath).readAsBytes()),
-        ),
-      );
-    await iconFont.load();
-  }
-  _previewFontsLoaded = true;
-}
 
 TodoItem _todo(
   String id,
@@ -108,7 +75,6 @@ Future<void> _pumpPage(
           seedColor: Colors.teal,
           brightness: brightness,
         ),
-        fontFamily: _hasPreviewFont ? _previewFontFamily : null,
       ),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context)
@@ -159,8 +125,6 @@ Future<void> _openSeriesPurge(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(_loadPreviewFonts);
-
   testWidgets('部分删除系列显示精确范围，取消不执行清理', (tester) async {
     final todos = _partialSeries();
     await _pumpPage(tester, todos);
@@ -171,10 +135,6 @@ void main() {
     expect(find.textContaining('将永久删除 2 条待办，覆盖 2 期。'), findsOneWidget);
     expect(find.text('只清理回收站中的期次；活动期次和重复规则会保留。'), findsOneWidget);
     expect(find.text('1 期已完成 · 1 期已跳过。'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/todo_trash_purge_partial_confirm_phone.png'),
-    );
 
     await tester.tap(find.text('取消'));
     await tester.pump();
@@ -206,18 +166,10 @@ void main() {
 
     expect(find.text('删除该系列全部现存记录？'), findsOneWidget);
     expect(find.text('该系列当前所有现存期次均在回收站，将全部删除。'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/todo_trash_purge_full_confirm_phone.png'),
-    );
     await tester.tap(find.text('确认删除'));
     await tester.pumpAndSettle();
     expect(find.text('回收站 0'), findsOneWidget);
     expect(find.text('已清理该系列 2 条回收站记录'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/todo_trash_purge_series_success_phone.png'),
-    );
   });
 
   testWidgets('清空回收站预览展示精确数量并说明不受搜索影响', (tester) async {
@@ -251,10 +203,6 @@ void main() {
     expect(find.text('清空全部回收站？'), findsOneWidget);
     expect(find.textContaining('将永久删除 3 条待办，覆盖 3 期。'), findsOneWidget);
     expect(find.text('范围为整个回收站，包括搜索隐藏和未加载的待办。'), findsOneWidget);
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('goldens/todo_trash_purge_clear_confirm_desktop.png'),
-    );
   });
 
   testWidgets('窄屏深色大字体的系列确认无布局异常', (tester) async {

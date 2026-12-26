@@ -447,14 +447,15 @@ class _LineChartGeometry {
   }
 }
 
-class _MiniLineChart extends StatefulWidget {
+class TimeLogTrendChart extends StatefulWidget {
   final List<int> data;
   final List<String> xLabels;
   final Color color;
   final double height;
   final String Function(int) formatLabel;
 
-  const _MiniLineChart({
+  const TimeLogTrendChart({
+    super.key,
     required this.data,
     required this.xLabels,
     required this.color,
@@ -463,10 +464,10 @@ class _MiniLineChart extends StatefulWidget {
   });
 
   @override
-  State<_MiniLineChart> createState() => _MiniLineChartState();
+  State<TimeLogTrendChart> createState() => _TimeLogTrendChartState();
 }
 
-class _MiniLineChartState extends State<_MiniLineChart> {
+class _TimeLogTrendChartState extends State<TimeLogTrendChart> {
   late ScrollController _sc;
   Offset? _touchPos;
   _LineChartGeometry? _lineChartGeometry;
@@ -564,7 +565,7 @@ class _MiniLineChartState extends State<_MiniLineChart> {
   }
 
   @override
-  void didUpdateWidget(_MiniLineChart oldWidget) {
+  void didUpdateWidget(TimeLogTrendChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     final geometry = _lineChartGeometry;
     if (geometry != null) {
@@ -589,7 +590,11 @@ class _MiniLineChartState extends State<_MiniLineChart> {
     if (_xLabelPaintersNeedUpdate()) _rebuildXLabelPainters();
     if (oldWidget.data.length != widget.data.length) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_sc.hasClients) {
+        if (mounted && _sc.hasClients) {
+          if (MediaQuery.disableAnimationsOf(context)) {
+            _sc.jumpTo(_sc.position.maxScrollExtent);
+            return;
+          }
           _sc.animateTo(
             _sc.position.maxScrollExtent,
             duration: const Duration(milliseconds: 300),
@@ -612,10 +617,15 @@ class _MiniLineChartState extends State<_MiniLineChart> {
 
   @override
   Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.sizeOf(context).width - 40;
+    return LayoutBuilder(
+      builder: (context, constraints) => _buildChart(constraints.maxWidth),
+    );
+  }
+
+  Widget _buildChart(double viewportWidth) {
     const double itemW = 55.0; // 固定间距
     final double chartContentW = (widget.data.length - 1) * itemW + 40;
-    final double scrollWidth = max(screenWidth, chartContentW);
+    final double scrollWidth = max(viewportWidth, chartContentW);
     final size = Size(scrollWidth, widget.height);
     final geometry = _geometryFor(size, itemW);
 
@@ -626,9 +636,11 @@ class _MiniLineChartState extends State<_MiniLineChart> {
         onPanUpdate: (d) =>
             _updateTouch(d.localPosition.translate(_sc.offset, 0)),
         onPanEnd: (_) => _updateTouch(null),
+        onPanCancel: () => _updateTouch(null),
         onTapDown: (d) =>
             _updateTouch(d.localPosition.translate(_sc.offset, 0)),
         onTapUp: (_) => _updateTouch(null),
+        onTapCancel: () => _updateTouch(null),
         child: SingleChildScrollView(
           controller: _sc,
           scrollDirection: Axis.horizontal,
@@ -639,9 +651,23 @@ class _MiniLineChartState extends State<_MiniLineChart> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _LineChartPathPainter(geometry: geometry),
+                AppChartReveal(
+                  trigger: Object.hash(
+                    Object.hashAll(widget.data),
+                    Object.hashAll(widget.xLabels),
+                  ),
+                  builder: (motion) => ClipRect(
+                    clipper: _TimeLogTrendClip(
+                      motion,
+                      _sc,
+                      geometry,
+                      viewportWidth,
+                    ),
+                    child: RepaintBoundary(
+                      child: CustomPaint(
+                        painter: _LineChartPathPainter(geometry: geometry),
+                      ),
+                    ),
                   ),
                 ),
                 RepaintBoundary(
@@ -661,6 +687,35 @@ class _MiniLineChartState extends State<_MiniLineChart> {
       ),
     );
   }
+}
+
+// Start the reveal in the visible time range. The initial scroll position
+// is at the most recent record, often many viewports past the first point.
+class _TimeLogTrendClip extends CustomClipper<Rect> {
+  _TimeLogTrendClip(this.motion, this.scroll, this.geometry, this.viewportWidth)
+    : super(reclip: motion);
+  final Animation<double> motion;
+  final ScrollController scroll;
+  final _LineChartGeometry geometry;
+  final double viewportWidth;
+
+  @override
+  Rect getClip(Size size) {
+    final t = motion.value;
+    if (t >= 1) return Offset.zero & size;
+    if (t <= 0 || geometry.points.isEmpty) return Rect.zero;
+    final left = scroll.hasClients ? scroll.offset.clamp(0.0, size.width) : 0.0;
+    final start = max(left, geometry.points.first.dx - 4);
+    final end = min(left + viewportWidth, geometry.points.last.dx + 4);
+    return Rect.fromLTWH(0, 0, start + (end - start) * t, size.height);
+  }
+
+  @override
+  bool shouldReclip(_TimeLogTrendClip old) =>
+      old.motion != motion ||
+      old.scroll != scroll ||
+      old.geometry != geometry ||
+      old.viewportWidth != viewportWidth;
 }
 
 class _LineChartPainter extends CustomPainter {
@@ -716,15 +771,14 @@ class _LineChartPainter extends CustomPainter {
       final p = pts[i];
       final isHover = i == activeIdx;
 
-      // 节点点
-      canvas.drawCircle(p, isHover ? 6 : 4, _pointPaint);
       if (isHover) {
+        canvas.drawCircle(p, 6, _pointPaint);
         canvas.drawCircle(p, 10, _hoverGlowPaint);
       }
 
       // X轴标签
-      if (i % (data.length > 10 ? 2 : 1) == 0) {
-        final dateTp = xLabelPainters[i]!;
+      final dateTp = i < xLabelPainters.length ? xLabelPainters[i] : null;
+      if (dateTp != null) {
         dateTp.paint(canvas, Offset(p.dx - dateTp.width / 2, size.height - 18));
       }
 
@@ -769,11 +823,17 @@ class _LineChartPathPainter extends CustomPainter {
 
   const _LineChartPathPainter({required this.geometry});
 
+  static final Paint _pointPaint = Paint();
+
   @override
   void paint(Canvas canvas, Size size) {
     if (geometry.data.length < 2) return;
     canvas.drawPath(geometry.fillPath, geometry.fillPaint);
     canvas.drawPath(geometry.linePath, geometry.linePaint);
+    _pointPaint.color = geometry.color;
+    for (final point in geometry.points) {
+      canvas.drawCircle(point, 4, _pointPaint);
+    }
   }
 
   @override

@@ -86,9 +86,20 @@ class FinanceTransaction {
     ).add(Duration(minutes: timezoneOffsetMinutes));
   }
 
-  int balanceEventAt({int? snapshotAt}) {
+  static int computeBalanceEventAt({
+    required String transactionDate,
+    required int? occurredAt,
+    required int createdAt,
+    required int timezoneOffsetMinutes,
+    int? snapshotAt,
+  }) {
     final timestamp = occurredAt;
-    final occurred = occurrenceLocalTime;
+    final occurred = (timestamp == null || timestamp <= 0)
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(
+            timestamp,
+            isUtc: true,
+          ).add(Duration(minutes: timezoneOffsetMinutes));
     final ledgerDate = dateFromKey(transactionDate);
     final dateStartAt =
         DateTime.utc(
@@ -128,6 +139,14 @@ class FinanceTransaction {
     }
     return eventAt;
   }
+
+  int balanceEventAt({int? snapshotAt}) => computeBalanceEventAt(
+    transactionDate: transactionDate,
+    occurredAt: occurredAt,
+    createdAt: createdAt,
+    timezoneOffsetMinutes: timezoneOffsetMinutes,
+    snapshotAt: snapshotAt,
+  );
 
   void markAsChanged() {
     version++;

@@ -11,60 +11,63 @@ extension _PomodoroWorkbenchDialogsExt on PomodoroWorkbenchState {
     final cyclesCtrl = TextEditingController(text: _settings.cycles.toString());
     showAppDialog(
       context: context,
-      builder: (ctx) => SettingsFocusPage(
-        labels: [?focusLabel],
-        child: AlertDialog(
-          title: const Text('⚙️ 番茄钟设置'),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _settingField('专注时长 (分钟)', focusCtrl),
-              const SizedBox(height: 16),
-              _settingField('休息时长 (分钟)', breakCtrl),
-              const SizedBox(height: 16),
-              _settingField('循环次数', cyclesCtrl),
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [focusCtrl, breakCtrl, cyclesCtrl],
+        child: SettingsFocusPage(
+          labels: [?focusLabel],
+          child: AlertDialog(
+            title: const Text('⚙️ 番茄钟设置'),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _settingField('专注时长 (分钟)', focusCtrl),
+                const SizedBox(height: 16),
+                _settingField('休息时长 (分钟)', breakCtrl),
+                const SizedBox(height: 16),
+                _settingField('循环次数', cyclesCtrl),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  final f = int.tryParse(focusCtrl.text) ?? 25;
+                  final b = int.tryParse(breakCtrl.text) ?? 5;
+                  final c = int.tryParse(cyclesCtrl.text) ?? 4;
+                  final ns = PomodoroSettings(
+                    focusMinutes: f.clamp(1, 120),
+                    breakMinutes: b.clamp(1, 60),
+                    cycles: c.clamp(1, 20),
+                    mode: _settings.mode,
+                    strictFreeFocus: _settings.strictFreeFocus,
+                    doNotDisturbDuringFocus: _settings.doNotDisturbDuringFocus,
+                  );
+                  await PomodoroService.saveSettings(ns);
+                  if (!mounted) {
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    return;
+                  }
+                  _mutateState(() {
+                    _settings = ns;
+                    _preparedFocusMinutes = null;
+                    if (_phase == PomodoroPhase.idle) {
+                      _remainingSeconds = ns.mode == TimerMode.countUp
+                          ? 0
+                          : ns.focusMinutes * 60;
+                    }
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+                child: const Text('保存'),
+              ),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final f = int.tryParse(focusCtrl.text) ?? 25;
-                final b = int.tryParse(breakCtrl.text) ?? 5;
-                final c = int.tryParse(cyclesCtrl.text) ?? 4;
-                final ns = PomodoroSettings(
-                  focusMinutes: f.clamp(1, 120),
-                  breakMinutes: b.clamp(1, 60),
-                  cycles: c.clamp(1, 20),
-                  mode: _settings.mode,
-                  strictFreeFocus: _settings.strictFreeFocus,
-                  doNotDisturbDuringFocus: _settings.doNotDisturbDuringFocus,
-                );
-                await PomodoroService.saveSettings(ns);
-                if (!mounted) {
-                  if (ctx.mounted) Navigator.pop(ctx);
-                  return;
-                }
-                _mutateState(() {
-                  _settings = ns;
-                  _preparedFocusMinutes = null;
-                  if (_phase == PomodoroPhase.idle) {
-                    _remainingSeconds = ns.mode == TimerMode.countUp
-                        ? 0
-                        : ns.focusMinutes * 60;
-                  }
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('保存'),
-            ),
-          ],
         ),
       ),
     );
@@ -75,72 +78,75 @@ extension _PomodoroWorkbenchDialogsExt on PomodoroWorkbenchState {
     final isRemote = _phase == PomodoroPhase.remoteWatching;
     showAppDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('专注备注'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: ctrl,
-              maxLines: 5,
-              minLines: 3,
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: '记录这次专注的感想、收获…',
-                border: OutlineInputBorder(),
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [ctrl],
+        child: AlertDialog(
+          title: const Text('专注备注'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ctrl,
+                maxLines: 5,
+                minLines: 3,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: '记录这次专注的感想、收获…',
+                  border: OutlineInputBorder(),
+                ),
               ),
-            ),
-            if (isRemote) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 16,
-                    color: Theme.of(ctx).colorScheme.error,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '当前为远程观看，若发起端不在线，备注可能无法同步',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Theme.of(ctx).colorScheme.error,
+              if (isRemote) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: Theme.of(ctx).colorScheme.error,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '当前为远程观看，若发起端不在线，备注可能无法同步',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(ctx).colorScheme.error,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                if (!mounted) {
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  return;
+                }
+                _mutateState(() => _currentNote = ctrl.text);
+                if (ctx.mounted) Navigator.pop(ctx);
+                await _saveCurrentRunState();
+                if (!mounted) return;
+                if (_phase == PomodoroPhase.focusing ||
+                    _phase == PomodoroPhase.remoteWatching) {
+                  _syncService.sendUpdateNoteSignal(
+                    sessionUuid: _currentSessionUuid,
+                    note: _currentNote,
+                  );
+                  _showLocalFloat();
+                }
+              },
+              child: const Text('保存'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              if (!mounted) {
-                if (ctx.mounted) Navigator.pop(ctx);
-                return;
-              }
-              _mutateState(() => _currentNote = ctrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-              await _saveCurrentRunState();
-              if (!mounted) return;
-              if (_phase == PomodoroPhase.focusing ||
-                  _phase == PomodoroPhase.remoteWatching) {
-                _syncService.sendUpdateNoteSignal(
-                  sessionUuid: _currentSessionUuid,
-                  note: _currentNote,
-                );
-                _showLocalFloat();
-              }
-            },
-            child: const Text('保存'),
-          ),
-        ],
       ),
     );
   }

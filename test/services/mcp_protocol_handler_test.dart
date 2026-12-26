@@ -5,6 +5,7 @@ import 'package:countdown_todo/features/finance/models/finance_models.dart';
 import 'package:countdown_todo/models/ai_todo_action.dart';
 import 'package:countdown_todo/services/ai_action_application_service.dart';
 import 'package:countdown_todo/services/ai_chat_service.dart';
+import 'package:countdown_todo/services/ai_query_data_source.dart';
 import 'package:countdown_todo/services/mcp/cloud_mcp_service.dart';
 import 'package:countdown_todo/services/mcp/mcp_config.dart';
 import 'package:countdown_todo/services/mcp/mcp_protocol_handler.dart';
@@ -378,19 +379,21 @@ void main() {
     expect(parsed.effectiveAllowDelete, isTrue);
     expect(parsed.scopes['finance'], isTrue);
     expect(parsed.scopes['focusAndTimeLogs'], isFalse);
+    expect(parsed.scopes['health'], isTrue);
 
     final prompt = McpClientConfigBuilder.buildCloudAiSetupPrompt(
-      endpointUrl: 'https://api-cdt.junpgle.me/mcp',
+      endpointUrl: 'https://api-cdt.junpgle.dev/mcp',
       token: 'cdt_mcp_secret_cloud_token',
       readOnly: parsed.readOnly,
       allowDelete: parsed.effectiveAllowDelete,
       scopes: parsed.scopes,
     );
-    expect(prompt, contains('https://api-cdt.junpgle.me/mcp'));
-    expect(prompt, contains('https://api-cdt.junpgle.me/mcp/health'));
+    expect(prompt, contains('https://api-cdt.junpgle.dev/mcp'));
+    expect(prompt, contains('https://api-cdt.junpgle.dev/mcp/health'));
     expect(prompt, contains('cdt_mcp_secret_cloud_token'));
     expect(prompt, contains('可读写 + 允许删除'));
     expect(prompt, contains('记账财务'));
+    expect(prompt, contains('运动健康（WearBar）'));
     expect(prompt, contains('mcp_status'));
 
     final quota = CloudMcpQuota.fromJson({
@@ -418,4 +421,62 @@ void main() {
     expect(exhausted.isExhausted, isTrue);
     expect(exhausted.progress, 1.0);
   });
+
+  test(
+    'mcp_status 与 allowedDomains 仅在 allowFocusAndTimeLogs 开启时暴露 active_focus',
+    () async {
+      final dataSource = AiQueryDataSource(
+        resolveUsername: () async => 'alice',
+        loadActiveFocusOverride: () async => {
+          'active': true,
+          'title': '深度阅读',
+          'status': 'running',
+          'elapsed_seconds': 420,
+        },
+      );
+      var settings = const McpSettings(
+        enabled: true,
+        token: 'tok',
+        allowFocusAndTimeLogs: true,
+      );
+      final scopedHandler = McpProtocolHandler(
+        registry: McpToolRegistry(
+          resolveUsername: () async => 'alice',
+          queryDataSource: dataSource,
+          actionService: fakeActions,
+        ),
+        settingsProvider: () => settings,
+      );
+
+      final withScope = await scopedHandler.handleRawJson(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 1,
+          'method': 'tools/call',
+          'params': {'name': 'mcp_status', 'arguments': {}},
+        }),
+      ) as Map<String, dynamic>;
+      final withScopeData =
+          withScope['result']['structuredContent'] as Map<String, dynamic>;
+      expect(withScopeData['allowedDomains'], contains('active_focus'));
+      expect((withScopeData['active_focus'] as Map)['title'], '深度阅读');
+
+      settings = settings.copyWith(allowFocusAndTimeLogs: false);
+      final withoutScope = await scopedHandler.handleRawJson(
+        jsonEncode({
+          'jsonrpc': '2.0',
+          'id': 2,
+          'method': 'tools/call',
+          'params': {'name': 'mcp_status', 'arguments': {}},
+        }),
+      ) as Map<String, dynamic>;
+      final withoutScopeData =
+          withoutScope['result']['structuredContent'] as Map<String, dynamic>;
+      expect(
+        withoutScopeData['allowedDomains'],
+        isNot(contains('active_focus')),
+      );
+      expect(withoutScopeData.containsKey('active_focus'), isFalse);
+    },
+  );
 }

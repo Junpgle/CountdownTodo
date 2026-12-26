@@ -5,9 +5,25 @@ part of '../../storage_service.dart';
 final RegExp _legacyHistoryScorePattern = RegExp(r'得分: (\d+)');
 
 mixin _StorageCore on _StorageServiceBase {
+  @override
+  void _invalidateTodoReadCache() {
+    _todosCacheRevision++;
+    _todoQuerySnapshotCache.clear();
+  }
+
+  @override
+  void invalidateTodoReadCacheForTesting() {
+    _invalidateTodoReadCache();
+    _cleanedTodoPrefsMirrorUsers.clear();
+  }
+
   void triggerRefresh([
     Set<DataRefreshDomain> domains = const {DataRefreshDomain.all},
   ]) {
+    if (domains.contains(DataRefreshDomain.all) ||
+        domains.contains(DataRefreshDomain.todos)) {
+      _invalidateTodoReadCache();
+    }
     if (domains.contains(DataRefreshDomain.all)) {
       _pendingRefreshDomains
         ..clear()

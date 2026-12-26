@@ -422,6 +422,7 @@ extension _TeamManagementDataDialogsExt on _TeamManagementScreenState {
     _showCustomDialog(
       title: '创建协作团队',
       icon: Icons.group_add_rounded,
+      disposables: [controller],
       content: TextField(
         controller: controller,
         decoration: InputDecoration(
@@ -469,6 +470,7 @@ extension _TeamManagementDataDialogsExt on _TeamManagementScreenState {
     _showCustomDialog(
       title: '加入协作团队',
       icon: Icons.link_rounded,
+      disposables: [controller],
       content: TextField(
         controller: controller,
         onChanged: (text) {
@@ -534,6 +536,7 @@ extension _TeamManagementDataDialogsExt on _TeamManagementScreenState {
     required IconData icon,
     required Widget content,
     required String actionText,
+    List<ChangeNotifier> disposables = const [],
     required Future<void> Function(
       void Function(bool Function()) setDialogState,
     )
@@ -542,75 +545,88 @@ extension _TeamManagementDataDialogsExt on _TeamManagementScreenState {
     bool isProcessing = false;
     showAppDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.secondary
-                    .withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+      builder: (context) {
+        final dialog = AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.secondary
+                      .withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  icon,
+                  color: Theme.of(context).colorScheme.secondary,
+                ),
               ),
-              child: Icon(icon, color: Theme.of(context).colorScheme.secondary),
+              const SizedBox(width: 12),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          content: content,
+          actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text('取消', style: TextStyle(color: Colors.grey.shade600)),
             ),
-            const SizedBox(width: 12),
-            Text(
-              title,
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            StatefulBuilder(
+              builder: (ctx, setDialogState) {
+                return ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.secondary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                  ),
+                  onPressed: isProcessing
+                      ? null
+                      : () async {
+                          await onAction((updateLoading) {
+                            setDialogState(() {
+                              isProcessing = updateLoading();
+                            });
+                          });
+                        },
+                  child: isProcessing
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          actionText,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                );
+              },
             ),
           ],
-        ),
-        content: content,
-        actionsPadding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('取消', style: TextStyle(color: Colors.grey.shade600)),
-          ),
-          StatefulBuilder(
-            builder: (ctx, setDialogState) {
-              return ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Theme.of(context).colorScheme.secondary,
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 12,
-                  ),
-                ),
-                onPressed: isProcessing
-                    ? null
-                    : () async {
-                        await onAction((updateLoading) {
-                          setDialogState(() {
-                            isProcessing = updateLoading();
-                          });
-                        });
-                      },
-                child: isProcessing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : Text(
-                        actionText,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-              );
-            },
-          ),
-        ],
-      ),
+        );
+        return disposables.isEmpty
+            ? dialog
+            : AppDialogDisposer(disposables: disposables, child: dialog);
+      },
     );
   }
 

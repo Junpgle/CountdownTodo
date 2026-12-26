@@ -33,6 +33,14 @@
 		AA0000000000000000000007 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000003 /* Assets.xcassets */; };
 		AA0000000000000000000011 /* CountDownTodoWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000005 /* CountDownTodoWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		CC0000000000000000000001 /* MacPomodoroStatusBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC0000000000000000000002 /* MacPomodoroStatusBarController.swift */; };
+		DD0000000000000000000021 /* MacLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000001 /* MacLiveActivityAttributes.swift */; };
+		DD0000000000000000000022 /* MacLiveActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000001 /* MacLiveActivityAttributes.swift */; };
+		DD0000000000000000000023 /* MacLiveActivityManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000002 /* MacLiveActivityManager.swift */; };
+		DD0000000000000000000024 /* MacLiveActivityWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000003 /* MacLiveActivityWidgets.swift */; };
+		DD0000000000000000000025 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000004 /* ActivityKit.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		DD0000000000000000000026 /* ActivityKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000004 /* ActivityKit.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
+		DD0000000000000000000027 /* MacLiveActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000005 /* MacLiveActivityIntents.swift */; };
+		DD0000000000000000000028 /* MacLiveActivityIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD0000000000000000000005 /* MacLiveActivityIntents.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -109,6 +117,11 @@
 		AA0000000000000000000004 /* CountDownTodoWidgetExtension.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CountDownTodoWidgetExtension.entitlements; sourceTree = "<group>"; };
 		AA0000000000000000000005 /* CountDownTodoWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CountDownTodoWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC0000000000000000000002 /* MacPomodoroStatusBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPomodoroStatusBarController.swift; sourceTree = "<group>"; };
+		DD0000000000000000000001 /* MacLiveActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLiveActivityAttributes.swift; sourceTree = "<group>"; };
+		DD0000000000000000000002 /* MacLiveActivityManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLiveActivityManager.swift; sourceTree = "<group>"; };
+		DD0000000000000000000003 /* MacLiveActivityWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLiveActivityWidgets.swift; sourceTree = "<group>"; };
+		DD0000000000000000000004 /* ActivityKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = ActivityKit.framework; path = System/Library/Frameworks/ActivityKit.framework; sourceTree = SDKROOT; };
+		DD0000000000000000000005 /* MacLiveActivityIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLiveActivityIntents.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,6 +138,7 @@
 			files = (
 				4F77705E2FEE6F27000B889F /* LaunchAtLogin in Frameworks */,
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
+				DD0000000000000000000025 /* ActivityKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -132,6 +146,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DD0000000000000000000026 /* ActivityKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -164,6 +179,8 @@
 				33CEB47122A05771004F2AC0 /* Flutter */,
 				331C80D6294CF71000263BE5 /* RunnerTests */,
 				AA0000000000000000000008 /* CountDownTodoWidgetExtension */,
+				DD0000000000000000000010 /* Shared */,
+				DD0000000000000000000011 /* Frameworks */,
 				33CC10EE2044A3C60003C045 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -207,6 +224,7 @@
 				33CC10F02044A3C60003C045 /* AppDelegate.swift */,
 				33CC11122044BFA00003C045 /* MainFlutterWindow.swift */,
 				CC0000000000000000000002 /* MacPomodoroStatusBarController.swift */,
+				DD0000000000000000000002 /* MacLiveActivityManager.swift */,
 				33E51913231747F40026EE4D /* DebugProfile.entitlements */,
 				33E51914231749380026EE4D /* Release.entitlements */,
 				33CC11242044D66E0003C045 /* Resources */,
@@ -219,11 +237,29 @@
 			isa = PBXGroup;
 			children = (
 				AA0000000000000000000001 /* CountDownTodoWidgetExtension.swift */,
+				DD0000000000000000000003 /* MacLiveActivityWidgets.swift */,
 				AA0000000000000000000002 /* Info.plist */,
 				AA0000000000000000000003 /* Assets.xcassets */,
 				AA0000000000000000000004 /* CountDownTodoWidgetExtension.entitlements */,
 			);
 			path = CountDownTodoWidgetExtension;
+			sourceTree = "<group>";
+		};
+		DD0000000000000000000010 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				DD0000000000000000000001 /* MacLiveActivityAttributes.swift */,
+				DD0000000000000000000005 /* MacLiveActivityIntents.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		DD0000000000000000000011 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				DD0000000000000000000004 /* ActivityKit.framework */,
+			);
+			name = Frameworks;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -299,7 +335,7 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 0920;
-				LastUpgradeCheck = 2700;
+				LastUpgradeCheck = 2720;
 				ORGANIZATIONNAME = "";
 				TargetAttributes = {
 					331C80D4294CF70F00263BE5 = {
@@ -455,6 +491,9 @@
 				33CC10F12044A3C60003C045 /* AppDelegate.swift in Sources */,
 				335BBD1B22A9A15E00E9071D /* GeneratedPluginRegistrant.swift in Sources */,
 				CC0000000000000000000001 /* MacPomodoroStatusBarController.swift in Sources */,
+				DD0000000000000000000021 /* MacLiveActivityAttributes.swift in Sources */,
+				DD0000000000000000000023 /* MacLiveActivityManager.swift in Sources */,
+				DD0000000000000000000027 /* MacLiveActivityIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -463,6 +502,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				AA0000000000000000000006 /* CountDownTodoWidgetExtension.swift in Sources */,
+				DD0000000000000000000022 /* MacLiveActivityAttributes.swift in Sources */,
+				DD0000000000000000000024 /* MacLiveActivityWidgets.swift in Sources */,
+				DD0000000000000000000028 /* MacLiveActivityIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -506,11 +548,11 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7.26.7;
+				CURRENT_PROJECT_VERSION = 7.28.1;
 				DEVELOPMENT_TEAM = LRU9KV2FJJ;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 7.26.7;
+				MARKETING_VERSION = 7.28.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.junpgle.countdowntodo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -526,11 +568,11 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7.26.7;
+				CURRENT_PROJECT_VERSION = 7.28.1;
 				DEVELOPMENT_TEAM = LRU9KV2FJJ;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 7.26.7;
+				MARKETING_VERSION = 7.28.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.junpgle.countdowntodo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -546,11 +588,11 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 7.26.7;
+				CURRENT_PROJECT_VERSION = 7.28.1;
 				DEVELOPMENT_TEAM = LRU9KV2FJJ;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)";
-				MARKETING_VERSION = 7.26.7;
+				MARKETING_VERSION = 7.28.1;
 				PRODUCT_BUNDLE_IDENTIFIER = com.junpgle.countdowntodo.RunnerTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
@@ -584,6 +626,7 @@
 				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
 				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
 				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CODE_SIGN_IDENTITY = "-";
@@ -667,6 +710,7 @@
 				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
 				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
 				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CODE_SIGN_IDENTITY = "-";
@@ -724,6 +768,7 @@
 				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
 				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
 				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
 				CODE_SIGN_IDENTITY = "-";

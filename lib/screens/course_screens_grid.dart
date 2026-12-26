@@ -710,7 +710,7 @@ mixin _WeeklyCourseGrid on _WeeklyCourseScreenStateBase {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 2.0),
                   child: Text(
-                    '${hour.toString().padLeft(2, '0')}:00',
+                    AppTimeFormats.hourMinute(hour, 0),
                     style: TextStyle(
                       fontSize: 12,
                       color: textColor,

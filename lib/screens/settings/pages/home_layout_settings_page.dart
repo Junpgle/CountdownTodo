@@ -30,6 +30,7 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
     'pomodoro': '今日专注',
     'finance': '记账',
     'habits': '今日习惯',
+    'health': '身体健康',
     'screenTime': '屏幕时间',
     'math': '数学测验',
   };
@@ -43,6 +44,7 @@ class _HomeLayoutSettingsPageState extends State<HomeLayoutSettingsPage> {
     'pomodoro': Icons.adjust_rounded,
     'finance': Icons.account_balance_wallet_outlined,
     'habits': Icons.auto_awesome_outlined,
+    'health': Icons.monitor_heart_outlined,
     'screenTime': Icons.timer_outlined,
     'math': Icons.functions,
   };

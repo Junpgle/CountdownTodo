@@ -124,4 +124,100 @@ void main() {
     expect(updatedDevicePainter.data, {'手机': 120});
     expect(updatedAppPainter.data, {'Notes': 120});
   });
+
+  Widget statsCard({
+    bool loading = false,
+    bool reduce = false,
+    int seconds = 90,
+    double top = 0,
+  }) {
+    return MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduce),
+        child: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SizedBox(height: top),
+                ScreenTimeCard(
+                  stats: [
+                    {
+                      'device_name': 'Phone',
+                      'app_name': 'Notes',
+                      'duration': seconds,
+                    },
+                  ],
+                  hasPermission: true,
+                  isLoading: loading,
+                  onOpenSettings: () {},
+                  onViewDetail: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PieChartPainter device(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(find.byType(CustomPaint))
+      .map((w) => w.painter)
+      .whereType<PieChartPainter>()
+      .singleWhere((p) => !p.isAppChart);
+
+  testWidgets('Unchanged refreshed data keeps the completed sweep', (
+    tester,
+  ) async {
+    await tester.pumpWidget(statsCard());
+    await tester.pumpAndSettle();
+    expect(device(tester).currentSweepProgress, 1);
+    await tester.pumpWidget(statsCard());
+    expect(device(tester).currentSweepProgress, 1);
+    await tester.pumpWidget(statsCard(seconds: 120));
+    expect(device(tester).total, 120);
+    await tester.pumpAndSettle();
+    expect(device(tester).currentSweepProgress, 1);
+  });
+  testWidgets('Home pie waits until scrolled into view', (tester) async {
+    await tester.pumpWidget(statsCard(top: 900));
+    await tester.pumpAndSettle();
+    expect(device(tester).currentSweepProgress, 0);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -700),
+    );
+    await tester.pumpAndSettle();
+    expect(device(tester).currentSweepProgress, 1);
+  });
+  testWidgets('Reduce motion skips home pie sweeps and loading shimmer', (
+    tester,
+  ) async {
+    await tester.pumpWidget(statsCard(reduce: true));
+    expect(device(tester).currentSweepProgress, 1);
+    await tester.pumpWidget(statsCard(reduce: true, loading: true));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('Math metrics are immediately accurate with reduced motion', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: MathStatsCard(
+              stats: const {'todayCount': 8, 'bestTime': 18, 'accuracy': .95},
+              onTap: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('今日已完成 8 次测验'), findsOneWidget);
+    expect(find.text('18秒'), findsOneWidget);
+    expect(find.text('95.0%'), findsOneWidget);
+  });
 }

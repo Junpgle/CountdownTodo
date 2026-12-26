@@ -398,7 +398,7 @@ class _TodoPlanScreenState extends State<TodoPlanScreen>
       }
       results = await Future.wait([
         StorageService.getPlanBlocksByDay(widget.username, focusedDate),
-        _planningTodosRead ??= StorageService.getTodos(widget.username),
+        _planningTodosRead ??= StorageService.getTodosReadOnly(widget.username),
         _planningGroupsRead ??= StorageService.getTodoGroups(widget.username),
         _planningCoursesRead ??= CourseService.getAllCourses(widget.username),
         _planningTagsRead ??= PomodoroService.getTags(),
@@ -632,7 +632,7 @@ class _TodoPlanScreenState extends State<TodoPlanScreen>
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _clearDragHistory();
         _focusedDate = picked;

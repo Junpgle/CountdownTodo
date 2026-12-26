@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
+import '../../../widgets/app_motion.dart';
 import '../../../utils/app_dialogs.dart';
 import '../models/habit_checkin.dart';
 import '../models/habit_goal.dart';
@@ -161,6 +162,15 @@ class _HabitCardState extends State<HabitCard> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _stampSettleTimer?.cancel();
+      _justStamped = false;
+      _releaseStampClaim();
+      HabitStampAnimationQueue.cancel(
+        habitUuid: widget.goal.uuid,
+        logicalDate: widget.dayProgress.logicalDate,
+      );
+    }
     final nextObserver = ScrollNotificationObserver.maybeOf(context);
     if (_scrollObserver != nextObserver) {
       _scrollObserver?.removeListener(_handleScrollNotification);
@@ -323,7 +333,7 @@ class _HabitCardState extends State<HabitCard> {
   }
 
   void _triggerStampAnimation() {
-    if (!mounted) return;
+    if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
     HabitStampAnimationQueue.request(
       habitUuid: widget.goal.uuid,
       logicalDate: widget.dayProgress.logicalDate,
@@ -332,7 +342,7 @@ class _HabitCardState extends State<HabitCard> {
   }
 
   void _startStampAnimation() {
-    if (_justStamped) return;
+    if (_justStamped || MediaQuery.disableAnimationsOf(context)) return;
     setState(() => _justStamped = true);
   }
 
@@ -393,8 +403,10 @@ class _HabitCardState extends State<HabitCard> {
         if (widget.onTap != null) setState(() => _isPressed = false);
       },
       child: AnimatedScale(
-        scale: _isPressed ? 0.96 : 1.0,
-        duration: const Duration(milliseconds: 200),
+        scale: _isPressed && !MediaQuery.disableAnimationsOf(context)
+            ? 0.96
+            : 1.0,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
         curve: Curves.easeOutCubic,
         child: OptionalLiquidGlassCard(
           key: widget.animationKey,
@@ -678,24 +690,18 @@ class _HabitCardState extends State<HabitCard> {
         text = '免扣保护';
         break;
     }
+    final reduced = MediaQuery.disableAnimationsOf(context);
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 350),
-      transitionBuilder: (child, animation) {
-        final scale = animation.drive(CurveTween(curve: Curves.elasticOut));
-        return AnimatedBuilder(
-          animation: animation,
-          child: child,
-          builder: (context, child) {
-            if (animation.value <= 0.001) {
-              return const SizedBox.shrink();
-            }
-            if (animation.value >= 0.999) {
-              return child!;
-            }
-            return ScaleTransition(scale: scale, child: child);
-          },
-        );
-      },
+      key: ValueKey(reduced),
+      duration: reduced ? Duration.zero : const Duration(milliseconds: 280),
+      layoutBuilder: appSwitcherLayout,
+      transitionBuilder: (child, animation) => FadeTransition(
+        opacity: animation,
+        child: ScaleTransition(
+          scale: Tween(begin: .88, end: 1.0).chain(CurveTween(curve: Curves.easeOutBack)).animate(animation),
+          child: RepaintBoundary(child:child),
+        ),
+      ),
       child: Container(
         key: ValueKey(status),
         padding: EdgeInsets.symmetric(
@@ -753,15 +759,14 @@ class _HabitCardState extends State<HabitCard> {
         ? (progress.currentValue / (coaching.stageTarget * 60)).clamp(0.0, 1.0)
         : progress.completionRatio.clamp(0.0, 1.0);
 
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: 0.0, end: ratio),
-      duration: const Duration(milliseconds: 550),
-      curve: Curves.easeOutCubic,
-      builder: (context, animatedRatio, _) {
+    return AppAnimatedBar(
+      value: ratio,
+      builder: (animatedRatio) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(3),
           child: LinearProgressIndicator(
             value: animatedRatio,
+            semanticsValue: '${(ratio * 100).round()}%',
             minHeight: widget.compact ? 4 : 5,
             backgroundColor:
                 widget.isLight && LiquidGlassEffectService.configuration.enabled
@@ -1408,8 +1413,10 @@ class _HabitCardState extends State<HabitCard> {
         rules: [widget.rule],
       );
     } catch (_) {}
-    // 延迟 420ms 先让卡片上的印章猛烈盖下，随后升起全屏庆祝
-    await Future.delayed(const Duration(milliseconds: 420));
+    if (!mounted) return;
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      await Future.delayed(const Duration(milliseconds: 420));
+    }
     if (mounted) {
       await showHabitGoalMetCelebration(
         context,

@@ -5485,6 +5485,7 @@ class MacPomodoroStatusBarController: NSObject {
             self.showOnNotchlessDisplay = showOnNotchlessDisplay
             self.remindersEnabled = remindersEnabled
             self.clipboardLinksEnabled = clipboardLinksEnabled
+            MacLiveActivityManager.shared.setIslandVisible(self.islandEnabled && !self.isShortcutHidden)
             self.updateBackgroundSyncActivity()
             if !remindersEnabled {
                 self.clearIslandReminders()
@@ -5561,6 +5562,7 @@ class MacPomodoroStatusBarController: NSObject {
     fileprivate func toggleIslandVisibilityFromHotKey() {
         guard islandEnabled else { return }
         isShortcutHidden.toggle()
+        MacLiveActivityManager.shared.setIslandVisible(islandEnabled && !isShortcutHidden)
         if isShortcutHidden {
             hideIsland()
         } else {

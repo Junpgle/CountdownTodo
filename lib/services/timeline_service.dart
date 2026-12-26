@@ -32,8 +32,26 @@ class TimelineService {
     r'的|了|和|是|就|都|而|及|与|着|或|个|项|次',
   );
 
-  static const String _todoEffectiveCompletedAtSql =
-      'COALESCE(completed_at, CASE WHEN recurrence_series_id IS NOT NULL AND TRIM(recurrence_series_id) != \'\' THEN COALESCE(created_date, due_date, created_at, updated_at) ELSE updated_at END)';
+  static const String _todoLegacyEffectiveCompletedAtSql =
+      'CASE WHEN recurrence_series_id IS NOT NULL AND TRIM(recurrence_series_id) != \'\' THEN COALESCE(created_date, due_date, created_at, updated_at) ELSE updated_at END';
+
+  /// 构造可直接命中 `idx_todos_completed_at` 复合索引的完成待办范围查询（B-Tree seek + NULL 回退分支）。
+  @visibleForTesting
+  static String completedTodosRangeUnionSql({
+    required String selectCompletedExpr,
+    required String selectLegacyExpr,
+    String extraWhere = '',
+  }) {
+    final suffix = extraWhere.isEmpty ? '' : ' AND $extraWhere';
+    return 'SELECT $selectCompletedExpr FROM todos '
+        'WHERE is_deleted = 0 AND is_completed = 1 '
+        'AND completed_at >= ? AND completed_at < ?$suffix '
+        'UNION ALL '
+        'SELECT $selectLegacyExpr FROM todos '
+        'WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL '
+        'AND $_todoLegacyEffectiveCompletedAtSql >= ? '
+        'AND $_todoLegacyEffectiveCompletedAtSql < ?$suffix';
+  }
 
   TimelineService._();
 
@@ -52,12 +70,83 @@ class TimelineService {
     List<TimelineEvent> events = [];
 
     try {
+      // 1-8. 并行发起互不依赖的查询，缩短单日时间轴加载延迟
+      final (
+        (searches, createdTodos, completedTodos, courses, poms),
+        (
+          timeLogs,
+          planBlocks,
+          habitGoals,
+          financeTransactions,
+          financeCategories,
+        ),
+      ) = await (
+        (
+          db.query(
+            'search_history',
+            where: 'timestamp >= ? AND timestamp < ?',
+            whereArgs: [startOfDayMs, endOfDayMs],
+          ),
+          db.query(
+            'todos',
+            where: 'is_deleted = 0 AND created_at >= ? AND created_at < ?',
+            whereArgs: [startOfDayMs, endOfDayMs],
+          ),
+          db.rawQuery(
+            completedTodosRangeUnionSql(
+              selectCompletedExpr: 'uuid, content, updated_at, recurrence_series_id, completed_at AS effective_completed_at',
+              selectLegacyExpr:
+                  'uuid, content, updated_at, recurrence_series_id, $_todoLegacyEffectiveCompletedAtSql AS effective_completed_at',
+            ),
+            [startOfDayMs, endOfDayMs, startOfDayMs, endOfDayMs],
+          ),
+          CourseService.getCoursesForDateRange(
+            username,
+            from: startOfDay,
+            to: endOfDay,
+          ),
+          db.query(
+            'pomodoro_records',
+            where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
+            whereArgs: [startOfDayMs, endOfDayMs],
+          ),
+        ).wait,
+        (
+          db.query(
+            'time_logs',
+            where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
+            whereArgs: [startOfDayMs, endOfDayMs],
+          ),
+          db.rawQuery(
+            'SELECT p.*, t.content AS todo_title FROM todo_plan_blocks p '
+            'LEFT JOIN todos t ON t.uuid = p.todo_uuid '
+            'WHERE p.is_deleted = 0 AND p.start_time >= ? AND p.start_time < ?',
+            [startOfDayMs, endOfDayMs],
+          ),
+          HabitStorage.getHabitGoals(includeArchived: true),
+          FinanceStorage.getTransactions(from: startOfDay, to: endOfDay),
+          FinanceStorage.getCategories(includeArchived: true),
+        ).wait,
+      ).wait;
+
+      final logicalDate = AppTimeFormats.date(startOfDay);
+      final independentHabitGoals = habitGoals
+          .where(
+            (goal) =>
+                goal.sourceType == HabitSourceType.quantityCheckIn ||
+                goal.sourceType == HabitSourceType.timeCheckIn ||
+                goal.sourceType == HabitSourceType.durationCheckIn,
+          )
+          .toList(growable: false);
+      final checkIns = independentHabitGoals.isEmpty
+          ? const <HabitCheckIn>[]
+          : await HabitRepository.getCheckInsForHabits(
+              independentHabitGoals.map((goal) => goal.uuid),
+              fromDate: logicalDate,
+              toDate: logicalDate,
+            );
+
       // 1. 搜索历史
-      final searches = await db.query(
-        'search_history',
-        where: 'timestamp >= ? AND timestamp < ?',
-        whereArgs: [startOfDayMs, endOfDayMs],
-      );
       for (var row in searches) {
         events.add(
           TimelineEvent(
@@ -73,11 +162,6 @@ class TimelineService {
       }
 
       // 2. 待办事项
-      final createdTodos = await db.query(
-        'todos',
-        where: 'is_deleted = 0 AND created_at >= ? AND created_at < ?',
-        whereArgs: [startOfDayMs, endOfDayMs],
-      );
       for (var row in createdTodos) {
         final uuid = row['uuid']?.toString() ?? '';
         final recurrenceSeriesId = row['recurrence_series_id']
@@ -104,14 +188,6 @@ class TimelineService {
         );
       }
 
-      final completedTodos = await db.rawQuery(
-        'SELECT uuid, content, updated_at, recurrence_series_id, '
-        '$_todoEffectiveCompletedAtSql AS effective_completed_at '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND '
-        '$_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        [startOfDayMs, endOfDayMs],
-      );
       for (var row in completedTodos) {
         final title = row['content'] as String? ?? '';
         final effectiveCompletedAt = (row['effective_completed_at'] as num)
@@ -136,11 +212,6 @@ class TimelineService {
       }
 
       // 3. 课程（按天索引范围查询，避免全量反序列化整学期课表）
-      final courses = await CourseService.getCoursesForDateRange(
-        username,
-        from: startOfDay,
-        to: endOfDay,
-      );
       for (var course in courses) {
         if (course.date == dayStr) {
           // startTime is int (HHMM)
@@ -170,11 +241,6 @@ class TimelineService {
       }
 
       // 4. 番茄钟
-      final poms = await db.query(
-        'pomodoro_records',
-        where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
-        whereArgs: [startOfDayMs, endOfDayMs],
-      );
       for (var row in poms) {
         final startTime = row['start_time'] as int;
         final actualDur =
@@ -212,11 +278,6 @@ class TimelineService {
       }
 
       // 5. 时间日志
-      final timeLogs = await db.query(
-        'time_logs',
-        where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
-        whereArgs: [startOfDayMs, endOfDayMs],
-      );
       for (final row in timeLogs) {
         final startTime = (row['start_time'] as num?)?.toInt() ?? 0;
         final endTime = (row['end_time'] as num?)?.toInt() ?? startTime;
@@ -236,12 +297,6 @@ class TimelineService {
       }
 
       // 6. 任务规划块
-      final planBlocks = await db.rawQuery(
-        'SELECT p.*, t.content AS todo_title FROM todo_plan_blocks p '
-        'LEFT JOIN todos t ON t.uuid = p.todo_uuid '
-        'WHERE p.is_deleted = 0 AND p.start_time >= ? AND p.start_time < ?',
-        [startOfDayMs, endOfDayMs],
-      );
       for (final row in planBlocks) {
         final startTime = (row['start_time'] as num?)?.toInt() ?? 0;
         final plannedMinutes = (row['planned_minutes'] as num?)?.toInt() ?? 0;
@@ -266,25 +321,6 @@ class TimelineService {
       }
 
       // 7. 独立打卡型习惯：数量 / 时间点习惯没有对应的待办事件，单独纳入时间轴。
-      final habitGoals = await HabitStorage.getHabitGoals(
-        includeArchived: true,
-      );
-      final logicalDate = AppTimeFormats.date(startOfDay);
-      final independentHabitGoals = habitGoals
-          .where(
-            (goal) =>
-                goal.sourceType == HabitSourceType.quantityCheckIn ||
-                goal.sourceType == HabitSourceType.timeCheckIn ||
-                goal.sourceType == HabitSourceType.durationCheckIn,
-          )
-          .toList(growable: false);
-      final checkIns = independentHabitGoals.isEmpty
-          ? const <HabitCheckIn>[]
-          : await HabitRepository.getCheckInsForHabits(
-              independentHabitGoals.map((goal) => goal.uuid),
-              fromDate: logicalDate,
-              toDate: logicalDate,
-            );
       final checkInsByHabit = <String, List<HabitCheckIn>>{};
       for (final checkIn in checkIns) {
         checkInsByHabit.putIfAbsent(checkIn.habitUuid, () => []).add(checkIn);
@@ -319,13 +355,6 @@ class TimelineService {
       // 8. 记账：以账单发生日期归入当天，发生时间只负责排序。
       // 账单的日期和 occurredAt 可能因跨时区/补记而不一致；如果发生时间
       // 不在该日期内，回退到当天中午，确保它不会显示在错误的一天。
-      final financeTransactions = await FinanceStorage.getTransactions(
-        from: startOfDay,
-        to: endOfDay,
-      );
-      final financeCategories = await FinanceStorage.getCategories(
-        includeArchived: true,
-      );
       final financeCategoryMap = {
         for (final category in financeCategories) category.uuid: category,
       };
@@ -471,21 +500,207 @@ class TimelineService {
     Map<String, dynamic>? pomoStats;
 
     try {
-      // 1. Search
-      final searchStats = await db.rawQuery(
-        'SELECT COUNT(*) as count, MAX(timestamp) as last_ts FROM search_history '
-        'WHERE timestamp >= ? AND timestamp < ?',
-        [startMs, endMs],
-      );
+      final now = DateTime.now();
+      final monthStart = DateTime(now.year, now.month, 1);
+      final monthEnd = DateTime(now.year, now.month + 1, 1);
+      final tomorrow = AppTimeFormats.localDayStartOffset(now, 1);
+      final monthEndSafe = tomorrow.isBefore(monthEnd) ? tomorrow : monthEnd;
+      final monthStartMs = monthStart.millisecondsSinceEpoch;
+      final monthEndMs = monthEndSafe.millisecondsSinceEpoch;
+
+      final (
+        (
+          searchStats,
+          topSearch,
+          todoStats,
+          cdStats,
+          dailyFocusRows,
+          taskQualityStats,
+          habitSummary,
+          pomoTop,
+        ),
+        (
+          latestTodoStats,
+          hourData,
+          todoRows,
+          pomoRows,
+          logRows,
+          rangeData,
+          consecutiveDays,
+          monthRows,
+        ),
+      ) = await (
+        (
+          // 1. Search
+          db.rawQuery(
+            'SELECT COUNT(*) as count, MAX(timestamp) as last_ts FROM search_history '
+            'WHERE timestamp >= ? AND timestamp < ?',
+            [startMs, endMs],
+          ),
+          db.rawQuery(
+            'SELECT query, COUNT(*) as freq FROM search_history '
+            'WHERE timestamp >= ? AND timestamp < ? '
+            'GROUP BY query ORDER BY freq DESC LIMIT 5',
+            [startMs, endMs],
+          ),
+          // 2. Todos
+          db.rawQuery(
+            'SELECT COUNT(*) as created, SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) as completed FROM todos '
+            'WHERE is_deleted = 0 AND created_at >= ? AND created_at < ?',
+            [startMs, endMs],
+          ),
+          // 3. Countdowns
+          db.rawQuery(
+            'SELECT COUNT(*) as created, SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) as completed FROM countdowns '
+            'WHERE is_deleted = 0 AND created_at >= ? AND created_at < ?',
+            [startMs, endMs],
+          ),
+          // 4. Pomodoro Details (Quality metrics + daily trend + weekend focus)
+          db.rawQuery(
+            'WITH focus_rows AS ('
+            'SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day, '
+            'COALESCE(actual_duration, planned_duration, 0) as duration, '
+            'COALESCE(actual_duration, planned_duration, 0) as pomodoro_duration, '
+            'NULL as time_log_duration_ms, 0 as time_log_count, '
+            '1 as pomodoro_record_count, '
+            'CASE WHEN status = \'interrupted\' AND planned_duration > 0 '
+            'AND actual_duration < planned_duration THEN 1 ELSE 0 END as interrupted_pomodoro_count '
+            'FROM pomodoro_records '
+            'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
+            'UNION ALL '
+            'SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day, '
+            '(end_time - start_time) / 1000 as duration, NULL as pomodoro_duration, '
+            'MAX(0, end_time - start_time) as time_log_duration_ms, 1 as time_log_count, '
+            '0 as pomodoro_record_count, 0 as interrupted_pomodoro_count '
+            'FROM time_logs '
+            'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ?'
+            ') SELECT day, SUM(duration) as total_dur, '
+            'COALESCE(SUM(pomodoro_duration), 0) as pomodoro_seconds, '
+            'COALESCE(SUM(CAST(duration AS INTEGER)), 0) as total_seconds, '
+            'COALESCE(SUM(CASE WHEN CAST(duration AS INTEGER) >= 3600 THEN 1 ELSE 0 END), 0) as deep_work_count, '
+            'COALESCE(SUM(time_log_duration_ms), 0) as time_log_duration_ms, '
+            'COALESCE(SUM(time_log_count), 0) as time_log_count, '
+            'COALESCE(SUM(pomodoro_record_count), 0) as pomodoro_record_count, '
+            'COALESCE(SUM(interrupted_pomodoro_count), 0) as interrupted_pomodoro_count, '
+            'COUNT(*) as entry_count '
+            'FROM focus_rows GROUP BY day ORDER BY day ASC',
+            [startMs, endMs, startMs, endMs],
+          ),
+          // 4b. Task Quality (Overdue vs Early)
+          db.rawQuery(
+            'SELECT COALESCE(SUM(early), 0) as early FROM ('
+            '${completedTodosRangeUnionSql(selectCompletedExpr: 'CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - completed_at) >= 86400000 THEN 1 ELSE 0 END AS early', selectLegacyExpr: 'CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - $_todoLegacyEffectiveCompletedAtSql) >= 86400000 THEN 1 ELSE 0 END AS early')}'
+            ')',
+            [startMs, endMs, startMs, endMs],
+          ),
+          _calculateHabitSummary(start: start, end: end, now: now),
+          db.rawQuery(
+            'SELECT * FROM ('
+            'SELECT uuid, COALESCE(todo_title, \'无题专注\') as todo_title, '
+            'COALESCE(actual_duration, planned_duration, 0) as actual_duration, '
+            'start_time, \'pomodoro\' as source FROM pomodoro_records '
+            'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? AND '
+            '(status = \'completed\' OR (status = \'interrupted\' AND actual_duration >= planned_duration * 0.9)) '
+            'UNION ALL '
+            'SELECT uuid, COALESCE(title, \'未命名日志\') as todo_title, '
+            'MAX(0, end_time - start_time) / 1000 as actual_duration, '
+            'start_time, \'time_log\' as source FROM time_logs '
+            'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ?'
+            ') ORDER BY actual_duration DESC LIMIT 5',
+            [startMs, endMs, startMs, endMs],
+          ),
+        ).wait,
+        (
+          // 5. Highlights - Latest Wall-clock Completion
+          db.rawQuery(
+            'SELECT content, completed_time, strftime(\'%H:%M\', datetime(completed_time / 1000, \'unixepoch\', \'localtime\')) as wall_time '
+            'FROM ('
+            '${completedTodosRangeUnionSql(selectCompletedExpr: 'content, completed_at as completed_time', selectLegacyExpr: 'content, $_todoLegacyEffectiveCompletedAtSql as completed_time')}'
+            ') ORDER BY completed_time DESC LIMIT 5',
+            [startMs, endMs, startMs, endMs],
+          ),
+          db.rawQuery(
+            'SELECT strftime(\'%H\', datetime(ts / 1000, \'unixepoch\', \'localtime\')) as hr, COUNT(*) as c '
+            'FROM ('
+            '${completedTodosRangeUnionSql(selectCompletedExpr: 'completed_at as ts', selectLegacyExpr: '$_todoLegacyEffectiveCompletedAtSql as ts')} '
+            'UNION ALL SELECT start_time as ts FROM pomodoro_records WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
+            'UNION ALL SELECT start_time as ts FROM time_logs WHERE start_time >= ? AND start_time < ? AND is_deleted = 0'
+            ') GROUP BY hr',
+            [startMs, endMs, startMs, endMs, startMs, endMs, startMs, endMs],
+          ),
+          db.rawQuery(
+            completedTodosRangeUnionSql(
+              selectCompletedExpr: 'content',
+              selectLegacyExpr: 'content',
+            ),
+            [startMs, endMs, startMs, endMs],
+          ),
+          db.query(
+            'pomodoro_records',
+            columns: ['todo_title'],
+            where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
+            whereArgs: [startMs, endMs],
+          ),
+          db.query(
+            'time_logs',
+            columns: ['title'],
+            where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
+            whereArgs: [startMs, endMs],
+          ),
+          // 10. Actual Data Coverage Range
+          db.rawQuery(
+            'SELECT MIN(ts) as first_ts, MAX(ts) as last_ts FROM ('
+            'SELECT created_at as ts FROM todos WHERE created_at >= ? AND created_at < ? AND is_deleted = 0 '
+            'UNION ALL SELECT start_time as ts FROM pomodoro_records WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
+            'UNION ALL SELECT start_time as ts FROM time_logs WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
+            'UNION ALL SELECT start_time as ts FROM todo_plan_blocks WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
+            'UNION ALL SELECT timestamp as ts FROM search_history WHERE timestamp >= ? AND timestamp < ?'
+            ')',
+            [
+              startMs,
+              endMs,
+              startMs,
+              endMs,
+              startMs,
+              endMs,
+              startMs,
+              endMs,
+              startMs,
+              endMs,
+            ],
+          ),
+          // 11. Consecutive activity
+          _calculateConsecutiveActiveDays(db, start, end),
+          // 11b. Active days in the current calendar month
+          db.rawQuery(
+            'SELECT COUNT(DISTINCT day) as cnt FROM ('
+            'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at >= ? AND created_at < ? '
+            'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at >= ? AND completed_at < ? '
+            'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ? '
+            'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
+            'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
+            'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp >= ? AND timestamp < ?'
+            ') WHERE day IS NOT NULL',
+            [
+              monthStartMs,
+              monthEndMs,
+              monthStartMs,
+              monthEndMs,
+              monthStartMs,
+              monthEndMs,
+              monthStartMs,
+              monthEndMs,
+              monthStartMs,
+              monthEndMs,
+              monthStartMs,
+              monthEndMs,
+            ],
+          ),
+        ).wait,
+      ).wait;
+
       final searchCount = searchStats.first['count'] as int? ?? 0;
       final lastSearchTs = searchStats.first['last_ts'] as int?;
-
-      final topSearch = await db.rawQuery(
-        'SELECT query, COUNT(*) as freq FROM search_history '
-        'WHERE timestamp >= ? AND timestamp < ? '
-        'GROUP BY query ORDER BY freq DESC LIMIT 5',
-        [startMs, endMs],
-      );
       final topQuery = topSearch.isNotEmpty
           ? topSearch.first['query'] as String?
           : null;
@@ -493,52 +708,8 @@ class TimelineService {
           .map((r) => {'query': r['query'], 'freq': r['freq']})
           .toList();
 
-      // 2. Todos
-      final todoStats = await db.rawQuery(
-        'SELECT COUNT(*) as created, SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) as completed FROM todos '
-        'WHERE is_deleted = 0 AND created_at >= ? AND created_at < ?',
-        [startMs, endMs],
-      );
-
-      // 3. Countdowns
-      final cdStats = await db.rawQuery(
-        'SELECT COUNT(*) as created, SUM(CASE WHEN is_completed = 1 THEN 1 ELSE 0 END) as completed FROM countdowns '
-        'WHERE is_deleted = 0 AND created_at >= ? AND created_at < ?',
-        [startMs, endMs],
-      );
-
-      // 4. Pomodoro Details (Quality metrics)
-      final dailyFocusRows = await db.rawQuery(
-        'WITH focus_rows AS ('
-        'SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day, '
-        'COALESCE(actual_duration, planned_duration, 0) as duration, '
-        'COALESCE(actual_duration, planned_duration, 0) as pomodoro_duration, '
-        'NULL as time_log_duration_ms, 0 as time_log_count, '
-        '1 as pomodoro_record_count, '
-        'CASE WHEN status = \'interrupted\' AND planned_duration > 0 '
-        'AND actual_duration < planned_duration THEN 1 ELSE 0 END as interrupted_pomodoro_count '
-        'FROM pomodoro_records '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
-        'UNION ALL '
-        'SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day, '
-        '(end_time - start_time) / 1000 as duration, NULL as pomodoro_duration, '
-        'MAX(0, end_time - start_time) as time_log_duration_ms, 1 as time_log_count, '
-        '0 as pomodoro_record_count, 0 as interrupted_pomodoro_count '
-        'FROM time_logs '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ?'
-        ') SELECT day, SUM(duration) as total_dur, '
-        'COALESCE(SUM(pomodoro_duration), 0) as pomodoro_seconds, '
-        'COALESCE(SUM(CAST(duration AS INTEGER)), 0) as total_seconds, '
-        'COALESCE(SUM(CASE WHEN CAST(duration AS INTEGER) >= 3600 THEN 1 ELSE 0 END), 0) as deep_work_count, '
-        'COALESCE(SUM(time_log_duration_ms), 0) as time_log_duration_ms, '
-        'COALESCE(SUM(time_log_count), 0) as time_log_count, '
-        'COALESCE(SUM(pomodoro_record_count), 0) as pomodoro_record_count, '
-        'COALESCE(SUM(interrupted_pomodoro_count), 0) as interrupted_pomodoro_count, '
-        'COUNT(*) as entry_count '
-        'FROM focus_rows GROUP BY day ORDER BY day ASC',
-        [startMs, endMs, startMs, endMs],
-      );
       final trendRows = dailyFocusRows;
+      final dayParser = AppTimeFormats.dateFormatter('yyyy-MM-dd');
       num pomodoroFocusSecondsTotal = 0;
       var totalSecs = 0;
       var deepWork = 0;
@@ -547,6 +718,7 @@ class TimelineService {
       var focusEntryCount = 0;
       var timeLogCount = 0;
       var timeLogDurationMs = 0;
+      var weekendDurationSeconds = 0.0;
       for (final row in dailyFocusRows) {
         pomodoroFocusSecondsTotal += (row['pomodoro_seconds'] as num? ?? 0);
         totalSecs += (row['total_seconds'] as num? ?? 0).toInt();
@@ -557,6 +729,15 @@ class TimelineService {
         focusEntryCount += (row['entry_count'] as num? ?? 0).toInt();
         timeLogCount += (row['time_log_count'] as num? ?? 0).toInt();
         timeLogDurationMs += (row['time_log_duration_ms'] as num? ?? 0).toInt();
+        final dayStr = row['day'] as String?;
+        if (dayStr != null) {
+          final parsedDay = dayParser.parse(dayStr);
+          if (parsedDay.weekday == DateTime.saturday ||
+              parsedDay.weekday == DateTime.sunday) {
+            weekendDurationSeconds += (row['total_dur'] as num? ?? 0)
+                .toDouble();
+          }
+        }
       }
       final pomodoroFocusSeconds = pomodoroFocusSecondsTotal.toInt();
       final timeLogSeconds = timeLogDurationMs ~/ 1000;
@@ -567,48 +748,11 @@ class TimelineService {
           ? (totalSecs / focusEntryCount) / 60
           : 0.0;
 
-      // 4b. Task Quality (Overdue vs Early)
-      final taskQualityStats = await db.rawQuery(
-        'SELECT '
-        'SUM(CASE WHEN due_date IS NOT NULL AND due_date > 0 AND ((due_date + 86399999) - $_todoEffectiveCompletedAtSql) >= 86400000 THEN 1 ELSE 0 END) as early '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        [startMs, endMs],
-      );
       final int earlyCount = taskQualityStats.first['early'] as int? ?? 0;
 
-      final habitSummary = await _calculateHabitSummary(
-        start: start,
-        end: end,
-        now: DateTime.now(),
-      );
-
-      final pomoTop = await db.rawQuery(
-        'SELECT * FROM ('
-        'SELECT uuid, COALESCE(todo_title, \'无题专注\') as todo_title, '
-        'COALESCE(actual_duration, planned_duration, 0) as actual_duration, '
-        'start_time, \'pomodoro\' as source FROM pomodoro_records '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? AND '
-        '(status = \'completed\' OR (status = \'interrupted\' AND actual_duration >= planned_duration * 0.9)) '
-        'UNION ALL '
-        'SELECT uuid, COALESCE(title, \'未命名日志\') as todo_title, '
-        'MAX(0, end_time - start_time) / 1000 as actual_duration, '
-        'start_time, \'time_log\' as source FROM time_logs '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ?'
-        ') ORDER BY actual_duration DESC LIMIT 5',
-        [startMs, endMs, startMs, endMs],
-      );
       hasPomo = pomoTop.isNotEmpty;
       pomoStats = hasPomo ? pomoTop.first : null;
 
-      // 5. Highlights - Latest Wall-clock Completion (Handles over-midnight/all-nighters)
-      final latestTodoStats = await db.rawQuery(
-        'SELECT content, $_todoEffectiveCompletedAtSql as completed_time, strftime(\'%H:%M\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as wall_time '
-        'FROM todos '
-        'WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
-        'ORDER BY $_todoEffectiveCompletedAtSql DESC LIMIT 5',
-        [startMs, endMs],
-      );
       hasTodo = latestTodoStats.isNotEmpty;
       final topCompleted = latestTodoStats
           .map((r) => {'title': r['content'], 'time': r['completed_time']})
@@ -626,7 +770,6 @@ class TimelineService {
       List<Map<String, dynamic>> topDays = [];
 
       if (trendRows.isNotEmpty) {
-        final dateFormat = AppTimeFormats.dateFormatter('yyyy-MM-dd');
         var sortedTrend = List.from(trendRows)
           ..sort(
             (a, b) => (b['total_dur'] as num? ?? 0).compareTo(
@@ -637,7 +780,7 @@ class TimelineService {
         for (var i = 0; i < sortedTrend.length && i < 5; i++) {
           final row = sortedTrend[i];
           final dayStr = row['day'] as String;
-          final d = dateFormat.parse(dayStr);
+          final d = dayParser.parse(dayStr);
           final mins = (row['total_dur'] as num? ?? 0).toInt() ~/ 60;
 
           if (i == 0) {
@@ -656,23 +799,15 @@ class TimelineService {
             1,
           ).millisecondsSinceEpoch;
           final dayCompletions = await db.rawQuery(
-            'SELECT (SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?) + '
+            'SELECT '
+            '(SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND completed_at >= ? AND completed_at < ?) + '
+            '(SELECT COUNT(*) FROM todos WHERE is_deleted=0 AND is_completed=1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ?) + '
             '(SELECT COUNT(*) FROM countdowns WHERE is_deleted=0 AND is_completed=1 AND updated_at >= ? AND updated_at < ?) as c',
-            [dayStart, dayEnd, dayStart, dayEnd],
+            [dayStart, dayEnd, dayStart, dayEnd, dayStart, dayEnd],
           );
           bestDayCompleted = dayCompletions.first['c'] as int? ?? 0;
         }
       }
-
-      final hourData = await db.rawQuery(
-        'SELECT strftime(\'%H\', datetime(ts / 1000, \'unixepoch\', \'localtime\')) as hr, COUNT(*) as c '
-        'FROM ('
-        'SELECT $_todoEffectiveCompletedAtSql as ts FROM todos WHERE $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? AND is_completed = 1 '
-        'UNION ALL SELECT start_time as ts FROM pomodoro_records WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
-        'UNION ALL SELECT start_time as ts FROM time_logs WHERE start_time >= ? AND start_time < ? AND is_deleted = 0'
-        ') GROUP BY hr',
-        [startMs, endMs, startMs, endMs, startMs, endMs],
-      );
 
       List<int> hourlyDist = List.filled(24, 0);
       int peakHr = 0;
@@ -689,32 +824,11 @@ class TimelineService {
 
       // 8. Focus Depth & Avg
       // 9. Task & Subject Distribution (Combine Todos & Pomodoros for better signal)
-      final List<String> allTitles = [];
-
-      final todoRows = await db.query(
-        'todos',
-        columns: ['content'],
-        where:
-            'is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ?',
-        whereArgs: [startMs, endMs],
-      );
-      allTitles.addAll(todoRows.map((r) => (r['content'] as String? ?? '')));
-
-      final pomoRows = await db.query(
-        'pomodoro_records',
-        columns: ['todo_title'],
-        where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
-        whereArgs: [startMs, endMs],
-      );
-      allTitles.addAll(pomoRows.map((r) => (r['todo_title'] as String? ?? '')));
-
-      final logRows = await db.query(
-        'time_logs',
-        columns: ['title'],
-        where: 'is_deleted = 0 AND start_time >= ? AND start_time < ?',
-        whereArgs: [startMs, endMs],
-      );
-      allTitles.addAll(logRows.map((r) => (r['title'] as String? ?? '')));
+      final List<String> allTitles = [
+        ...todoRows.map((r) => (r['content'] as String? ?? '')),
+        ...pomoRows.map((r) => (r['todo_title'] as String? ?? '')),
+        ...logRows.map((r) => (r['title'] as String? ?? '')),
+      ];
 
       final int totalItems = allTitles.length;
       int homework = 0;
@@ -1028,29 +1142,6 @@ class TimelineService {
         }
       }
 
-      // 10. Actual Data Coverage Range
-      final rangeData = await db.rawQuery(
-        'SELECT MIN(ts) as first_ts, MAX(ts) as last_ts FROM ('
-        'SELECT created_at as ts FROM todos WHERE created_at >= ? AND created_at < ? AND is_deleted = 0 '
-        'UNION ALL SELECT start_time as ts FROM pomodoro_records WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
-        'UNION ALL SELECT start_time as ts FROM time_logs WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
-        'UNION ALL SELECT start_time as ts FROM todo_plan_blocks WHERE start_time >= ? AND start_time < ? AND is_deleted = 0 '
-        'UNION ALL SELECT timestamp as ts FROM search_history WHERE timestamp >= ? AND timestamp < ?'
-        ')',
-        [
-          startMs,
-          endMs,
-          startMs,
-          endMs,
-          startMs,
-          endMs,
-          startMs,
-          endMs,
-          startMs,
-          endMs,
-        ],
-      );
-
       DateTime? actualStart;
       DateTime? actualEnd;
       if (rangeData.isNotEmpty && rangeData.first['first_ts'] != null) {
@@ -1062,63 +1153,12 @@ class TimelineService {
         );
       }
 
-      // 11. Consecutive activity. Today's daily report uses the current streak;
-      // other ranges show the longest active streak inside the selected range.
-      final consecutiveDays = await _calculateConsecutiveActiveDays(
-        db,
-        start,
-        end,
-      );
-
-      // 11b. Active days in the current calendar month
-      final now = DateTime.now();
-      final monthStart = DateTime(now.year, now.month, 1);
-      final monthEnd = DateTime(now.year, now.month + 1, 1);
-      final tomorrow = AppTimeFormats.localDayStartOffset(now, 1);
-      final monthEndSafe = tomorrow.isBefore(monthEnd) ? tomorrow : monthEnd;
-      final monthStartMs = monthStart.millisecondsSinceEpoch;
-      final monthEndMs = monthEndSafe.millisecondsSinceEpoch;
-      final monthRows = await db.rawQuery(
-        'SELECT COUNT(DISTINCT day) as cnt FROM ('
-        'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at >= ? AND created_at < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp >= ? AND timestamp < ?'
-        ') WHERE day IS NOT NULL',
-        [
-          monthStartMs,
-          monthEndMs,
-          monthStartMs,
-          monthEndMs,
-          monthStartMs,
-          monthEndMs,
-          monthStartMs,
-          monthEndMs,
-          monthStartMs,
-          monthEndMs,
-        ],
-      );
       final monthlyActiveDays = monthRows.isNotEmpty
           ? (monthRows.first['cnt'] as int? ?? 0)
           : 0;
 
-      // 11c. Weekend focus minutes (Saturday + Sunday)
-      final weekendRows = await db.rawQuery(
-        'SELECT COALESCE(SUM(dur), 0) as total FROM ('
-        'SELECT COALESCE(actual_duration, planned_duration, 0) as dur FROM pomodoro_records '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
-        "AND strftime('%w', datetime(start_time / 1000, 'unixepoch', 'localtime')) IN ('0', '6') "
-        'UNION ALL '
-        'SELECT (end_time - start_time) / 1000 as dur FROM time_logs '
-        'WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
-        "AND strftime('%w', datetime(start_time / 1000, 'unixepoch', 'localtime')) IN ('0', '6')"
-        ')',
-        [startMs, endMs, startMs, endMs],
-      );
-      final weekendFocusMinutes = weekendRows.isNotEmpty
-          ? ((weekendRows.first['total'] as num? ?? 0).toDouble() / 60).round()
-          : 0;
+      // 11c. Weekend focus minutes (Saturday + Sunday) derived from dailyFocusRows
+      final weekendFocusMinutes = (weekendDurationSeconds / 60).round();
 
       final todoCreated = todoStats.first['created'] as int? ?? 0;
       final todoCompleted = todoStats.first['completed'] as int? ?? 0;
@@ -1159,9 +1199,9 @@ class TimelineService {
             ? DateTime.fromMillisecondsSinceEpoch(topPomo['start_time'] as int)
             : null,
         latestTodoCompletionTime:
-            hasTodo && latestTodoStats.first['updated_at'] != null
+            hasTodo && latestTodoStats.first['completed_time'] != null
             ? DateTime.fromMillisecondsSinceEpoch(
-                latestTodoStats.first['updated_at'] as int,
+                (latestTodoStats.first['completed_time'] as num).toInt(),
               )
             : null,
         latestTodoTitle: hasTodo
@@ -1269,10 +1309,32 @@ class TimelineService {
     required DateTime end,
     required DateTime now,
   }) async {
+    final history = await loadHabitHistory(start: start, end: end, now: now);
+    return summarizeHabitProgress(history.progress);
+  }
+
+  /// Shared historical rules and logical periods for the report and year letter.
+  /// [end] is exclusive, including for habits with a non-midnight boundary.
+  Future<
+    ({
+      Map<HabitGoal, List<HabitDayProgress>> progress,
+      Map<String, List<HabitGoalRuleRevision>> rules,
+    })
+  >
+  loadHabitHistory({
+    required DateTime start,
+    required DateTime end,
+    required DateTime now,
+  }) async {
     final goals = await HabitStorage.getHabitGoals(includeArchived: true);
     final startDay = AppTimeFormats.dayStart(start);
     final endDay = AppTimeFormats.localDayStartOffset(end, -1);
-    if (endDay.isBefore(startDay)) return const TimelineHabitSummary();
+    if (goals.isEmpty || endDay.isBefore(startDay)) {
+      return (
+        progress: const <HabitGoal, List<HabitDayProgress>>{},
+        rules: const <String, List<HabitGoalRuleRevision>>{},
+      );
+    }
 
     final rules = await HabitRepository.getRulesForHabits(
       goals.map((habit) => habit.uuid),
@@ -1284,29 +1346,33 @@ class TimelineService {
     final calculationGoals = goals
         .where((habit) => rulesByHabit[habit.uuid]?.isNotEmpty == true)
         .toList(growable: false);
-    final checkIns = calculationGoals.isEmpty
-        ? const <HabitCheckIn>[]
-        : await HabitStorage.getCheckInsForHabits(
-            calculationGoals.map((habit) => habit.uuid),
-            fromDate: HabitRuleResolver.dayKey(startDay),
-            toDate: HabitRuleResolver.dayKey(endDay),
-          );
+    final (checkIns, recordsByHabit, todosByHabit) = await (
+      calculationGoals.isEmpty
+          ? Future<List<HabitCheckIn>>.value(const <HabitCheckIn>[])
+          : HabitStorage.getCheckInsForHabits(
+              calculationGoals.map((habit) => habit.uuid),
+              fromDate: HabitRuleResolver.dayKey(startDay),
+              toDate: HabitRuleResolver.dayKey(endDay),
+            ),
+      HabitSourceResolver.recordsForRange(
+        calculationGoals
+            .where((habit) => habit.sourceType == HabitSourceType.pomodoroTag)
+            .map((habit) => (habitUuid: habit.uuid, tagUuids: habit.sourceIds)),
+        from: startDay,
+        to: endDay,
+      ),
+      HabitSourceResolver.todosForHabitSources(
+        calculationGoals
+            .where((habit) => habit.sourceType == HabitSourceType.recurringTodo)
+            .map(
+              (habit) => (habitUuid: habit.uuid, seriesIds: habit.sourceIds),
+            ),
+      ),
+    ).wait;
     final checkInsByHabit = <String, List<HabitCheckIn>>{};
     for (final checkIn in checkIns) {
       (checkInsByHabit[checkIn.habitUuid] ??= <HabitCheckIn>[]).add(checkIn);
     }
-    final recordsByHabit = await HabitSourceResolver.recordsForRange(
-      calculationGoals
-          .where((habit) => habit.sourceType == HabitSourceType.pomodoroTag)
-          .map((habit) => (habitUuid: habit.uuid, tagUuids: habit.sourceIds)),
-      from: startDay,
-      to: endDay,
-    );
-    final todosByHabit = await HabitSourceResolver.todosForHabitSources(
-      calculationGoals
-          .where((habit) => habit.sourceType == HabitSourceType.recurringTodo)
-          .map((habit) => (habitUuid: habit.uuid, seriesIds: habit.sourceIds)),
-    );
 
     final progressByHabit = <HabitGoal, List<HabitDayProgress>>{};
     for (final habit in calculationGoals) {
@@ -1336,7 +1402,7 @@ class TimelineService {
       }
     }
 
-    return summarizeHabitProgress(progressByHabit);
+    return (progress: progressByHabit, rules: rulesByHabit);
   }
 
   Future<int> _calculateConsecutiveActiveDays(
@@ -1359,12 +1425,13 @@ class TimelineService {
       final rows = await db.rawQuery(
         'SELECT DISTINCT day FROM ('
         'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at < ? '
-        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at < ? '
+        'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time < ? '
         'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp < ?'
         ') WHERE day IS NOT NULL',
-        [cutoff, cutoff, cutoff, cutoff, cutoff],
+        [cutoff, cutoff, cutoff, cutoff, cutoff, cutoff],
       );
 
       final activeDays = rows.map((r) => r['day']?.toString()).toSet();
@@ -1391,12 +1458,15 @@ class TimelineService {
     final rows = await db.rawQuery(
       'SELECT DISTINCT day FROM ('
       'SELECT strftime(\'%Y-%m-%d\', datetime(created_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND created_at >= ? AND created_at < ? '
-      'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND $_todoEffectiveCompletedAtSql >= ? AND $_todoEffectiveCompletedAtSql < ? '
+      'UNION SELECT strftime(\'%Y-%m-%d\', datetime(completed_at / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at >= ? AND completed_at < ? '
+      'UNION SELECT strftime(\'%Y-%m-%d\', datetime($_todoLegacyEffectiveCompletedAtSql / 1000, \'unixepoch\', \'localtime\')) as day FROM todos WHERE is_deleted = 0 AND is_completed = 1 AND completed_at IS NULL AND $_todoLegacyEffectiveCompletedAtSql >= ? AND $_todoLegacyEffectiveCompletedAtSql < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM pomodoro_records WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(start_time / 1000, \'unixepoch\', \'localtime\')) as day FROM time_logs WHERE is_deleted = 0 AND start_time >= ? AND start_time < ? '
       'UNION SELECT strftime(\'%Y-%m-%d\', datetime(timestamp / 1000, \'unixepoch\', \'localtime\')) as day FROM search_history WHERE timestamp >= ? AND timestamp < ?'
       ') WHERE day IS NOT NULL',
       [
+        rangeStartMs,
+        rangeEndMs,
         rangeStartMs,
         rangeEndMs,
         rangeStartMs,

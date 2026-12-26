@@ -233,7 +233,7 @@ abstract final class HabitRuleResolver {
         return 'w-${AppTimeFormats.date(start)}';
       case HabitPeriodType.monthly:
         final start = periodStart(rule, logicalDate);
-        return 'm-${start.year}-${start.month.toString().padLeft(2, '0')}';
+        return 'm-${AppTimeFormats.yearMonth(start)}';
     }
   }
 

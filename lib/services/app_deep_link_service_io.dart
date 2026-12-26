@@ -56,7 +56,7 @@ class AppDeepLinkService {
       }
     }
 
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && (Platform.isAndroid || Platform.isIOS)) {
       try {
         final raw = await _channel.invokeMethod<String>('getInitialDeepLink');
         if (raw != null && raw.isNotEmpty) {
@@ -93,7 +93,11 @@ class AppDeepLinkService {
   }
 
   static Future<void> _readPendingNativeLink() async {
-    if (_readingNativePending || kIsWeb || !Platform.isAndroid) return;
+    if (_readingNativePending ||
+        kIsWeb ||
+        (!Platform.isAndroid && !Platform.isIOS)) {
+      return;
+    }
     _readingNativePending = true;
     try {
       final raw = await _channel.invokeMethod<String>('getInitialDeepLink');

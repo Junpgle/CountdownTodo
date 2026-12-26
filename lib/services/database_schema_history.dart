@@ -11,10 +11,25 @@ class DatabaseSchemaChange {
 }
 
 abstract final class DatabaseSchemaHistory {
-  static const int currentVersion = 62;
+  static const int currentVersion = 64;
 
   /// SQLite 架构版本记录，按新到旧排列。
   static const List<DatabaseSchemaChange> changes = [
+    DatabaseSchemaChange(
+      version: 64,
+      title: '待办完成时间索引优化',
+      changes: [
+        '新增 todos(is_deleted, is_completed, completed_at) 复合索引，加速时间轴与历史完成查询。',
+      ],
+    ),
+    DatabaseSchemaChange(
+      version: 63,
+      title: '本地大对象迁移与同步日志索引优化',
+      changes: [
+        '新增 ai_chat_sessions、ai_chat_messages 与 thirty_day_challenges 本地数据表，减少 SharedPreferences 内存驻留。',
+        '补充已同步 op_logs 清理索引，支持定期回收历史同步日志。',
+      ],
+    ),
     DatabaseSchemaChange(
       version: 62,
       title: '习惯常用饮品图标自定义与云同步',

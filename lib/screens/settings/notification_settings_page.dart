@@ -319,300 +319,326 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 800;
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                isDesktop ? 24 : 16,
-                widget.isEmbedded
-                    ? (isDesktop ? 20 : 16)
-                    : floatingGlassSettingsContentTopInset(context),
-                isDesktop ? 24 : 16,
-                isDesktop ? 32 : 16,
-              ),
-              children: [
-                _buildMasterSwitch(
-                  title: '实时活动通知',
-                  subtitle: '在状态栏实时更新进度（课程、测验、待办、番茄钟等）',
-                  icon: Icons.notifications_active,
-                  color: colorScheme.primary,
-                  value: _liveActivityEnabled,
-                  onChanged: _toggleLiveActivityMaster,
-                  isDesktop: isDesktop,
-                ),
-                const SizedBox(height: 8),
-                _buildSubSection(
-                  enabled: _liveActivityEnabled,
-                  isDesktop: isDesktop,
-                  children: [
-                    _buildSwitchTile(
-                      title: '课程实时通知',
-                      subtitle: '显示课程名称、教室、时间等信息',
-                      icon: Icons.school,
-                      value: _courseEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'course',
-                        v,
-                        (val) => _courseEnabled = val,
-                        AppSettingsStorage.setCourseNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '测验进度通知',
-                      subtitle: '答题过程中显示当前进度和分数',
-                      icon: Icons.quiz,
-                      value: _quizEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'quiz',
-                        v,
-                        (val) => _quizEnabled = val,
-                        AppSettingsStorage.setQuizNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '待办汇总通知',
-                      subtitle: '显示今日待办完成进度',
-                      icon: Icons.checklist,
-                      value: _todoSummaryEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'todo_summary',
-                        v,
-                        (val) => _todoSummaryEnabled = val,
-                        AppSettingsStorage.setTodoSummaryNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '特殊待办通知',
-                      subtitle: '快递、奶茶、餐饮等类型待办提醒',
-                      icon: Icons.local_shipping,
-                      value: _specialTodoEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'special_todo',
-                        v,
-                        (val) => _specialTodoEnabled = val,
-                        AppSettingsStorage.setSpecialTodoNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '番茄钟倒计时通知',
-                      subtitle: '专注/休息倒计时进度显示',
-                      icon: Icons.timer,
-                      value: _pomodoroEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'pomodoro',
-                        v,
-                        (val) => _pomodoroEnabled = val,
-                        AppSettingsStorage.setPomodoroNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '图片识别通知',
-                      subtitle: '图片识别事项的进度、成功、失败通知',
-                      icon: Icons.image_search,
-                      value: _todoRecognizeEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'todo_recognize',
-                        v,
-                        (val) => _todoRecognizeEnabled = val,
-                        AppSettingsStorage.setTodoRecognizeNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '待办实时通知',
-                      subtitle: '由闹钟触发，实时显示即将开始的待办进度',
-                      icon: Icons.event_available,
-                      value: _todoLiveEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'todo_live',
-                        v,
-                        (val) => _todoLiveEnabled = val,
-                        AppSettingsStorage.setTodoLiveNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '倒计时到达通知',
-                      subtitle: '倒数日当天 08:00 触发，按内容识别专属图标',
-                      icon: Icons.hourglass_bottom,
-                      value: _countdownEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'countdown',
-                        v,
-                        (val) => _countdownEnabled = val,
-                        AppSettingsStorage.setCountdownNotificationEnabled,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _buildMasterSwitch(
-                  title: '普通通知',
-                  subtitle: '一次性触发的提醒通知（番茄钟结束、定时闹钟等）',
-                  icon: Icons.notifications,
-                  color: colorScheme.secondary,
-                  value: _normalEnabled,
-                  onChanged: _toggleNormalMaster,
-                  isDesktop: isDesktop,
-                ),
-                const SizedBox(height: 8),
-                _buildSubSection(
-                  enabled: _normalEnabled,
-                  isDesktop: isDesktop,
-                  children: [
-                    _buildSwitchTile(
-                      title: '番茄钟结束提醒',
-                      subtitle: '专注或休息阶段结束时提醒',
-                      icon: Icons.event_note,
-                      value: _pomodoroEndEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'pomodoro_end',
-                        v,
-                        (val) => _pomodoroEndEnabled = val,
-                        AppSettingsStorage.setPomodoroEndNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '定时闹钟提醒',
-                      subtitle: '课程/待办的定时闹钟提醒',
-                      icon: Icons.alarm,
-                      value: _reminderEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'reminder',
-                        v,
-                        (val) => _reminderEnabled = val,
-                        AppSettingsStorage.setReminderNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '预算提醒',
-                      subtitle: '预算达到 80% 或超支时提醒',
-                      icon: Icons.track_changes_outlined,
-                      value: _financeBudgetEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'finance_budget',
-                        v,
-                        (val) => _financeBudgetEnabled = val,
-                        AppSettingsStorage.setFinanceBudgetAlertEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '周期账单提醒',
-                      subtitle: '在周期账单到期前提醒',
-                      icon: Icons.event_repeat_outlined,
-                      value: _financeRecurringEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'finance_recurring',
-                        v,
-                        (val) => _financeRecurringEnabled = val,
-                        AppSettingsStorage.setFinanceRecurringReminderEnabled,
-                      ),
-                    ),
-                    if (_reminderEnabled) ...[_buildCourseReminderTile()],
-                  ],
-                ),
-                const SizedBox(height: 24),
-                Card(
-                  elevation: 1,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+            final horizontalPadding = isDesktop ? 24.0 : 16.0;
+            final topPadding = widget.isEmbedded
+                ? (isDesktop ? 20.0 : 16.0)
+                : floatingGlassSettingsContentTopInset(context);
+            final bottomPadding = isDesktop ? 32.0 : 16.0;
+            final hasCategoryReminders =
+                _reminderEnabled && _todoGroups.isNotEmpty;
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    topPadding,
+                    horizontalPadding,
+                    hasCategoryReminders ? 0 : bottomPadding,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Row(
-                      children: [
-                        Icon(Icons.info_outline, color: Colors.grey[600]),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            '关闭总开关将同时关闭该类别下所有子通知。单独开启某个子通知不会自动开启总开关。',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey[700],
+                  sliver: SliverList.list(
+                    children: [
+                      _buildMasterSwitch(
+                        title: '实时活动通知',
+                        subtitle: '在状态栏实时更新进度（课程、测验、待办、番茄钟等）',
+                        icon: Icons.notifications_active,
+                        color: colorScheme.primary,
+                        value: _liveActivityEnabled,
+                        onChanged: _toggleLiveActivityMaster,
+                        isDesktop: isDesktop,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildSubSection(
+                        enabled: _liveActivityEnabled,
+                        isDesktop: isDesktop,
+                        children: [
+                          _buildSwitchTile(
+                            title: '课程实时通知',
+                            subtitle: '显示课程名称、教室、时间等信息',
+                            icon: Icons.school,
+                            value: _courseEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'course',
+                              v,
+                              (val) => _courseEnabled = val,
+                              AppSettingsStorage.setCourseNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '测验进度通知',
+                            subtitle: '答题过程中显示当前进度和分数',
+                            icon: Icons.quiz,
+                            value: _quizEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'quiz',
+                              v,
+                              (val) => _quizEnabled = val,
+                              AppSettingsStorage.setQuizNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '待办汇总通知',
+                            subtitle: '显示今日待办完成进度',
+                            icon: Icons.checklist,
+                            value: _todoSummaryEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'todo_summary',
+                              v,
+                              (val) => _todoSummaryEnabled = val,
+                              AppSettingsStorage
+                                  .setTodoSummaryNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '特殊待办通知',
+                            subtitle: '快递、奶茶、餐饮等类型待办提醒',
+                            icon: Icons.local_shipping,
+                            value: _specialTodoEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'special_todo',
+                              v,
+                              (val) => _specialTodoEnabled = val,
+                              AppSettingsStorage
+                                  .setSpecialTodoNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '番茄钟倒计时通知',
+                            subtitle: '专注/休息倒计时进度显示',
+                            icon: Icons.timer,
+                            value: _pomodoroEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'pomodoro',
+                              v,
+                              (val) => _pomodoroEnabled = val,
+                              AppSettingsStorage.setPomodoroNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '图片识别通知',
+                            subtitle: '图片识别事项的进度、成功、失败通知',
+                            icon: Icons.image_search,
+                            value: _todoRecognizeEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'todo_recognize',
+                              v,
+                              (val) => _todoRecognizeEnabled = val,
+                              AppSettingsStorage
+                                  .setTodoRecognizeNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '待办实时通知',
+                            subtitle: '由闹钟触发，实时显示即将开始的待办进度',
+                            icon: Icons.event_available,
+                            value: _todoLiveEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'todo_live',
+                              v,
+                              (val) => _todoLiveEnabled = val,
+                              AppSettingsStorage.setTodoLiveNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '倒计时到达通知',
+                            subtitle: '倒数日当天 08:00 触发，按内容识别专属图标',
+                            icon: Icons.hourglass_bottom,
+                            value: _countdownEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'countdown',
+                              v,
+                              (val) => _countdownEnabled = val,
+                              AppSettingsStorage
+                                  .setCountdownNotificationEnabled,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _buildMasterSwitch(
+                        title: '普通通知',
+                        subtitle: '一次性触发的提醒通知（番茄钟结束、定时闹钟等）',
+                        icon: Icons.notifications,
+                        color: colorScheme.secondary,
+                        value: _normalEnabled,
+                        onChanged: _toggleNormalMaster,
+                        isDesktop: isDesktop,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildSubSection(
+                        enabled: _normalEnabled,
+                        isDesktop: isDesktop,
+                        children: [
+                          _buildSwitchTile(
+                            title: '番茄钟结束提醒',
+                            subtitle: '专注或休息阶段结束时提醒',
+                            icon: Icons.event_note,
+                            value: _pomodoroEndEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'pomodoro_end',
+                              v,
+                              (val) => _pomodoroEndEnabled = val,
+                              AppSettingsStorage
+                                  .setPomodoroEndNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '定时闹钟提醒',
+                            subtitle: '课程/待办的定时闹钟提醒',
+                            icon: Icons.alarm,
+                            value: _reminderEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'reminder',
+                              v,
+                              (val) => _reminderEnabled = val,
+                              AppSettingsStorage.setReminderNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '预算提醒',
+                            subtitle: '预算达到 80% 或超支时提醒',
+                            icon: Icons.track_changes_outlined,
+                            value: _financeBudgetEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'finance_budget',
+                              v,
+                              (val) => _financeBudgetEnabled = val,
+                              AppSettingsStorage.setFinanceBudgetAlertEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '周期账单提醒',
+                            subtitle: '在周期账单到期前提醒',
+                            icon: Icons.event_repeat_outlined,
+                            value: _financeRecurringEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'finance_recurring',
+                              v,
+                              (val) => _financeRecurringEnabled = val,
+                              AppSettingsStorage
+                                  .setFinanceRecurringReminderEnabled,
+                            ),
+                          ),
+                          if (_reminderEnabled) ...[_buildCourseReminderTile()],
+                        ],
+                      ),
+                      const SizedBox(height: 24),
+                      Card(
+                        elevation: 1,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Row(
+                            children: [
+                              Icon(Icons.info_outline, color: Colors.grey[600]),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  '关闭总开关将同时关闭该类别下所有子通知。单独开启某个子通知不会自动开启总开关。',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey[700],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      OptionalLiquidGlassCard(
+                        borderRadius: 16,
+                        margin: EdgeInsets.zero,
+                        fallbackDecoration: BoxDecoration(
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? Colors.grey.shade900
+                              : Colors.grey.shade100,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.fromBorderSide(
+                            const BorderSide(
+                              color: Colors.transparent,
+                              width: 1.5,
                             ),
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                OptionalLiquidGlassCard(
-                  borderRadius: 16,
-                  margin: EdgeInsets.zero,
-                  fallbackDecoration: BoxDecoration(
-                    color: Theme.of(context).brightness == Brightness.dark
-                        ? Colors.grey.shade900
-                        : Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.fromBorderSide(
-                      const BorderSide(color: Colors.transparent, width: 1.5),
-                    ),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: _showScheduledReminders,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 16.0,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.teal.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: _showScheduledReminders,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 16.0,
                             ),
-                            child: const Icon(
-                              Icons.manage_search,
-                              color: Colors.teal,
-                              size: 28,
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                            child: Row(
                               children: [
-                                const Text(
-                                  '定时闹钟管理',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: Colors.teal.withValues(alpha: 0.15),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.manage_search,
+                                    color: Colors.teal,
+                                    size: 28,
                                   ),
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  '查看当前已注册到系统的精确闹钟提醒',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey[600],
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Text(
+                                        '定时闹钟管理',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        '查看当前已注册到系统的精确闹钟提醒',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey[600],
+                                        ),
+                                      ),
+                                    ],
                                   ),
+                                ),
+                                const SizedBox(width: 16),
+                                const Icon(
+                                  Icons.chevron_right,
+                                  color: Colors.grey,
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 16),
-                          const Icon(Icons.chevron_right, color: Colors.grey),
-                        ],
+                        ),
                       ),
-                    ),
+                      if (hasCategoryReminders) const SizedBox(height: 16),
+                    ],
                   ),
                 ),
-                if (_reminderEnabled && _todoGroups.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _buildCategoryRemindersSection(),
-                ],
+                if (hasCategoryReminders)
+                  ..._buildCategoryRemindersSlivers(
+                    horizontalPadding: horizontalPadding,
+                    bottomPadding: bottomPadding,
+                  ),
               ],
             );
           },
@@ -642,108 +668,132 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 800;
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                isDesktop ? 24 : 16,
-                widget.isEmbedded
-                    ? (isDesktop ? 20 : 16)
-                    : floatingGlassSettingsContentTopInset(context),
-                isDesktop ? 24 : 16,
-                isDesktop ? 32 : 16,
-              ),
-              children: [
-                _buildWebPermissionCard(),
-                const SizedBox(height: 16),
-                _buildMasterSwitch(
-                  title: '浏览器通知',
-                  subtitle: '授权后弹出番茄钟、待办、课程和同步提醒',
-                  icon: Icons.notifications_active_outlined,
-                  color: colorScheme.primary,
-                  value: _normalEnabled,
-                  onChanged: _toggleNormalMaster,
-                  isDesktop: isDesktop,
+            final horizontalPadding = isDesktop ? 24.0 : 16.0;
+            final topPadding = widget.isEmbedded
+                ? (isDesktop ? 20.0 : 16.0)
+                : floatingGlassSettingsContentTopInset(context);
+            final bottomPadding = isDesktop ? 32.0 : 16.0;
+            final hasCategoryReminders =
+                _reminderEnabled && _todoGroups.isNotEmpty;
+            return CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    topPadding,
+                    horizontalPadding,
+                    0,
+                  ),
+                  sliver: SliverList.list(
+                    children: [
+                      _buildWebPermissionCard(),
+                      const SizedBox(height: 16),
+                      _buildMasterSwitch(
+                        title: '浏览器通知',
+                        subtitle: '授权后弹出番茄钟、待办、课程和同步提醒',
+                        icon: Icons.notifications_active_outlined,
+                        color: colorScheme.primary,
+                        value: _normalEnabled,
+                        onChanged: _toggleNormalMaster,
+                        isDesktop: isDesktop,
+                      ),
+                      const SizedBox(height: 8),
+                      _buildSubSection(
+                        enabled: _normalEnabled,
+                        isDesktop: isDesktop,
+                        children: [
+                          _buildSwitchTile(
+                            title: '番茄钟结束提醒',
+                            subtitle: '专注或休息阶段结束时弹出浏览器通知',
+                            icon: Icons.event_note_outlined,
+                            value: _pomodoroEndEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'pomodoro_end',
+                              v,
+                              (val) => _pomodoroEndEnabled = val,
+                              AppSettingsStorage
+                                  .setPomodoroEndNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '待办/课程提醒',
+                            subtitle: '页面或 PWA 运行期间预约未来 7 天的提醒',
+                            icon: Icons.alarm_outlined,
+                            value: _reminderEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'reminder',
+                              v,
+                              (val) => _reminderEnabled = val,
+                              AppSettingsStorage.setReminderNotificationEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '预算提醒',
+                            subtitle: '预算达到 80% 或超支时弹出浏览器通知',
+                            icon: Icons.track_changes_outlined,
+                            value: _financeBudgetEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'finance_budget',
+                              v,
+                              (val) => _financeBudgetEnabled = val,
+                              AppSettingsStorage.setFinanceBudgetAlertEnabled,
+                            ),
+                          ),
+                          _buildSwitchTile(
+                            title: '周期账单提醒',
+                            subtitle: '在周期账单到期前弹出浏览器通知',
+                            icon: Icons.event_repeat_outlined,
+                            value: _financeRecurringEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'finance_recurring',
+                              v,
+                              (val) => _financeRecurringEnabled = val,
+                              AppSettingsStorage
+                                  .setFinanceRecurringReminderEnabled,
+                            ),
+                          ),
+                          if (_reminderEnabled) _buildCourseReminderTile(),
+                          _buildSwitchTile(
+                            title: '图片识别结果',
+                            subtitle: '识别完成、失败或重试状态通过浏览器通知提示',
+                            icon: Icons.image_search_outlined,
+                            value: _todoRecognizeEnabled,
+                            isDesktop: isDesktop,
+                            onChanged: (v) => _toggleSubNotification(
+                              'todo_recognize',
+                              v,
+                              (val) => _todoRecognizeEnabled = val,
+                              AppSettingsStorage
+                                  .setTodoRecognizeNotificationEnabled,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _buildWebReminderManagerCard(),
+                      if (hasCategoryReminders) const SizedBox(height: 16),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 8),
-                _buildSubSection(
-                  enabled: _normalEnabled,
-                  isDesktop: isDesktop,
-                  children: [
-                    _buildSwitchTile(
-                      title: '番茄钟结束提醒',
-                      subtitle: '专注或休息阶段结束时弹出浏览器通知',
-                      icon: Icons.event_note_outlined,
-                      value: _pomodoroEndEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'pomodoro_end',
-                        v,
-                        (val) => _pomodoroEndEnabled = val,
-                        AppSettingsStorage.setPomodoroEndNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '待办/课程提醒',
-                      subtitle: '页面或 PWA 运行期间预约未来 7 天的提醒',
-                      icon: Icons.alarm_outlined,
-                      value: _reminderEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'reminder',
-                        v,
-                        (val) => _reminderEnabled = val,
-                        AppSettingsStorage.setReminderNotificationEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '预算提醒',
-                      subtitle: '预算达到 80% 或超支时弹出浏览器通知',
-                      icon: Icons.track_changes_outlined,
-                      value: _financeBudgetEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'finance_budget',
-                        v,
-                        (val) => _financeBudgetEnabled = val,
-                        AppSettingsStorage.setFinanceBudgetAlertEnabled,
-                      ),
-                    ),
-                    _buildSwitchTile(
-                      title: '周期账单提醒',
-                      subtitle: '在周期账单到期前弹出浏览器通知',
-                      icon: Icons.event_repeat_outlined,
-                      value: _financeRecurringEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'finance_recurring',
-                        v,
-                        (val) => _financeRecurringEnabled = val,
-                        AppSettingsStorage.setFinanceRecurringReminderEnabled,
-                      ),
-                    ),
-                    if (_reminderEnabled) _buildCourseReminderTile(),
-                    _buildSwitchTile(
-                      title: '图片识别结果',
-                      subtitle: '识别完成、失败或重试状态通过浏览器通知提示',
-                      icon: Icons.image_search_outlined,
-                      value: _todoRecognizeEnabled,
-                      isDesktop: isDesktop,
-                      onChanged: (v) => _toggleSubNotification(
-                        'todo_recognize',
-                        v,
-                        (val) => _todoRecognizeEnabled = val,
-                        AppSettingsStorage.setTodoRecognizeNotificationEnabled,
-                      ),
-                    ),
-                  ],
+                if (hasCategoryReminders)
+                  ..._buildCategoryRemindersSlivers(
+                    horizontalPadding: horizontalPadding,
+                  ),
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    horizontalPadding,
+                    16,
+                    horizontalPadding,
+                    bottomPadding,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: _buildWebNotificationLimitCard(),
+                  ),
                 ),
-                const SizedBox(height: 8),
-                _buildWebReminderManagerCard(),
-                if (_reminderEnabled && _todoGroups.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _buildCategoryRemindersSection(),
-                ],
-                const SizedBox(height: 16),
-                _buildWebNotificationLimitCard(),
               ],
             );
           },
@@ -996,7 +1046,9 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
       crossFadeState: enabled
           ? CrossFadeState.showSecond
           : CrossFadeState.showFirst,
-      duration: const Duration(milliseconds: 300),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 300),
     );
   }
 
@@ -1314,113 +1366,140 @@ class _NotificationSettingsPageState extends State<NotificationSettingsPage> {
     );
   }
 
-  Widget _buildCategoryRemindersSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(left: 4.0, bottom: 8.0, top: 8.0),
+  List<Widget> _buildCategoryRemindersSlivers({
+    required double horizontalPadding,
+    double bottomPadding = 0,
+  }) {
+    return [
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding + 4.0,
+          8.0,
+          horizontalPadding,
+          8.0,
+        ),
+        sliver: const SliverToBoxAdapter(
           child: Text(
             '分类默认提醒时间',
             style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
           ),
         ),
-        GridView.extent(
-          padding: EdgeInsets.zero,
-          primary: false,
-          maxCrossAxisExtent: 220,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.3,
-          children: _todoGroups.map((group) {
+      ),
+      SliverPadding(
+        padding: EdgeInsets.fromLTRB(
+          horizontalPadding,
+          0,
+          horizontalPadding,
+          bottomPadding,
+        ),
+        sliver: SliverGrid.builder(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 220,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.3,
+          ),
+          itemCount: _todoGroups.length,
+          findChildIndexCallback: (Key key) {
+            if (key is ValueKey<String>) {
+              final idx = _todoGroups.indexWhere((g) => g.id == key.value);
+              return idx != -1 ? idx : null;
+            }
+            return null;
+          },
+          itemBuilder: (context, index) {
+            final group = _todoGroups[index];
             final mins = _categoryReminderMinutes[group.id] ?? 5;
-            return Card(
-              elevation: 0,
-              margin: EdgeInsets.zero,
-              color: Theme.of(context).brightness == Brightness.dark
-                  ? Colors.grey.shade900
-                  : Colors.grey.shade100,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: const BorderSide(color: Colors.transparent, width: 1.5),
-              ),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () => _showCategoryReminderPicker(group),
-                child: Padding(
-                  padding: const EdgeInsets.all(12.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: Colors.teal.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.folder,
-                              color: Colors.teal,
-                              size: 24,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).colorScheme.primary
-                                  .withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              mins == 0 ? '准时' : '提前 $mins分',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.primary,
+            return RepaintBoundary(
+              key: ValueKey<String>(group.id),
+              child: Card(
+                elevation: 0,
+                margin: EdgeInsets.zero,
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.grey.shade900
+                    : Colors.grey.shade100,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Colors.transparent, width: 1.5),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => _showCategoryReminderPicker(group),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: Colors.teal.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.folder,
+                                color: Colors.teal,
+                                size: 24,
                               ),
                             ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).colorScheme.primary
+                                    .withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                mins == 0 ? '准时' : '提前 $mins分',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(context).colorScheme.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          group.name,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        group.name,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: Theme.of(context).colorScheme.onSurface,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '点击设置该分类下的待办默认提前提醒时间',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                          height: 1.2,
+                        const SizedBox(height: 4),
+                        Text(
+                          '点击设置该分类下的待办默认提前提醒时间',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                            height: 1.2,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             );
-          }).toList(),
+          },
         ),
-      ],
-    );
+      ),
+    ];
   }
 
   void _showCategoryReminderPicker(TodoGroup group) {

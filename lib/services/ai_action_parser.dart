@@ -1148,6 +1148,13 @@ class AiActionParser {
     return '$jsonStr${expectedClosers.reversed.join()}';
   }
 
+  static final RegExp _looseKnownActionPattern = RegExp(
+    '"action"\\s*:\\s*"(?:$_actionTypes)"',
+  );
+  static final RegExp _looseLegacyContainerPattern = RegExp(
+    '"(?:todos|habits|goals|schedules|fixedSchedules|blocks|plans|countdowns|logs|groups|categories|folders|tags)"\\s*:',
+  );
+
   static List<String> _findLooseActionJsonBlocks(String content) {
     final candidates = <String>[];
     final seen = <String>{};
@@ -1159,11 +1166,10 @@ class AiActionParser {
       if (end == -1) continue;
 
       final candidate = content.substring(i, end + 1).trim();
-      final hasKnownAction = RegExp('"action"\\s*:\\s*"(?:$_actionTypes)"')
-          .hasMatch(candidate);
-      final hasLegacyContainer = RegExp(
-        '"(?:todos|habits|goals|schedules|fixedSchedules|blocks|plans|countdowns|logs|groups|categories|folders|tags)"\\s*:',
-      ).hasMatch(candidate);
+      final hasKnownAction = _looseKnownActionPattern.hasMatch(candidate);
+      final hasLegacyContainer = _looseLegacyContainerPattern.hasMatch(
+        candidate,
+      );
       if (!hasKnownAction && !hasLegacyContainer) {
         continue;
       }

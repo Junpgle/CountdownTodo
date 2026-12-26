@@ -191,6 +191,8 @@ Future<void> _saveLoan(FinanceLoan loan, {FinanceLoan? original}) async {
       _localValues(loan.toMap()),
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
+    final installmentBatch = txn.batch();
+    var hasBatchOps = false;
     for (final allocation in allocations) {
       final old = existingByIndex[allocation.index];
       final installment = FinanceLoanInstallment(
@@ -214,11 +216,12 @@ Future<void> _saveLoan(FinanceLoan loan, {FinanceLoan? original}) async {
       );
       if (old != null) installment.markAsChanged();
       installment.pendingSync = true;
-      await txn.insert(
+      installmentBatch.insert(
         'finance_loan_installments',
         _localValues(installment.toMap()),
         conflictAlgorithm: ConflictAlgorithm.replace,
       );
+      hasBatchOps = true;
     }
     for (final old in existingInstallments) {
       if (old.installmentIndex <= loan.termMonths || old.isDeleted) {
@@ -226,12 +229,16 @@ Future<void> _saveLoan(FinanceLoan loan, {FinanceLoan? original}) async {
       }
       old.isDeleted = true;
       old.markAsChanged();
-      await txn.update(
+      installmentBatch.update(
         'finance_loan_installments',
         _localValues(old.toMap()),
         where: 'uuid = ?',
         whereArgs: [old.uuid],
       );
+      hasBatchOps = true;
+    }
+    if (hasBatchOps) {
+      await installmentBatch.commit(noResult: true);
     }
   });
   _notifyChanged();
@@ -580,6 +587,8 @@ Future<void> _setLoanDeleted(String uuid, bool deleted) async {
       where: 'uuid = ?',
       whereArgs: [uuid],
     );
+    final batch = txn.batch();
+    var hasBatchOps = false;
     for (final installment in installments) {
       if (installment.isDeleted == deleted ||
           (!deleted && installment.installmentIndex > loan.termMonths)) {
@@ -587,12 +596,16 @@ Future<void> _setLoanDeleted(String uuid, bool deleted) async {
       }
       installment.isDeleted = deleted;
       installment.markAsChanged();
-      await txn.update(
+      batch.update(
         'finance_loan_installments',
         _localValues(installment.toMap()),
         where: 'uuid = ?',
         whereArgs: [installment.uuid],
       );
+      hasBatchOps = true;
+    }
+    if (hasBatchOps) {
+      await batch.commit(noResult: true);
     }
     return true;
   });

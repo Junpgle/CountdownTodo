@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:uuid/uuid.dart';
@@ -424,7 +425,7 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
         PomodoroService.getTags(),
         StorageService.getTimeLogs(widget.username),
         PomodoroService.getRecords(),
-        StorageService.getTodos(widget.username),
+        StorageService.getTodosReadOnly(widget.username),
         StorageService.getPlanBlocks(widget.username),
         StorageService.getTodoGroups(widget.username),
         CourseService.getAllCourses(widget.username),
@@ -638,7 +639,7 @@ class _TimeLogScreenState extends State<TimeLogScreen> {
                   1,
                 ),
               );
-              if (p != null) setState(() => _focusedDate = p);
+              if (p != null && mounted) setState(() => _focusedDate = p);
             },
             child: Text(
               AppTimeFormats.monthDayCn(_focusedDate),

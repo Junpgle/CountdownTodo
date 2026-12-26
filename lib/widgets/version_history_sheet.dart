@@ -50,17 +50,20 @@ class _VersionHistorySheetState extends State<VersionHistorySheet>
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (!mounted) return;
-      if (_currentTabIndex != _tabController.index) {
-        setState(() => _currentTabIndex = _tabController.index);
-      }
-    });
+    _tabController.addListener(_handleTabChanged);
     _loadHistory();
+  }
+
+  void _handleTabChanged() {
+    if (!mounted) return;
+    if (_currentTabIndex != _tabController.index) {
+      setState(() => _currentTabIndex = _tabController.index);
+    }
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
     super.dispose();
   }

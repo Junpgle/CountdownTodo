@@ -15,7 +15,10 @@ import 'update_service.dart';
 import 'utils/page_transitions.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_scroll_behavior.dart';
+import 'services/database_helper.dart';
+import 'services/app_error_boundary.dart';
 import 'services/app_memory_monitor.dart';
+import 'services/memory_pressure_registry.dart';
 import 'screens/login_screen.dart';
 import 'screens/home_dashboard.dart';
 import 'screens/team_management_screen.dart';
@@ -53,6 +56,7 @@ import 'services/minor_mode_service.dart';
 import 'services/session_revocation_service.dart';
 import 'features/habits/services/habit_celebration_service.dart';
 import 'services/liquid_glass_effect_service.dart';
+import 'services/native_ios_liquid_glass_service.dart';
 import 'services/power_save_mode_service.dart';
 import 'theme/app_liquid_glass_theme.dart';
 import 'utils/app_image_filters.dart';
@@ -64,6 +68,7 @@ import 'theme/oled_surface_color_scheme.dart';
 import 'widgets/island_debug_host.dart';
 import 'widgets/macos_window_chrome.dart';
 
+import 'utils/async_json.dart';
 import 'utils/navigator_utils.dart';
 import 'utils/url_hash.dart';
 import 'utils/app_performance_monitor.dart';
@@ -155,9 +160,6 @@ Future<void> _reconcileFocusDoNotDisturbWithRunState() async {
 }
 
 Future<void> _initializePlatformBeforeHome(List<String> args) async {
-  // Read Android Battery Saver first, then start the independent tasks together
-  // while the Flutter splash is visible. This prevents optional shader warm-up
-  // from racing ahead of the system low-power override.
   // Bind the deep-link channel before starting the other platform tasks. A
   // synchronous startup failure in an earlier task must not prevent a widget
   // intent from being captured during a cold start.
@@ -166,25 +168,43 @@ Future<void> _initializePlatformBeforeHome(List<String> args) async {
     AppDeepLinkService.init(args),
     timeout: const Duration(seconds: 2),
   );
-  await _runStartupTask(
-    'PowerSaveModeService.initialize',
-    PowerSaveModeService.initialize(),
-    timeout: const Duration(seconds: 1),
-  );
-  final powerSaveMode = PowerSaveModeService.isEnabled;
-  PageTransitions.setPowerSaveMode(powerSaveMode);
-  await LiquidGlassEffectService.setPowerSaveMode(powerSaveMode);
-  await _runStartupTask(
-    'FocusDoNotDisturbService.initialize',
-    FocusDoNotDisturbService.initialize(),
-    timeout: const Duration(seconds: 2),
-  );
-  await _runStartupTask(
-    'FocusDoNotDisturbService.reconcileWithRunState',
-    _reconcileFocusDoNotDisturbWithRunState(),
-    timeout: const Duration(seconds: 2),
-  );
+
+  // Read Android Battery Saver first in the power-save gated branch so optional
+  // shader warm-up never races ahead of the system low-power override, while
+  // independent platform initialization and Focus DND reconciliation run in
+  // parallel.
+  final powerSaveReady = () async {
+    await _runStartupTask(
+      'PowerSaveModeService.initialize',
+      PowerSaveModeService.initialize(),
+      timeout: const Duration(seconds: 1),
+    );
+    final powerSaveMode = PowerSaveModeService.isEnabled;
+    PageTransitions.setPowerSaveMode(powerSaveMode);
+    await LiquidGlassEffectService.setPowerSaveMode(powerSaveMode);
+    await _runStartupTask(
+      'LiquidGlassEffectService.initialize',
+      LiquidGlassEffectService.initialize(),
+      timeout: const Duration(seconds: 2),
+    );
+  }();
+
+  final focusDndReady = () async {
+    await _runStartupTask(
+      'FocusDoNotDisturbService.initialize',
+      FocusDoNotDisturbService.initialize(),
+      timeout: const Duration(seconds: 2),
+    );
+    await _runStartupTask(
+      'FocusDoNotDisturbService.reconcileWithRunState',
+      _reconcileFocusDoNotDisturbWithRunState(),
+      timeout: const Duration(seconds: 2),
+    );
+  }();
+
   await Future.wait<dynamic>([
+    powerSaveReady,
+    focusDndReady,
     _runStartupTask(
       'NotificationService.bindNativeChannel',
       NotificationService.bindNativeChannel(),
@@ -217,15 +237,18 @@ Future<void> _initializePlatformBeforeHome(List<String> args) async {
       timeout: const Duration(seconds: 2),
     ),
     _runStartupTask(
-      'LiquidGlassEffectService.initialize',
-      LiquidGlassEffectService.initialize(),
-      timeout: const Duration(seconds: 2),
+      'NativeIosLiquidGlassService.initialize',
+      NativeIosLiquidGlassService.initialize(),
+      timeout: const Duration(seconds: 1),
     ),
   ]);
-  await _runStartupTask(
-    'NotificationService.reconcileScheduledRemindersForDoNotDisturb',
-    NotificationService.reconcileScheduledRemindersForDoNotDisturb(),
-    timeout: const Duration(seconds: 2),
+
+  unawaited(
+    _runStartupTask(
+      'NotificationService.reconcileScheduledRemindersForDoNotDisturb',
+      NotificationService.reconcileScheduledRemindersForDoNotDisturb(),
+      timeout: const Duration(seconds: 2),
+    ),
   );
 }
 
@@ -247,32 +270,32 @@ String? _detectInitialShareCode() {
   return null;
 }
 
-void _configureRuntimeCaches({bool powerSaveMode = false}) {
-  final imageCache = PaintingBinding.instance.imageCache;
-  if (AppPlatform.isWeb) {
-    imageCache.maximumSize = 120;
-    imageCache.maximumSizeBytes = 80 << 20; // 80MB
-    return;
-  }
-
-  if (AppPlatform.isMobile) {
-    final useMobilePowerSaveCache = powerSaveMode;
-    imageCache.maximumSize = useMobilePowerSaveCache ? 64 : 100;
-    imageCache.maximumSizeBytes = (useMobilePowerSaveCache ? 64 : 96) << 20;
-  } else {
-    imageCache.maximumSize = 180;
-    imageCache.maximumSizeBytes = 192 << 20; // Desktop 192MB
-  }
-
-  // 启动时清理一次悬挂的 live image 引用，降低冷启动内存峰值。
-  imageCache.clearLiveImages();
-}
-
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppErrorBoundary.install();
   SessionRevocationService.initialize();
   AppPerformanceMonitor.install();
   unawaited(AppPerformanceMonitor.loadSettings());
+  MemoryPressureRegistry.register(
+    'app_image_filters',
+    (_) => AppImageFilters.clearFilterCache(),
+  );
+  MemoryPressureRegistry.register(
+    'liquid_glass_filters',
+    (_) => LiquidGlassEffectConfiguration.clearFilterCache(),
+  );
+  MemoryPressureRegistry.register(
+    'database_sqlite_cache',
+    (level) => unawaited(
+      DatabaseHelper.instance.trimMemory(
+        checkpointWal: level != MemoryTrimLevel.pressure,
+      ),
+    ),
+  );
+  MemoryPressureRegistry.register(
+    'async_json_worker',
+    (_) => disposeAsyncJsonWorker(onlyIfIdle: true),
+  );
   unawaited(AppMemoryMonitor.init());
 
   await AppSystemUiStyle.enableEdgeToEdge(
@@ -287,7 +310,7 @@ Future<void> main(List<String> args) async {
     return;
   }
 
-  _configureRuntimeCaches();
+  AppMemoryMonitor.applyInitialRuntimeCaches();
   await WindowsRenderCachePolicy.configure();
 
   final platformReady = _initializePlatformBeforeHome(args);
@@ -368,7 +391,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _handleWindowsWindowActivityChanged,
     );
     _handleWindowsWindowActivityChanged();
-    if (AppPlatform.isAndroid || AppPlatform.isMacOS) {
+    if (AppPlatform.isAndroid || AppPlatform.isMacOS || AppPlatform.isIOS) {
       PowerSaveModeService.enabledListenable.addListener(
         _handlePowerSaveModeChanged,
       );
@@ -452,8 +475,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       if (state == AppLifecycleState.paused ||
           state == AppLifecycleState.hidden) {
         PaintingBinding.instance.imageCache.clearLiveImages();
-        LiquidGlassEffectConfiguration.clearFilterCache();
-        AppImageFilters.clearFilterCache();
+        MemoryPressureRegistry.trim(MemoryTrimLevel.background);
       }
     }
   }
@@ -466,15 +488,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();
     imageCache.clearLiveImages();
-    LiquidGlassEffectConfiguration.clearFilterCache();
-    AppImageFilters.clearFilterCache();
+    MemoryPressureRegistry.trim(MemoryTrimLevel.pressure);
   }
 
   void _handlePowerSaveModeChanged() {
     final enabled = PowerSaveModeService.isEnabled;
     PageTransitions.setPowerSaveMode(enabled);
     unawaited(LiquidGlassEffectService.setPowerSaveMode(enabled));
-    _configureRuntimeCaches(powerSaveMode: enabled);
+    AppMemoryMonitor.setPowerSaveMode(enabled);
   }
 
   void _scheduleSystemUiRestore() {
@@ -1011,7 +1032,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       _handleWindowsWindowActivityChanged,
     );
     WidgetsBinding.instance.removeObserver(this);
-    if (AppPlatform.isAndroid || AppPlatform.isMacOS) {
+    if (AppPlatform.isAndroid || AppPlatform.isMacOS || AppPlatform.isIOS) {
       PowerSaveModeService.enabledListenable.removeListener(
         _handlePowerSaveModeChanged,
       );

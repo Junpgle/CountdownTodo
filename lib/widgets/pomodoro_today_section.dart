@@ -11,6 +11,7 @@ import '../services/home_display_settings_service.dart';
 import '../services/pomodoro_service.dart';
 import '../utils/page_transitions.dart';
 import '../utils/theme_color_tokens.dart';
+import 'app_motion.dart';
 import 'app_skeleton.dart';
 import 'optional_liquid_glass_surface.dart';
 import '../utils/calendar_date_math.dart';
@@ -47,8 +48,7 @@ class PomodoroTodaySection extends StatefulWidget {
   State<PomodoroTodaySection> createState() => _PomodoroTodaySectionState();
 }
 
-class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
-    with SingleTickerProviderStateMixin {
+class _PomodoroTodaySectionState extends State<PomodoroTodaySection> {
   final GlobalKey _cardKey = GlobalKey();
   List<PomodoroRecord> _records = [];
   final Map<String, GlobalKey> _recordCardKeys = {};
@@ -66,7 +66,6 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
   int _maxHourlySeconds = 0;
   int? _selectedHour;
   PomodoroCommunityStats? _communityStats;
-  late AnimationController _chartAnimationController;
 
   /// 每日建议专注标准基准（2 小时 = 7200 秒，供环形进度条参考）
   static const int _dailyFocusTargetSeconds = 7200;
@@ -74,10 +73,6 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
   @override
   void initState() {
     super.initState();
-    _chartAnimationController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 750),
-    );
     _loadData();
     _loadCommunityStats();
   }
@@ -97,12 +92,6 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
     if (stats?.avgSeconds != _communityStats?.avgSeconds) {
       setState(() => _communityStats = stats);
     }
-  }
-
-  @override
-  void dispose() {
-    _chartAnimationController.dispose();
-    super.dispose();
   }
 
   /// 只读本地数据（云端同步由首页统一负责）
@@ -189,11 +178,6 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
         (uuid, _) => !activeRecordUuids.contains(uuid),
       );
 
-      final recordsChanged =
-          !_hasLoaded ||
-          _records.length != records.length ||
-          _totalSeconds != totalSeconds;
-
       setState(() {
         _records = records;
         _isToday = isToday;
@@ -207,10 +191,6 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
         _loading = false;
         _hasLoaded = true;
       });
-
-      if (recordsChanged) {
-        _chartAnimationController.forward(from: 0.0);
-      }
     } catch (e, stack) {
       debugPrint('PomodoroTodaySection _loadData error: $e\n$stack');
       if (mounted && loadGen == _loadGeneration) {
@@ -585,7 +565,9 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
                   // 2. 详情内容（折叠时平滑隐藏）
                   if (display.showHourlyChart || display.showRecordsList)
                     AnimatedSize(
-                      duration: const Duration(milliseconds: 300),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 300),
                       curve: Curves.easeInOut,
                       child: _collapsed
                           ? const SizedBox.shrink()
@@ -732,10 +714,9 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
     return SizedBox(
       width: 68,
       height: 68,
-      child: AnimatedBuilder(
-        animation: _chartAnimationController,
-        builder: (context, _) {
-          final animatedProgress = progress * _chartAnimationController.value;
+      child: AppAnimatedBar(
+        value: progress,
+        builder: (animatedProgress) {
           final percent = (animatedProgress * 100).toInt();
 
           return Stack(
@@ -1082,15 +1063,9 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
               child: Align(
                 alignment: Alignment.centerRight,
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 200),
-                  transitionBuilder: (child, animation) => AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, child) {
-                      if (animation.value >= 0.999) return child!;
-                      return FadeTransition(opacity: animation, child: child);
-                    },
-                  ),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
                   child: _selectedHour != null
                       ? Container(
                           key: ValueKey('sel_$_selectedHour'),
@@ -1106,7 +1081,7 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
                             ),
                           ),
                           child: Text(
-                            '${_selectedHour!.toString().padLeft(2, '0')}:00 - ${((_selectedHour! + 1) % 24).toString().padLeft(2, '0')}:00 · ${formatDurationChinese(hourlySeconds[_selectedHour!])}',
+                            '${AppTimeFormats.hourMinute(_selectedHour!, 0)} - ${AppTimeFormats.hourMinute((_selectedHour! + 1) % 24, 0)} · ${formatDurationChinese(hourlySeconds[_selectedHour!])}',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -1159,116 +1134,131 @@ class _PomodoroTodaySectionState extends State<PomodoroTodaySection>
         // 24 小时柱状图
         SizedBox(
           height: 76,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: List.generate(24, (index) {
-              final sec = hourlySeconds[index];
-              final factor = maxSeconds == 0 ? 0.0 : sec / maxSeconds;
-              final isCurrent = _isToday && index == currentHour;
-              final isSelected = _selectedHour == index;
+          child: AppChartReveal(
+            trigger: Object.hashAll(hourlySeconds),
+            builder: (motion) => Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(24, (index) {
+                final sec = hourlySeconds[index];
+                final factor = maxSeconds == 0 ? 0.0 : sec / maxSeconds;
+                final isCurrent = _isToday && index == currentHour;
+                final isSelected = _selectedHour == index;
 
-              return Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 1.2),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      setState(() {
-                        _selectedHour = (_selectedHour == index) ? null : index;
-                      });
-                    },
-                    child: Column(
-                      children: [
-                        // 柱体与轨道
-                        Expanded(
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? colorScheme.primary.withValues(alpha: 0.18)
-                                  : isDark
-                                  ? Colors.white.withValues(alpha: 0.05)
-                                  : colorScheme.onSurface.withValues(
-                                      alpha: 0.04,
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1.2),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        setState(() {
+                          _selectedHour = (_selectedHour == index)
+                              ? null
+                              : index;
+                        });
+                      },
+                      child: Column(
+                        children: [
+                          // 柱体与轨道
+                          Expanded(
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: isSelected
+                                    ? colorScheme.primary.withValues(
+                                        alpha: 0.18,
+                                      )
+                                    : isDark
+                                    ? Colors.white.withValues(alpha: 0.05)
+                                    : colorScheme.onSurface.withValues(
+                                        alpha: 0.04,
+                                      ),
+                                borderRadius: BorderRadius.circular(4),
+                                border: isSelected
+                                    ? Border.all(
+                                        color: colorScheme.primary.withValues(
+                                          alpha: 0.6,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              alignment: Alignment.bottomCenter,
+                              child: sec == 0
+                                  ? null
+                                  : AnimatedBuilder(
+                                      animation: motion,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.bottomCenter,
+                                            end: Alignment.topCenter,
+                                            colors: isSelected
+                                                ? [
+                                                    colorScheme.tertiary,
+                                                    colorScheme.primary,
+                                                  ]
+                                                : [
+                                                    primaryColor.withValues(
+                                                      alpha: 0.6,
+                                                    ),
+                                                    primaryColor,
+                                                  ],
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          boxShadow: isSelected
+                                              ? [
+                                                  BoxShadow(
+                                                    color: primaryColor
+                                                        .withValues(alpha: 0.4),
+                                                    blurRadius: 4,
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                        child: const SizedBox.expand(),
+                                      ),
+                                      builder: (context, barChild) {
+                                        final animatedFactor =
+                                            factor * motion.value;
+                                        if (animatedFactor <= 0) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return FractionallySizedBox(
+                                          heightFactor: max(
+                                            animatedFactor,
+                                            0.08,
+                                          ),
+                                          alignment: Alignment.bottomCenter,
+                                          child: barChild,
+                                        );
+                                      },
                                     ),
-                              borderRadius: BorderRadius.circular(4),
-                              border: isSelected
-                                  ? Border.all(
-                                      color: colorScheme.primary.withValues(
-                                        alpha: 0.6,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          // 当前小时提示点或空白
+                          SizedBox(
+                            height: 5,
+                            child: Center(
+                              child: isCurrent
+                                  ? Container(
+                                      width: 4,
+                                      height: 4,
+                                      decoration: BoxDecoration(
+                                        color: colorScheme.primary,
+                                        shape: BoxShape.circle,
                                       ),
                                     )
                                   : null,
                             ),
-                            alignment: Alignment.bottomCenter,
-                            child: AnimatedBuilder(
-                              animation: _chartAnimationController,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.bottomCenter,
-                                    end: Alignment.topCenter,
-                                    colors: isSelected
-                                        ? [
-                                            colorScheme.tertiary,
-                                            colorScheme.primary,
-                                          ]
-                                        : [
-                                            primaryColor.withValues(alpha: 0.6),
-                                            primaryColor,
-                                          ],
-                                  ),
-                                  borderRadius: BorderRadius.circular(4),
-                                  boxShadow: isSelected
-                                      ? [
-                                          BoxShadow(
-                                            color: primaryColor.withValues(
-                                              alpha: 0.4,
-                                            ),
-                                            blurRadius: 4,
-                                          ),
-                                        ]
-                                      : null,
-                                ),
-                                child: const SizedBox.expand(),
-                              ),
-                              builder: (context, barChild) {
-                                final animatedFactor =
-                                    factor * _chartAnimationController.value;
-                                if (animatedFactor <= 0) {
-                                  return const SizedBox.shrink();
-                                }
-                                return FractionallySizedBox(
-                                  heightFactor: max(animatedFactor, 0.08),
-                                  alignment: Alignment.bottomCenter,
-                                  child: barChild,
-                                );
-                              },
-                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        // 当前小时提示点或空白
-                        SizedBox(
-                          height: 5,
-                          child: Center(
-                            child: isCurrent
-                                ? Container(
-                                    width: 4,
-                                    height: 4,
-                                    decoration: BoxDecoration(
-                                      color: colorScheme.primary,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
+                );
+              }),
+            ),
           ),
         ),
 
@@ -1753,6 +1743,8 @@ class _FocusRingPainter extends CustomPainter {
   bool shouldRepaint(covariant _FocusRingPainter oldDelegate) =>
       oldDelegate.progress != progress ||
       oldDelegate.trackColor != trackColor ||
+      oldDelegate.gradientColors.first != gradientColors.first ||
+      oldDelegate.gradientColors.last != gradientColors.last ||
       oldDelegate.overflowColor != overflowColor ||
       oldDelegate.strokeWidth != strokeWidth;
 }

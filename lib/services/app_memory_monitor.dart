@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_platform.dart';
+import 'memory_pressure_registry.dart';
 import 'app_memory_snapshot_io.dart'
     if (dart.library.js_interop) 'app_memory_snapshot_web.dart';
 
@@ -131,6 +132,10 @@ class AppMemoryMonitor {
 
   static Timer? _autoRefreshTimer;
   static bool _isInitialized = false;
+  static bool _powerSaveMode = false;
+
+  /// 当前是否受系统省电模式约束图片缓存上限。
+  static bool get isPowerSaveMode => _powerSaveMode;
 
   /// 内存快照监听器
   static ValueListenable<MemorySnapshot> get snapshot => _snapshotNotifier;
@@ -145,6 +150,19 @@ class AppMemoryMonitor {
 
   /// 当前最新内存快照
   static MemorySnapshot get currentSnapshot => _snapshotNotifier.value;
+
+  /// 根据当前内存策略模式与省电状态动态返回长列表预渲染缓冲区大小（逻辑像素）。
+  static double get listCacheExtent {
+    if (_powerSaveMode) return 120.0;
+    switch (_policyModeNotifier.value) {
+      case MemoryPolicyMode.eco:
+        return 120.0;
+      case MemoryPolicyMode.balanced:
+        return 250.0;
+      case MemoryPolicyMode.performance:
+        return 480.0;
+    }
+  }
 
   /// 初始化服务并读取存储的策略
   static Future<void> init() async {
@@ -207,9 +225,24 @@ class AppMemoryMonitor {
     }
   }
 
+  /// 应用冷启动阶段统一初始化运行时缓存策略。
+  static void applyInitialRuntimeCaches({bool powerSaveMode = false}) {
+    _powerSaveMode = powerSaveMode;
+    _applyPolicyToRuntime(_policyModeNotifier.value);
+    PaintingBinding.instance.imageCache.clearLiveImages();
+  }
+
+  /// 根据系统省电模式状态动态调整运行时图片缓存上限，不覆盖用户持久化策略选择。
+  static void setPowerSaveMode(bool enabled) {
+    if (_powerSaveMode == enabled) return;
+    _powerSaveMode = enabled;
+    _applyPolicyToRuntime(_policyModeNotifier.value);
+    refresh();
+  }
+
   /// 一键深度整理与释放缓存
   ///
-  /// 清空已解码图片缓存及悬挂强引用，并立即刷新内存采样。
+  /// 清空已解码图片缓存及悬挂强引用，通知各模块释放可回收缓存，并立即刷新内存采样。
   /// 返回清理前后减少的图片缓存字节数。
   static Future<int> cleanCache() async {
     final imageCache = PaintingBinding.instance.imageCache;
@@ -217,6 +250,7 @@ class AppMemoryMonitor {
 
     imageCache.clear();
     imageCache.clearLiveImages();
+    MemoryPressureRegistry.trim(MemoryTrimLevel.manualClean);
 
     // 给予引擎一小段释放纹理的时间
     await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -263,35 +297,51 @@ class AppMemoryMonitor {
     }
 
     if (AppPlatform.isMobile) {
+      var maxCount = 100;
+      var maxBytes = 96 << 20;
       switch (mode) {
         case MemoryPolicyMode.performance:
-          imageCache.maximumSize = 150;
-          imageCache.maximumSizeBytes = 144 << 20; // 144MB
+          maxCount = 150;
+          maxBytes = 144 << 20; // 144MB
           break;
         case MemoryPolicyMode.balanced:
-          imageCache.maximumSize = 100;
-          imageCache.maximumSizeBytes = 96 << 20; // 96MB
+          maxCount = 100;
+          maxBytes = 96 << 20; // 96MB
           break;
         case MemoryPolicyMode.eco:
-          imageCache.maximumSize = 50;
-          imageCache.maximumSizeBytes = 48 << 20; // 48MB
+          maxCount = 50;
+          maxBytes = 48 << 20; // 48MB
           break;
       }
+      if (_powerSaveMode) {
+        if (maxCount > 64) maxCount = 64;
+        if (maxBytes > (64 << 20)) maxBytes = 64 << 20;
+      }
+      imageCache.maximumSize = maxCount;
+      imageCache.maximumSizeBytes = maxBytes;
     } else {
+      var maxCount = 180;
+      var maxBytes = 192 << 20;
       switch (mode) {
         case MemoryPolicyMode.performance:
-          imageCache.maximumSize = 260;
-          imageCache.maximumSizeBytes = 320 << 20; // 320MB
+          maxCount = 260;
+          maxBytes = 320 << 20; // 320MB
           break;
         case MemoryPolicyMode.balanced:
-          imageCache.maximumSize = 180;
-          imageCache.maximumSizeBytes = 192 << 20; // 192MB
+          maxCount = 180;
+          maxBytes = 192 << 20; // 192MB
           break;
         case MemoryPolicyMode.eco:
-          imageCache.maximumSize = 90;
-          imageCache.maximumSizeBytes = 96 << 20; // 96MB
+          maxCount = 90;
+          maxBytes = 96 << 20; // 96MB
           break;
       }
+      if (_powerSaveMode) {
+        if (maxCount > 90) maxCount = 90;
+        if (maxBytes > (96 << 20)) maxBytes = 96 << 20;
+      }
+      imageCache.maximumSize = maxCount;
+      imageCache.maximumSizeBytes = maxBytes;
     }
   }
 

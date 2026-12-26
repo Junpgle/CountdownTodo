@@ -7,14 +7,22 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../services/memory_pressure_registry.dart';
 import '../models/journal_entry.dart';
 
 class JournalMediaService {
-  JournalMediaService._();
+  JournalMediaService._() {
+    MemoryPressureRegistry.register('journal_file_exists_cache', (level) {
+      if (level == MemoryTrimLevel.pressure ||
+          level == MemoryTrimLevel.manualClean) {
+        _fileExistsCache.clear();
+      }
+    });
+  }
 
   static final instance = JournalMediaService._();
   static const int _windowsMaxDecodeDimension = 2048;
-  static const int _maxFileExistsCacheEntries = 256;
+  static const int _maxFileExistsCacheEntries = 512;
   final Map<String, bool> _fileExistsCache = <String, bool>{};
 
   @visibleForTesting

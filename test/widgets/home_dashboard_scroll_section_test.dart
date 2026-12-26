@@ -38,6 +38,92 @@ class _LoadingSectionState extends State<_LoadingSection> {
 
 void main() {
   testWidgets(
+    'Suspending a dashboard transition leaves the selected tab visible',
+    (tester) async {
+      Widget tabs(bool focus, {bool active = true}) => MediaQuery(
+        data: const MediaQueryData(),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: TickerMode(
+            enabled: active,
+            child: HomeDashboardTabs(
+              showFocus: focus,
+              animate: true,
+              home: const Text('home'),
+              focus: const Text('focus'),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(tabs(false));
+      await tester.pumpWidget(tabs(true));
+      await tester.pump(const Duration(milliseconds: 85));
+      await tester.pumpWidget(tabs(true, active: false));
+      expect(find.text('home'), findsNothing);
+      expect(find.text('focus'), findsOneWidget);
+      await tester.pumpWidget(tabs(false, active: false));
+      expect(find.text('focus'), findsNothing);
+      await tester.pumpWidget(tabs(false));
+      expect(
+        tester
+            .widget<FadeTransition>(find.byType(FadeTransition))
+            .opacity
+            .value,
+        1,
+      );
+      expect(tester.hasRunningAnimations, isFalse);
+    },
+  );
+
+  testWidgets(
+    'Rapid dashboard switches keep both lists alive and only the selected one interactive',
+    (tester) async {
+      var loads = 0, taps = 0;
+      final focusKey = GlobalKey();
+      final homeKey = GlobalKey();
+      Widget frame(bool focus, {bool reduced = false}) => MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: HomeDashboardTabs(
+            animate: true,
+            showFocus: focus,
+            home: GestureDetector(
+              key: homeKey,
+              onTap: () => taps++,
+              behavior: HitTestBehavior.opaque,
+              child: _LoadingSection(onLoad: () => loads++),
+            ),
+            focus: GestureDetector(
+              key: focusKey,
+              onTap: () => taps += 10,
+              behavior: HitTestBehavior.opaque,
+              child: _LoadingSection(onLoad: () => loads++),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(frame(false));
+      await tester.pumpAndSettle();
+      for (final next in [true, false, true]) {
+        await tester.pumpWidget(frame(next));
+        await tester.pump(const Duration(milliseconds: 85));
+        await tester.tapAt(const Offset(200, 200));
+      }
+      await tester.pumpAndSettle();
+      expect(loads, 2);
+      expect(taps, 21);
+      expect(find.byKey(homeKey), findsNothing);
+      expect(find.byKey(focusKey), findsOneWidget);
+      await tester.pumpWidget(frame(false, reduced: true));
+      expect(find.byKey(homeKey), findsOneWidget);
+      expect(find.byKey(focusKey), findsNothing);
+      expect(tester.hasRunningAnimations, isFalse);
+      expect(loads, 2);
+    },
+  );
+
+  testWidgets(
     'gentle drag across cache boundary retains loaded section height',
     (tester) async {
       final controller = ScrollController();

@@ -1,13 +1,14 @@
 part of '../screen_time_detail_screen.dart';
 
 // ─────────────────────────────────────────────
-// LineChartPainter（不变，优化细节）
+// LineChartPainter
 // ─────────────────────────────────────────────
 class LineChartPainter extends CustomPainter {
   final List<int> data;
   final List<String> labels;
   final Color primaryColor;
   final Color textColor;
+  final Animation<double> motion;
 
   static final Paint _dashedPaint = Paint()
     ..strokeWidth = 1
@@ -26,19 +27,20 @@ class LineChartPainter extends CustomPainter {
   static final Path _areaPath = Path();
 
   LineChartPainter({
+    this.motion = const AlwaysStoppedAnimation(1),
     required this.data,
     required this.labels,
     required this.primaryColor,
     required this.textColor,
-  });
+  }) : super(repaint: motion);
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (data.isEmpty || size.width == 0) return;
-    const double bottomPadding = 30.0,
-        topPadding = 25.0,
-        horizontalPadding = 20.0;
+    if (data.isEmpty || size.isEmpty) return;
+    const double bottomPadding = 30.0, topPadding = 25.0;
+    final horizontalPadding = math.min(20.0, size.width / 2);
     final double chartHeight = size.height - bottomPadding - topPadding;
+    if (chartHeight <= 0) return;
     final double drawWidth = size.width - horizontalPadding * 2;
     var maxVal = data.first;
     var totalVal = 0;
@@ -51,7 +53,7 @@ class LineChartPainter extends CustomPainter {
     final average = totalVal / data.length;
     final double yAvg =
         size.height - bottomPadding - (average / maxVal) * chartHeight;
-    if (maxVal > 1) {
+    if (maxVal > 1 && drawWidth > 0) {
       _dashedPaint.color = textColor.withValues(alpha: 0.15);
       _drawDashedLine(
         canvas,
@@ -61,11 +63,12 @@ class LineChartPainter extends CustomPainter {
       );
     }
 
-    final double stepX = drawWidth / (data.length - 1);
+    final stepX = data.length == 1 ? 0.0 : drawWidth / (data.length - 1);
+    final startX = data.length == 1 ? size.width / 2 : horizontalPadding;
     final List<Offset> points = List.generate(
       data.length,
       (i) => Offset(
-        horizontalPadding + i * stepX,
+        startX + i * stepX,
         size.height - bottomPadding - (data[i] / maxVal) * chartHeight,
       ),
       growable: false,
@@ -93,18 +96,29 @@ class LineChartPainter extends CustomPainter {
         primaryColor.withValues(alpha: 0.0),
       ],
     );
+    // Keep dates and the average line fixed while revealing the data.
+    final t = motion.value.clamp(0.0, 1.0);
+    final edge = points.first.dx + (points.last.dx - points.first.dx) * t;
+    if (t < 1) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, edge, size.height));
+    }
     canvas.drawPath(_areaPath, _areaPaint);
 
     _linePaint.color = primaryColor;
     canvas.drawPath(_linePath, _linePaint);
+    if (t < 1) canvas.restore();
 
     _dotInnerPaint.color = primaryColor;
     final textPainter = TextPainter(textDirection: TextDirection.ltr);
     try {
       for (int i = 0; i < points.length; i++) {
-        canvas.drawCircle(points[i], 4.5, _dotOuterPaint);
-        canvas.drawCircle(points[i], 3.0, _dotInnerPaint);
-        if (data[i] == maxVal && maxVal > 1) {
+        final visible = t > 0 && (t == 1 || points[i].dx <= edge);
+        if (visible) {
+          canvas.drawCircle(points[i], 4.5, _dotOuterPaint);
+          canvas.drawCircle(points[i], 3.0, _dotInnerPaint);
+        }
+        if (visible && data[i] == maxVal && maxVal > 1) {
           _drawText(
             textPainter,
             canvas,
@@ -115,6 +129,7 @@ class LineChartPainter extends CustomPainter {
             bold: true,
           );
         }
+        if (i >= labels.length) continue;
         _drawText(
           textPainter,
           canvas,
@@ -179,6 +194,7 @@ class LineChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant LineChartPainter oldDelegate) =>
+      oldDelegate.motion != motion ||
       !identical(oldDelegate.data, data) ||
       !identical(oldDelegate.labels, labels) ||
       oldDelegate.primaryColor != primaryColor ||
@@ -201,13 +217,15 @@ class BarChartPainter extends CustomPainter {
     ..strokeWidth = 1.5
     ..style = PaintingStyle.stroke;
 
+  final Animation<double> motion;
   BarChartPainter({
+    this.motion = const AlwaysStoppedAnimation(1),
     required this.data,
     required this.labels,
     required this.primaryColor,
     required this.textColor,
     required this.selectedIndex,
-  });
+  }) : super(repaint: motion);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -229,7 +247,7 @@ class BarChartPainter extends CustomPainter {
     try {
       for (int i = 0; i < data.length; i++) {
         double xc = i * spacing + spacing / 2;
-        double barH = (data[i] / maxVal) * chartHeight;
+        double barH = (data[i] / maxVal) * chartHeight * motion.value;
         _barPaint.color = (i == selectedIndex)
             ? primaryColor
             : primaryColor.withValues(alpha: 0.22);
@@ -339,6 +357,7 @@ class BarChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant BarChartPainter oldDelegate) =>
+      oldDelegate.motion != motion ||
       !identical(oldDelegate.data, data) ||
       !identical(oldDelegate.labels, labels) ||
       oldDelegate.primaryColor != primaryColor ||

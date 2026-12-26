@@ -32,15 +32,15 @@ mixin _StorageScreenTime on _StorageServiceBase {
     saveMigratedTimeLogs: saveTimeLogs,
   );
   Future<bool> deleteTimeLogGlobally(String username, String idToDelete) async {
-    List<TimeLogItem> localLogs = await getTimeLogs(username);
-    int index = localLogs.indexWhere((t) => t.id == idToDelete);
-
-    if (index == -1) return false;
-
-    localLogs[index].isDeleted = true;
-    localLogs[index].markAsChanged();
-
-    await saveTimeLogs(username, localLogs, sync: true);
+    final deleted = await PomodoroStorage.deleteTimeLog(
+      username,
+      idToDelete,
+      sync: true,
+      requestSync: requestSync,
+      saveMigratedTimeLogs: saveTimeLogs,
+    );
+    if (!deleted) return false;
+    triggerRefresh({DataRefreshDomain.timeLogs});
     return true;
   }
 

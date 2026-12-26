@@ -768,6 +768,7 @@ mixin _TodoChatLifecycle on _TodoChatScreenStateBase {
     bool nativeToolCalls = false,
     bool? queryTools,
     bool settingsNavigation = true,
+    String activeFocusPromptBlock = '',
   }) {
     return AiTodoContextBuilder.buildLeanSystemPrompt(
       customPrompt: _customPrompt,
@@ -781,6 +782,7 @@ mixin _TodoChatLifecycle on _TodoChatScreenStateBase {
       settingsNavigation: settingsNavigation,
       memoryEnabled: _memoryEnabled,
       memoryPromptBlock: _memoryPromptBlock,
+      activeFocusPromptBlock: activeFocusPromptBlock,
     );
   }
 
@@ -791,6 +793,7 @@ mixin _TodoChatLifecycle on _TodoChatScreenStateBase {
     bool trackSmartContext = true,
     String financeContext = '',
     String habitContext = '',
+    String activeFocusPromptBlock = '',
     bool nativeToolCalls = false,
     bool includeReasoningContent = false,
     bool? contextInjection,
@@ -807,6 +810,7 @@ mixin _TodoChatLifecycle on _TodoChatScreenStateBase {
                 ? pendingUserText!.trim()
                 : _latestUserTextFromHistory(),
           ),
+          activeFocusPromptBlock: activeFocusPromptBlock,
         ),
       },
     ];

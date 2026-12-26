@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../models.dart';
 import '../../../services/pomodoro_service.dart';
+import '../../../widgets/app_motion.dart';
 import '../../../utils/page_transitions.dart';
 import '../../../widgets/app_skeleton.dart';
 import '../../../widgets/floating_bottom_bar.dart';
@@ -571,15 +572,19 @@ class _HabitAnalysisTabState extends State<HabitAnalysisTab> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CircularProgressIndicator(
+                AppAnimatedBar(
                   value: ratio,
-                  strokeWidth: 7,
-                  strokeCap: StrokeCap.round,
-                  backgroundColor: colorScheme.surface.withValues(alpha: 0.4),
-                  valueColor: AlwaysStoppedAnimation(colorScheme.primary),
+                  builder: (progress) => CircularProgressIndicator(
+                    value: progress,
+                    semanticsValue: '${(ratio * 100).round()}%',
+                    strokeWidth: 7,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: colorScheme.surface.withValues(alpha: 0.4),
+                    valueColor: AlwaysStoppedAnimation(colorScheme.primary),
+                  ),
                 ),
                 Center(
-                  child: Text(
+                  child: AppMetricText(
                     '${(ratio * 100).round()}%',
                     style: TextStyle(
                       fontSize: 13,
@@ -715,7 +720,15 @@ class _HabitAnalysisTabState extends State<HabitAnalysisTab> {
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   reverse: true, // Scroll to end (today)
-                  child: Row(mainAxisSize: MainAxisSize.min, children: columns),
+                  child: AppTrendReveal(
+                    trigger: Object.hash(today, Object.hashAll(_monthTrend)),
+                    child: RepaintBoundary(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: columns,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],

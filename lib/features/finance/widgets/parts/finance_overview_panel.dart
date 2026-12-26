@@ -172,6 +172,7 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomPadding = financeBottomContentPaddingFor(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -227,27 +228,27 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
             ),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 260),
+                duration: reduced
+                    ? Duration.zero
+                    : const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeOutCubic,
-                transitionBuilder: (child, animation) {
-                  return AnimatedBuilder(
-                    animation: animation,
-                    child: child,
-                    builder: (context, child) {
-                      if (animation.value <= 0.001) {
-                        return const SizedBox.shrink();
-                      }
-                      if (animation.value >= 0.999) {
-                        return child!;
-                      }
-                      return FadeTransition(
-                        opacity: animation,
-                        child: RepaintBoundary(child: child),
-                      );
-                    },
-                  );
-                },
+                // Only the latest outgoing mode can coexist with the current
+                // report. Older copies reuse the same action GlobalKeys.
+                layoutBuilder: (current, previous) => Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (!reduced && previous.isNotEmpty) previous.last,
+                    ?current,
+                  ],
+                ),
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    child: RepaintBoundary(child: child),
+                  ),
+                ),
                 child: _mode == _FinanceOverviewMode.calendar
                     ? KeyedSubtree(
                         key: const ValueKey('finance-overview-calendar-view'),
@@ -316,7 +317,7 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
         child: ListView(
           scrollCacheExtent: AppPlatform.isWindows
               ? const ScrollCacheExtent.viewport(0.5)
-              : ScrollCacheExtent.pixels(600),
+              : ScrollCacheExtent.pixels(AppMemoryMonitor.listCacheExtent),
           padding: EdgeInsets.fromLTRB(16, 4, 16, bottomPadding),
           children: [
             if (!isWide) ...[
@@ -328,69 +329,69 @@ class _FinanceOverviewPanelState extends State<FinanceOverviewPanel> {
             _buildSummaryCard(context, colorScheme, period),
             const SizedBox(height: 8),
             _buildBudgetCard(context, colorScheme, period),
-          const SizedBox(height: 16),
-          _buildCategoryChartHeader(context, period),
-          const SizedBox(height: 8),
-          if (topCategories.isEmpty)
-            _buildEmptyCard(
-              context,
-              icon: Icons.pie_chart_outline,
-              message: isIncomeChart
-                  ? (period.isPlanned
-                        ? '${period.shortTitle}没有可展示的计划收入分类'
-                        : '${period.shortTitle}没有可展示的收入分类')
-                  : (period.isPlanned
-                        ? '${period.shortTitle}没有可展示的计划净支出分类'
-                        : '${period.shortTitle}没有可展示的净支出分类'),
-            )
-          else
-            _buildUnifiedCategoryCard(
-              context,
-              colorScheme,
-              topCategories,
-              categoryShares,
-              period,
-              categoryType: _categoryChartType,
-            ),
-          _buildEnhancedInsightCard(context, colorScheme, period, analytics),
-          _buildPaymentMethodSpendingCard(
-            context,
-            colorScheme,
-            period,
-            analytics,
-          ),
-          _buildUpcomingCommitmentsCard(context, colorScheme),
-          const SizedBox(height: 16),
-          Text(
-            _spendingChartTitle(period),
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 8),
-          Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-              side: BorderSide(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.35),
-                width: 0.8,
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
-              child: _buildSpendingChart(
+            const SizedBox(height: 16),
+            _buildCategoryChartHeader(context, period),
+            const SizedBox(height: 8),
+            if (topCategories.isEmpty)
+              _buildEmptyCard(
+                context,
+                icon: Icons.pie_chart_outline,
+                message: isIncomeChart
+                    ? (period.isPlanned
+                          ? '${period.shortTitle}没有可展示的计划收入分类'
+                          : '${period.shortTitle}没有可展示的收入分类')
+                    : (period.isPlanned
+                          ? '${period.shortTitle}没有可展示的计划净支出分类'
+                          : '${period.shortTitle}没有可展示的净支出分类'),
+              )
+            else
+              _buildUnifiedCategoryCard(
                 context,
                 colorScheme,
+                topCategories,
+                categoryShares,
                 period,
-                analytics,
+                categoryType: _categoryChartType,
+              ),
+            _buildEnhancedInsightCard(context, colorScheme, period, analytics),
+            _buildPaymentMethodSpendingCard(
+              context,
+              colorScheme,
+              period,
+              analytics,
+            ),
+            _buildUpcomingCommitmentsCard(context, colorScheme),
+            const SizedBox(height: 16),
+            Text(
+              _spendingChartTitle(period),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+                  width: 0.8,
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+                child: _buildSpendingChart(
+                  context,
+                  colorScheme,
+                  period,
+                  analytics,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-          _buildCumulativeBalanceTrendCard(context, colorScheme),
-          const SizedBox(height: 12),
-          _buildCumulativeBalanceCard(context, colorScheme),
-        ],
-      ),
+            const SizedBox(height: 24),
+            _buildCumulativeBalanceTrendCard(context, colorScheme),
+            const SizedBox(height: 12),
+            _buildCumulativeBalanceCard(context, colorScheme),
+          ],
+        ),
       ),
     );
   }

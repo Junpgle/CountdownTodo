@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -116,12 +117,17 @@ class HabitAdaptationPanel extends StatelessWidget {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
+                    child: AppAnimatedBar(
                       value: progress,
-                      minHeight: 7,
-                      backgroundColor: colorScheme.onTertiaryContainer
-                          .withValues(alpha: 0.15),
-                      valueColor: AlwaysStoppedAnimation(colorScheme.tertiary),
+                      builder: (animatedValue) => LinearProgressIndicator(
+                        value: animatedValue,
+                        minHeight: 7,
+                        backgroundColor: colorScheme.onTertiaryContainer
+                            .withValues(alpha: 0.15),
+                        valueColor: AlwaysStoppedAnimation(
+                          colorScheme.tertiary,
+                        ),
+                      ),
                     ),
                   ),
                 ),

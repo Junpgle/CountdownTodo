@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -161,7 +162,7 @@ class PomodoroStatsState extends State<PomodoroStats> {
 
     final results = await Future.wait([
       PomodoroService.getTags(),
-      StorageService.getTodos(widget.username),
+      StorageService.getTodosReadOnly(widget.username),
       StorageService.getTodoGroups(widget.username),
       isYearly
           ? PomodoroService.getSessionSummariesInRange(

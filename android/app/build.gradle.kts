@@ -60,6 +60,14 @@ android {
 
     defaultConfig {
         applicationId = "com.math_quiz.junpgle.com.math_quiz_app"
+        val phoneAppId = providers.gradleProperty("cdtHuaweiPhoneAppId").orNull.orEmpty().trim()
+        require(phoneAppId.all { it in '0'..'9' }) { "cdtHuaweiPhoneAppId must be a numeric Android APP ID" }
+        manifestPlaceholders["cdtHuaweiPhoneAppId"] = phoneAppId
+        buildConfigField("boolean", "HAS_HUAWEI_PHONE_APP_ID", phoneAppId.isNotEmpty().toString())
+        val wearFingerprint = providers.gradleProperty("cdtWearFingerprint").orNull.orEmpty()
+            .replace(":", "").uppercase()
+        require(wearFingerprint.isEmpty() || wearFingerprint.matches(Regex("[0-9A-F]{64}")))
+        buildConfigField("String", "WEAR_FINGERPRINT", "\"$wearFingerprint\"")
         minSdk = 26
         targetSdk = 37
         versionCode = versionCodeFromVersionName(flutter.versionName)
@@ -105,6 +113,30 @@ android {
         }
     }
 
+    androidResources {
+        localeFilters += listOf("zh", "en")
+    }
+
+    packaging {
+        jniLibs {
+            // Compress native .so libraries in direct-distribution APKs (~28 MB smaller).
+            useLegacyPackaging = true
+            // Exclude desktop-only native libraries (tray_manager/nativeapi & sqflite_common_ffi).
+            excludes += setOf(
+                "**/libcnativeapi.so",
+                "**/libsqlite3.so",
+            )
+        }
+        resources {
+            excludes += setOf(
+                "META-INF/*.kotlin_module",
+                "DebugProbesKt.bin",
+                "kotlin-tooling-metadata.json",
+                "kotlin/**",
+            )
+        }
+    }
+
     // 按 CPU 架构拆分 APK 以减小体积（仅 Release 启用，Debug 跳过以加快构建）
     splits {
         abi {
@@ -135,6 +167,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.huawei.hms:wearengine:5.0.2.306")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.10.5")

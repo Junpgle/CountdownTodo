@@ -145,8 +145,7 @@ extension _FinanceOverviewCardsExt on _FinanceOverviewPanelState {
   ) {
     final isYearView = _view == _FinanceOverviewView.year;
     final isMonthView = _view == _FinanceOverviewView.month;
-    final monthKey =
-        '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}';
+    final monthKey = AppTimeFormats.yearMonth(month);
     final List<FinanceBudget> yearBudgetMonths = isYearView
         ? _yearOverallBudgetMonths()
         : const [];
@@ -378,11 +377,14 @@ extension _FinanceOverviewCardsExt on _FinanceOverviewPanelState {
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
+                child: AppAnimatedBar(
                   value: progress,
-                  minHeight: 6,
-                  backgroundColor: colorScheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+                  builder: (animatedValue) => LinearProgressIndicator(
+                    value: animatedValue,
+                    minHeight: 6,
+                    backgroundColor: colorScheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+                  ),
                 ),
               ),
               const SizedBox(height: 10),
@@ -827,14 +829,20 @@ extension _FinanceOverviewCardsExt on _FinanceOverviewPanelState {
                           const SizedBox(height: 4),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
+                            child: AppAnimatedBar(
                               value: ratio,
-                              minHeight: 3.5,
-                              backgroundColor:
-                                  colorScheme.surfaceContainerHighest,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                colorScheme.primary.withValues(alpha: 0.7),
-                              ),
+                              builder: (animatedValue) =>
+                                  LinearProgressIndicator(
+                                    value: animatedValue,
+                                    minHeight: 3.5,
+                                    backgroundColor:
+                                        colorScheme.surfaceContainerHighest,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                      colorScheme.primary.withValues(
+                                        alpha: 0.7,
+                                      ),
+                                    ),
+                                  ),
                             ),
                           ),
                         ],

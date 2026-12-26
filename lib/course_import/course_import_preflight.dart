@@ -168,127 +168,130 @@ class CourseImportPreflight {
     final result = await showAppDialog<SemesterInfo>(
       context: context,
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (dialogContext, setState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-              ),
-              title: const Text('创建新学期'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: nameController,
-                      decoration: const InputDecoration(
-                        labelText: '学期名称',
-                        hintText: '例如: 2026春季学期',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.calendar_month),
-                        label: Text(
-                          startDate != null
-                              ? '开学日期: ${startDate!.year}/${startDate!.month}/${startDate!.day}'
-                              : '选择开学日期',
-                        ),
-                        onPressed: () async {
-                          final picked = await showAppDatePicker(
-                            context: dialogContext,
-                            initialDate: DateTime.now(),
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2100),
-                            helpText: '选择开学日期',
-                          );
-                          if (picked != null && dialogContext.mounted) {
-                            setState(() {
-                              startDate = CourseScheduleSemantics.mondayOf(
-                                picked,
-                              );
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: Text(
-                          endDate != null
-                              ? '放假日期: ${endDate!.year}/${endDate!.month}/${endDate!.day}'
-                              : '选择放假日期 (可选)',
-                        ),
-                        onPressed: () async {
-                          final picked = await showAppDatePicker(
-                            context: dialogContext,
-                            initialDate: startDate == null
-                                ? DateTime.now()
-                                : CalendarDateMath.addDays(startDate!, 120),
-                            firstDate: DateTime(2020),
-                            lastDate: DateTime(2100),
-                            helpText: '选择放假日期',
-                          );
-                          if (picked != null && dialogContext.mounted) {
-                            setState(() => endDate = picked);
-                          }
-                        },
-                      ),
-                    ),
-                  ],
+        return AppDialogDisposer(
+          disposables: [nameController],
+          child: StatefulBuilder(
+            builder: (dialogContext, setState) {
+              return AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
                 ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('取消'),
+                title: const Text('创建新学期'),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextField(
+                        controller: nameController,
+                        decoration: const InputDecoration(
+                          labelText: '学期名称',
+                          hintText: '例如: 2026春季学期',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_month),
+                          label: Text(
+                            startDate != null
+                                ? '开学日期: ${startDate!.year}/${startDate!.month}/${startDate!.day}'
+                                : '选择开学日期',
+                          ),
+                          onPressed: () async {
+                            final picked = await showAppDatePicker(
+                              context: dialogContext,
+                              initialDate: DateTime.now(),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2100),
+                              helpText: '选择开学日期',
+                            );
+                            if (picked != null && dialogContext.mounted) {
+                              setState(() {
+                                startDate = CourseScheduleSemantics.mondayOf(
+                                  picked,
+                                );
+                              });
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: Text(
+                            endDate != null
+                                ? '放假日期: ${endDate!.year}/${endDate!.month}/${endDate!.day}'
+                                : '选择放假日期 (可选)',
+                          ),
+                          onPressed: () async {
+                            final picked = await showAppDatePicker(
+                              context: dialogContext,
+                              initialDate: startDate == null
+                                  ? DateTime.now()
+                                  : CalendarDateMath.addDays(startDate!, 120),
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2100),
+                              helpText: '选择放假日期',
+                            );
+                            if (picked != null && dialogContext.mounted) {
+                              setState(() => endDate = picked);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                FilledButton(
-                  onPressed: () {
-                    final name = nameController.text.trim();
-                    if (name.isEmpty || startDate == null) {
-                      AppSnackBars.showSnackBar(
-                        dialogContext,
-                        const SnackBar(content: Text('请填写学期名称和开学日期')),
-                      );
-                      return;
-                    }
-                    if (endDate != null &&
-                        _dateOnly(endDate!).isBefore(_dateOnly(startDate!))) {
-                      AppSnackBars.showSnackBar(
-                        dialogContext,
-                        const SnackBar(content: Text('放假日期不能早于开学日期')),
-                      );
-                      return;
-                    }
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: const Text('取消'),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      final name = nameController.text.trim();
+                      if (name.isEmpty || startDate == null) {
+                        AppSnackBars.showSnackBar(
+                          dialogContext,
+                          const SnackBar(content: Text('请填写学期名称和开学日期')),
+                        );
+                        return;
+                      }
+                      if (endDate != null &&
+                          _dateOnly(endDate!).isBefore(_dateOnly(startDate!))) {
+                        AppSnackBars.showSnackBar(
+                          dialogContext,
+                          const SnackBar(content: Text('放假日期不能早于开学日期')),
+                        );
+                        return;
+                      }
 
-                    final normalizedStart = CourseScheduleSemantics.mondayOf(
-                      startDate!,
-                    );
-                    final id =
-                        'semester_${normalizedStart.millisecondsSinceEpoch}';
-                    Navigator.pop(
-                      ctx,
-                      SemesterInfo(
-                        id: id,
-                        name: name,
-                        startDate: normalizedStart,
-                        endDate: endDate,
-                      ),
-                    );
-                  },
-                  child: const Text('创建'),
-                ),
-              ],
-            );
-          },
+                      final normalizedStart = CourseScheduleSemantics.mondayOf(
+                        startDate!,
+                      );
+                      final id =
+                          'semester_${normalizedStart.millisecondsSinceEpoch}';
+                      Navigator.pop(
+                        ctx,
+                        SemesterInfo(
+                          id: id,
+                          name: name,
+                          startDate: normalizedStart,
+                          endDate: endDate,
+                        ),
+                      );
+                    },
+                    child: const Text('创建'),
+                  ),
+                ],
+              );
+            },
+          ),
         );
       },
     );

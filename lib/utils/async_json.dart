@@ -2,19 +2,20 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-/// Payloads at or above 16 KB are decoded in a background isolate so
+import 'async_json_worker_web.dart'
+    if (dart.library.isolate) 'async_json_worker_io.dart'
+    as worker;
+
+/// Payloads at or above 16 KB are decoded in a background worker isolate so
 /// background sync and history loads do not stall the UI thread.
 const int kAsyncJsonOffloadThresholdBytes = 16 * 1024;
 const int kAsyncJsonEncodeOffloadMinItems = 64;
-
-dynamic _decodeJsonTopLevel(String source) => jsonDecode(source);
-String _encodeJsonTopLevel(Object? value) => jsonEncode(value);
 
 Future<dynamic> decodeJsonOffload(String source) async {
   if (kIsWeb || source.length < kAsyncJsonOffloadThresholdBytes) {
     return jsonDecode(source);
   }
-  return compute(_decodeJsonTopLevel, source);
+  return worker.decodeJsonInWorker(source);
 }
 
 Future<String> encodeJsonOffload(
@@ -26,5 +27,9 @@ Future<String> encodeJsonOffload(
       estimatedItemCount < kAsyncJsonEncodeOffloadMinItems) {
     return jsonEncode(value);
   }
-  return compute(_encodeJsonTopLevel, value);
+  return worker.encodeJsonInWorker(value);
 }
+
+/// 关闭常驻 JSON Worker Isolate（[onlyIfIdle] 为 true 时仅在无挂起任务后释放）。
+void disposeAsyncJsonWorker({bool onlyIfIdle = true}) =>
+    worker.disposeAsyncJsonWorker(onlyIfIdle: onlyIfIdle);

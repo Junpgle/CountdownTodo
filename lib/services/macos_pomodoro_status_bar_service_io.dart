@@ -119,6 +119,24 @@ class MacPomodoroStatusBarService {
       StreamController<MacIslandCommand>.broadcast();
   static Stream<MacIslandCommand> get onCommand => _commandController.stream;
 
+  static const String _macLiveActivitiesPrefKey =
+      'macos_live_activities_enabled';
+  static const String _macLiveActivitiesAutoSwitchPrefKey =
+      'macos_live_activities_auto_switch_with_island';
+
+  @visibleForTesting
+  static bool isAnyLiveSurfaceEnabled(SharedPreferences prefs) {
+    final islandEnabled =
+        prefs.getBool('macos_island_enabled') ??
+        prefs.getBool('macos_status_bar_enabled') ??
+        true;
+    final liveActivitiesEnabled =
+        prefs.getBool(_macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(_macLiveActivitiesAutoSwitchPrefKey) ?? false;
+    return islandEnabled || liveActivitiesEnabled || autoSwitchWithIsland;
+  }
+
   static Future<void> init({bool deferOngoingActivityRestore = false}) async {
     if (!Platform.isMacOS) return;
     if (_initialized) return;
@@ -137,13 +155,10 @@ class MacPomodoroStatusBarService {
     // 监听本地专注状态
     try {
       final prefs = await SharedPreferences.getInstance();
-      final islandEnabled =
-          prefs.getBool('macos_island_enabled') ??
-          prefs.getBool('macos_status_bar_enabled') ??
-          true;
+      final anyLiveSurfaceEnabled = isAnyLiveSurfaceEnabled(prefs);
       if (_isActivitySyncCurrent(initGeneration)) {
         PomodoroSyncService.instance.setKeepConnectedInBackground(
-          islandEnabled,
+          anyLiveSurfaceEnabled,
         );
       }
     } catch (e) {
@@ -469,7 +484,13 @@ class MacPomodoroStatusBarService {
         true;
     final remindersEnabled =
         prefs.getBool('macos_island_reminders_enabled') ?? true;
-    if (!islandEnabled || !remindersEnabled) {
+    final liveActivitiesEnabled =
+        prefs.getBool(_macLiveActivitiesPrefKey) ?? false;
+    final autoSwitchWithIsland =
+        prefs.getBool(_macLiveActivitiesAutoSwitchPrefKey) ?? false;
+    if (!((islandEnabled && remindersEnabled) ||
+        liveActivitiesEnabled ||
+        autoSwitchWithIsland)) {
       if (clearFirst) clearIslandReminders();
       return;
     }
@@ -599,10 +620,7 @@ class MacPomodoroStatusBarService {
     };
     return _enqueuePomodoroStatus((generation) async {
       final prefs = await SharedPreferences.getInstance();
-      final enabled =
-          prefs.getBool('macos_island_enabled') ??
-          prefs.getBool('macos_status_bar_enabled') ??
-          true;
+      final enabled = isAnyLiveSurfaceEnabled(prefs);
       if (!enabled || !_isPomodoroStatusCurrent(generation)) return;
       debugPrint(
         '[MacPomodoroStatusBar] _sendLocalState: phase=${state.phase}, targetEndMs=${state.targetEndMs}',
@@ -725,10 +743,7 @@ class MacPomodoroStatusBarService {
     final snapshot = Map<String, dynamic>.from(payload);
     return _enqueuePomodoroStatus((generation) async {
       final prefs = await SharedPreferences.getInstance();
-      final enabled =
-          prefs.getBool('macos_island_enabled') ??
-          prefs.getBool('macos_status_bar_enabled') ??
-          true;
+      final enabled = isAnyLiveSurfaceEnabled(prefs);
       if (!enabled || !_isPomodoroStatusCurrent(generation)) return;
       await _channel.invokeMethod('updatePomodoroStatus', snapshot);
       if (_isPomodoroStatusCurrent(generation)) {
@@ -951,10 +966,7 @@ class MacPomodoroStatusBarService {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!_isActivitySyncCurrent(generation)) return;
-      final enabled =
-          prefs.getBool('macos_island_enabled') ??
-          prefs.getBool('macos_status_bar_enabled') ??
-          true;
+      final enabled = isAnyLiveSurfaceEnabled(prefs);
       if (!enabled) {
         await _channel.invokeMethod('clearOngoingActivity');
         return;

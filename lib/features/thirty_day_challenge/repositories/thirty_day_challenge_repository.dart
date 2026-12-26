@@ -2,7 +2,9 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sqflite/sqflite.dart';
 
+import '../../../services/database_helper.dart';
 import '../../../services/storage/user_session_storage.dart';
 import '../../../services/storage/storage_key_scope.dart';
 import '../models/thirty_day_challenge.dart';
@@ -16,8 +18,126 @@ abstract final class ThirtyDayChallengeRepository {
   static const String _corruptBackupSuffix = '_corrupt_backup';
   static final ValueNotifier<int> activityRevision = ValueNotifier<int>(0);
 
+  static Future<String> _userScope([String? username]) async {
+    final raw = (username ?? await UserSessionStorage.getCurrentUsername())
+        ?.trim();
+    if (raw == null || raw.isEmpty) return 'guest';
+    return raw;
+  }
+
+  static Future<Database?> _tryGetDatabase({String? username}) async {
+    if (kIsWeb) return null;
+    try {
+      final trimmed = username?.trim();
+      if (trimmed != null && trimmed.isNotEmpty) {
+        return await DatabaseHelper.instance.databaseForUser(trimmed);
+      }
+      return await DatabaseHelper.instance.database;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static ThirtyDayChallengeState _parseValidatedState(String raw) {
+    final json = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    final rawTasks = json['tasks'];
+    if (rawTasks is! List || rawTasks.any((task) => task is! Map)) {
+      throw const FormatException('挑战任务列表格式无效');
+    }
+    if (json.containsKey('challenge_title') && rawTasks.isEmpty) {
+      throw const FormatException('自定义挑战任务列表不能为空');
+    }
+    final state = ThirtyDayChallengeState.fromJson(json);
+    if (json.containsKey('challenge_title') &&
+        state.tasks.length != rawTasks.length) {
+      throw const FormatException('挑战任务记录不完整');
+    }
+    return state;
+  }
+
   static Future<ThirtyDayChallengeState> load({String? username}) async {
     final prefs = await SharedPreferences.getInstance();
+    final db = await _tryGetDatabase(username: username);
+    if (db != null) {
+      final scope = await _userScope(username);
+      final rows = await db.query(
+        'thirty_day_challenges',
+        columns: ['state_json', 'corrupt_backup'],
+        where: 'user_scope = ?',
+        whereArgs: [scope],
+        limit: 1,
+      );
+
+      String? raw;
+      String? existingBackup;
+      var migratedFromPrefs = false;
+      final legacyKey = await _scopedKey(username);
+      final legacyBackupKey = await _scopedCorruptBackupKey(username);
+
+      if (rows.isNotEmpty) {
+        raw = rows.first['state_json'] as String?;
+        existingBackup = rows.first['corrupt_backup'] as String?;
+      } else {
+        raw = prefs.getString(legacyKey);
+        existingBackup = prefs.getString(legacyBackupKey);
+        if (raw != null && raw.isNotEmpty) {
+          migratedFromPrefs = true;
+        }
+      }
+
+      if (raw == null || raw.isEmpty) {
+        final state = ThirtyDayChallengeState.initial();
+        await _saveToSqlite(
+          db,
+          scope,
+          state,
+          corruptBackup: existingBackup,
+          setCorruptBackup: existingBackup != null,
+        );
+        if (prefs.containsKey(legacyKey)) await prefs.remove(legacyKey);
+        if (prefs.containsKey(legacyBackupKey)) {
+          await prefs.remove(legacyBackupKey);
+        }
+        return state;
+      }
+
+      try {
+        final state = _parseValidatedState(raw);
+        if (migratedFromPrefs) {
+          await _saveToSqlite(
+            db,
+            scope,
+            state,
+            corruptBackup: existingBackup,
+            setCorruptBackup: existingBackup != null,
+          );
+          await prefs.remove(legacyKey);
+          if (prefs.containsKey(legacyBackupKey)) {
+            await prefs.remove(legacyBackupKey);
+          }
+        }
+        return state;
+      } catch (_) {
+        final nextBackup =
+            (existingBackup != null && existingBackup.isNotEmpty)
+                ? existingBackup
+                : raw;
+        final state = ThirtyDayChallengeState.initial();
+        await _saveToSqlite(
+          db,
+          scope,
+          state,
+          corruptBackup: nextBackup,
+          setCorruptBackup: true,
+        );
+        if (prefs.containsKey(legacyKey)) await prefs.remove(legacyKey);
+        if (prefs.containsKey(legacyBackupKey)) {
+          await prefs.remove(legacyBackupKey);
+        }
+        return state;
+      }
+    }
+
     final raw = prefs.getString(await _scopedKey(username));
     if (raw == null || raw.isEmpty) {
       final state = ThirtyDayChallengeState.initial();
@@ -26,20 +146,7 @@ abstract final class ThirtyDayChallengeRepository {
     }
 
     try {
-      final json = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      final rawTasks = json['tasks'];
-      if (rawTasks is! List || rawTasks.any((task) => task is! Map)) {
-        throw const FormatException('挑战任务列表格式无效');
-      }
-      if (json.containsKey('challenge_title') && rawTasks.isEmpty) {
-        throw const FormatException('自定义挑战任务列表不能为空');
-      }
-      final state = ThirtyDayChallengeState.fromJson(json);
-      if (json.containsKey('challenge_title') &&
-          state.tasks.length != rawTasks.length) {
-        throw const FormatException('挑战任务记录不完整');
-      }
-      return state;
+      return _parseValidatedState(raw);
     } catch (_) {
       final backupKey = await _scopedCorruptBackupKey(username);
       if (!prefs.containsKey(backupKey)) {
@@ -85,6 +192,23 @@ abstract final class ThirtyDayChallengeRepository {
   }
 
   static Future<String?> getCorruptStateBackup({String? username}) async {
+    final db = await _tryGetDatabase(username: username);
+    if (db != null) {
+      final scope = await _userScope(username);
+      final rows = await db.query(
+        'thirty_day_challenges',
+        columns: ['corrupt_backup'],
+        where: 'user_scope = ?',
+        whereArgs: [scope],
+        limit: 1,
+      );
+      if (rows.isNotEmpty) {
+        final backup = rows.first['corrupt_backup'] as String?;
+        if (backup != null && backup.isNotEmpty) {
+          return backup;
+        }
+      }
+    }
     final prefs = await SharedPreferences.getInstance();
     return prefs.getString(await _scopedCorruptBackupKey(username));
   }
@@ -95,13 +219,31 @@ abstract final class ThirtyDayChallengeRepository {
   }
 
   static Future<Map<String, dynamic>?> exportBackup({String? username}) async {
+    final prefs = await SharedPreferences.getInstance();
     final hasStartedChallenge = await hasStarted(username: username);
     var corruptStateBackup = await getCorruptStateBackup(username: username);
     ThirtyDayChallengeState? state;
     if (!hasStartedChallenge && corruptStateBackup == null) {
-      final prefs = await SharedPreferences.getInstance();
-      final raw = prefs.getString(await _scopedKey(username));
-      if (raw == null || raw.isEmpty) return null;
+      final db = await _tryGetDatabase(username: username);
+      var hasPersistedRaw = false;
+      if (db != null) {
+        final scope = await _userScope(username);
+        final rows = await db.query(
+          'thirty_day_challenges',
+          columns: ['state_json'],
+          where: 'user_scope = ?',
+          whereArgs: [scope],
+          limit: 1,
+        );
+        hasPersistedRaw =
+            rows.isNotEmpty &&
+            ((rows.first['state_json'] as String?)?.isNotEmpty ?? false);
+      }
+      if (!hasPersistedRaw) {
+        final raw = prefs.getString(await _scopedKey(username));
+        hasPersistedRaw = raw != null && raw.isNotEmpty;
+      }
+      if (!hasPersistedRaw) return null;
       state = await load(username: username);
       corruptStateBackup = await getCorruptStateBackup(username: username);
       if (corruptStateBackup == null) return null;
@@ -154,7 +296,37 @@ abstract final class ThirtyDayChallengeRepository {
     }
 
     final prefs = await SharedPreferences.getInstance();
-    await _save(prefs, state, username: username);
+    final db = await _tryGetDatabase(username: username);
+    if (db != null) {
+      final scope = await _userScope(username);
+      final hasCorruptBackupKey = bundle.containsKey('corrupt_state_backup');
+      final nextBackup = hasCorruptBackupKey &&
+              corruptStateBackup is String &&
+              corruptStateBackup.isNotEmpty
+          ? corruptStateBackup
+          : null;
+      await _saveToSqlite(
+        db,
+        scope,
+        state,
+        corruptBackup: nextBackup,
+        setCorruptBackup: hasCorruptBackupKey,
+      );
+      await prefs.remove(await _scopedKey(username));
+      await prefs.remove(await _scopedCorruptBackupKey(username));
+    } else {
+      await _save(prefs, state, username: username);
+      final corruptBackupKey = await _scopedCorruptBackupKey(username);
+      // An omitted field preserves target-only recovery data; an explicit empty
+      // string clears it.
+      if (bundle.containsKey('corrupt_state_backup')) {
+        if (corruptStateBackup is String && corruptStateBackup.isNotEmpty) {
+          await prefs.setString(corruptBackupKey, corruptStateBackup);
+        } else {
+          await prefs.remove(corruptBackupKey);
+        }
+      }
+    }
     await prefs.setBool(
       await _scopedIntroKey(username),
       bundle['intro_seen'] != false,
@@ -171,16 +343,6 @@ abstract final class ThirtyDayChallengeRepository {
       await _scopedHabitCenterPromotionKey(username),
       bundle['habit_center_promotion_dismissed'] == true,
     );
-    final corruptBackupKey = await _scopedCorruptBackupKey(username);
-    // An omitted field preserves target-only recovery data; an explicit empty
-    // string clears it.
-    if (bundle.containsKey('corrupt_state_backup')) {
-      if (corruptStateBackup is String && corruptStateBackup.isNotEmpty) {
-        await prefs.setString(corruptBackupKey, corruptStateBackup);
-      } else {
-        await prefs.remove(corruptBackupKey);
-      }
-    }
     activityRevision.value++;
     return state.tasks.length;
   }
@@ -193,6 +355,15 @@ abstract final class ThirtyDayChallengeRepository {
 
   /// 放弃当前挑战并清除本地保存的全部任务记录。
   static Future<void> abandonChallenge() async {
+    final db = await _tryGetDatabase();
+    if (db != null) {
+      final scope = await _userScope();
+      await db.delete(
+        'thirty_day_challenges',
+        where: 'user_scope = ?',
+        whereArgs: [scope],
+      );
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(await _scopedKey());
     await prefs.remove(await _scopedIntroKey());
@@ -354,11 +525,55 @@ abstract final class ThirtyDayChallengeRepository {
     return '${await _scopedKey(username)}$_corruptBackupSuffix';
   }
 
+  static Future<void> _saveToSqlite(
+    Database db,
+    String scope,
+    ThirtyDayChallengeState state, {
+    String? corruptBackup,
+    bool setCorruptBackup = false,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final stateJson = jsonEncode(state.toJson());
+    if (setCorruptBackup) {
+      await db.insert(
+        'thirty_day_challenges',
+        {
+          'user_scope': scope,
+          'state_json': stateJson,
+          'corrupt_backup': corruptBackup,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    } else {
+      await db.rawInsert(
+        '''
+        INSERT INTO thirty_day_challenges (user_scope, state_json, corrupt_backup, updated_at)
+        VALUES (?, ?, NULL, ?)
+        ON CONFLICT(user_scope) DO UPDATE SET
+          state_json = excluded.state_json,
+          updated_at = excluded.updated_at
+        ''',
+        [scope, stateJson, now],
+      );
+    }
+  }
+
   static Future<void> _save(
     SharedPreferences prefs,
     ThirtyDayChallengeState state, {
     String? username,
   }) async {
+    final db = await _tryGetDatabase(username: username);
+    if (db != null) {
+      final scope = await _userScope(username);
+      await _saveToSqlite(db, scope, state);
+      final legacyKey = await _scopedKey(username);
+      if (prefs.containsKey(legacyKey)) {
+        await prefs.remove(legacyKey);
+      }
+      return;
+    }
     await prefs.setString(
       await _scopedKey(username),
       jsonEncode(state.toJson()),

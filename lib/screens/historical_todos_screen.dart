@@ -3,11 +3,13 @@ import 'dart:async';
 import '../widgets/app_skeleton.dart';
 import '../widgets/floating_glass_control.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../models.dart';
 import '../storage_service.dart';
+import '../services/memory_pressure_registry.dart';
 import '../services/todo_recurrence_restore_service.dart';
 import '../services/todo_recurrence_series_edit_service.dart';
 import '../services/todo_trash_multi_restore_service.dart';
@@ -167,6 +169,8 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
   int _nextTodoOffset = 0;
   int _lastTabIndex = 0;
   final Map<int, _HistoricalTodoListProjection> _listProjections = {};
+  late final String _memoryTrimId =
+      'historical_todos_projections_${identityHashCode(this)}';
   final Expando<_HistoricalTodoSearchFields> _searchFields =
       Expando<_HistoricalTodoSearchFields>('historical todo search fields');
   final Expando<_HistoricalTodoDateLabel> _dateLabels =
@@ -177,6 +181,9 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _listProjections.clear();
+    });
     _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(_handleTabChanged);
     _loadData();
@@ -200,6 +207,7 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _tabController.removeListener(_handleTabChanged);
     _tabController.dispose();
     _searchController.dispose();
@@ -1162,10 +1170,16 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
               );
             }
             if (row is _HistoricalTodoSeriesGroup) {
-              return _buildSeriesGroupCard(row);
+              return AppEntrance(
+                index: rowIndex < 6 ? rowIndex : 0,
+                child: _buildSeriesGroupCard(row),
+              );
             }
             if (row is _HistoricalTodoSeriesMemberRow) {
-              return _buildCard(row.item, 1, indented: true);
+              return AppEntrance(
+                index: rowIndex < 6 ? rowIndex : 0,
+                child: _buildCard(row.item, 1, indented: true),
+              );
             }
             if (row is _HistoricalTodoDateHeader) {
               return Padding(
@@ -1178,7 +1192,10 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
                 ),
               );
             }
-            return _buildCard(row as TodoItem, section);
+            return AppEntrance(
+              index: rowIndex < 6 ? rowIndex : 0,
+              child: _buildCard(row as TodoItem, section),
+            );
           }
           if (_isLoadingMore) {
             return const Padding(

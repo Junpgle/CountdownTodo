@@ -394,6 +394,15 @@ bool _looksLikeOfx(String trimmed) {
   return upper.contains('<OFX>') || upper.contains('OFXHEADER:');
 }
 
+final Map<String, RegExp> _ofxTagPatterns = <String, RegExp>{
+  'DTPOSTED': RegExp(r'<DTPOSTED>\s*([^\r\n<]+)', caseSensitive: false),
+  'TRNAMT': RegExp(r'<TRNAMT>\s*([^\r\n<]+)', caseSensitive: false),
+  'TRNTYPE': RegExp(r'<TRNTYPE>\s*([^\r\n<]+)', caseSensitive: false),
+  'NAME': RegExp(r'<NAME>\s*([^\r\n<]+)', caseSensitive: false),
+  'MEMO': RegExp(r'<MEMO>\s*([^\r\n<]+)', caseSensitive: false),
+  'FITID': RegExp(r'<FITID>\s*([^\r\n<]+)', caseSensitive: false),
+};
+
 List<List<String>> _parseOfxRows(String text) {
   final rows = <List<String>>[
     ['交易时间', '金额', '交易对方', '商品说明', '交易类型', '交易单号', '支付方式', '收/支'],
@@ -416,11 +425,9 @@ List<List<String>> _parseOfxRows(String text) {
   for (final match in trnBlocks) {
     final block = match.group(1) ?? '';
     String extractTag(String tag) {
-      final m = RegExp(
-        '<$tag>\\s*([^\\r\\n<]+)',
-        caseSensitive: false,
-      ).firstMatch(block);
-      return m?.group(1)?.trim() ?? '';
+      final pattern = _ofxTagPatterns[tag];
+      if (pattern == null) return '';
+      return pattern.firstMatch(block)?.group(1)?.trim() ?? '';
     }
 
     final dtPosted = extractTag('DTPOSTED');

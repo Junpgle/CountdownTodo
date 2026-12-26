@@ -47,6 +47,8 @@ class _HabitStampBadgeState extends State<HabitStampBadge>
   late final Animation<double> _opacityAnimation;
   late final Animation<double> _shockwaveAnimation;
   bool _hapticFired = false;
+  bool _playing = false;
+  bool _initialized = false;
 
   @override
   void initState() {
@@ -90,37 +92,60 @@ class _HabitStampBadgeState extends State<HabitStampBadge>
       ),
     );
 
-    _controller.addListener(() {
-      if (_controller.value >= 0.40 && !_hapticFired) {
-        _hapticFired = true;
-        HabitCelebrationService.playGoalMetImpact();
-      }
-    });
+    _controller.addListener(_handleAnimationTick);
+    _controller.addStatusListener(_handleAnimationStatus);
 
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed) {
-        widget.onAnimationComplete?.call();
-      }
-    });
+  }
 
-    if (widget.animate) {
-      _controller.forward(from: 0.0);
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (!_initialized) {
+      _initialized = true;
+      _syncStamp(reduced);
+    } else if (reduced && _playing) {
+      _syncStamp(true);
+    }
+  }
+
+  void _syncStamp(bool reduced) {
+    _playing = widget.animate && !reduced;
+    if (_playing) {
+      _hapticFired = false;
+      _controller.forward(from: 0);
     } else {
-      _controller.value = 1.0;
+      // Static stamps and cancelled effects must never simulate an impact.
+      _controller.value = 1;
+    }
+  }
+
+  void _handleAnimationTick() {
+    if (_playing && _controller.value >= 0.40 && !_hapticFired) {
+      _hapticFired = true;
+      HabitCelebrationService.playGoalMetImpact();
+    }
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (_playing && status == AnimationStatus.completed) {
+      _playing = false;
+      widget.onAnimationComplete?.call();
     }
   }
 
   @override
   void didUpdateWidget(HabitStampBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.animate && !oldWidget.animate) {
-      _hapticFired = false;
-      _controller.forward(from: 0.0);
+    if (widget.animate != oldWidget.animate) {
+      _syncStamp(MediaQuery.disableAnimationsOf(context));
     }
   }
 
   @override
   void dispose() {
+    _controller.removeListener(_handleAnimationTick);
+    _controller.removeStatusListener(_handleAnimationStatus);
     _controller.dispose();
     super.dispose();
   }

@@ -447,11 +447,7 @@ bool _matchesJsonType(Object? value, String type) => switch (type) {
 };
 
 String _formatPlanningTime(DateTime value) =>
-    '${value.year.toString().padLeft(4, '0')}-'
-    '${value.month.toString().padLeft(2, '0')}-'
-    '${value.day.toString().padLeft(2, '0')} '
-    '${value.hour.toString().padLeft(2, '0')}:'
-    '${value.minute.toString().padLeft(2, '0')}';
+    AppTimeFormats.fullDateTime(value);
 
 /// Detects replies that are legitimately asking for missing write details.
 /// Shared by native and text-protocol write recovery so neither path turns a

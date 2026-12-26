@@ -290,6 +290,7 @@ mixin _TodoChatSendAttachments on _TodoChatScreenStateBase {
           '${(maxBytes / 1024 / 1024).round()}MB 以内的文件',
         );
       }
+      if (!mounted) return;
       setState(() {
         _pendingAttachment = attachment;
         _liveEstimatedTokens = _estimateTokensForPendingInput(
@@ -373,9 +374,18 @@ mixin _TodoChatSendAttachments on _TodoChatScreenStateBase {
     bool? contextInjection,
     bool? queryTools,
   }) async {
+    var activeFocusPromptBlock = '';
+    try {
+      activeFocusPromptBlock = AiQueryDataSource.formatActiveFocusPromptBlock(
+        await AiQueryDataSource.readActiveFocusSnapshot(),
+      );
+    } catch (_) {
+      activeFocusPromptBlock = '';
+    }
     final baseMessages = _buildApiMessages(
       financeContext: financeContext,
       habitContext: habitContext,
+      activeFocusPromptBlock: activeFocusPromptBlock,
       nativeToolCalls: nativeToolCalls,
       includeReasoningContent: includeReasoningContent,
       contextInjection: contextInjection,

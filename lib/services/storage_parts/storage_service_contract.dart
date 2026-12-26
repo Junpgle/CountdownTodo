@@ -170,6 +170,13 @@ abstract class _StorageServiceBase {
   SharedPreferences? _prefs;
   String? _lastRecurrenceCheckDate;
   final Map<String, bool> _recurrenceCheckCache = {};
+  int _todosCacheRevision = 0;
+  final Map<
+    String,
+    ({int revision, int openGeneration, String dayKey, List<TodoItem> items})
+  >
+  _todoQuerySnapshotCache = {};
+  final Set<String> _cleanedTodoPrefsMirrorUsers = <String>{};
   final Set<String> _recurrenceDedupeTombstoneIds = {};
   bool _isSyncing = false;
   Set<String> _pendingSyncOplogUuids = {};
@@ -473,6 +480,14 @@ abstract class _StorageServiceBase {
     int? limit,
     int offset = 0,
   });
+  Future<List<TodoItem>> getTodosReadOnly(
+    String username, {
+    bool includeDeleted = false,
+    int? limit,
+    int offset = 0,
+  });
+  void _invalidateTodoReadCache();
+  void invalidateTodoReadCacheForTesting();
   Future<List<TodoItem>> getTodosForWidget(String username);
   Future<List<TodoItem>> getTodosForSearchDateRange(
     String username, {
@@ -718,12 +733,14 @@ abstract class _StorageServiceBase {
   );
   Future<Set<String>> _repairLocalRecurrenceSeriesAliasesFromHistory(
     Database db,
-    List<TodoItem> todos,
-  );
+    List<TodoItem> todos, {
+    void Function()? onBeforeMutate,
+  });
   Set<String> _repairLocalRecurrenceSeriesAliases(
     List<TodoItem> todos,
-    Map<String, List<String>> historicalSeriesByTodoId,
-  );
+    Map<String, List<String>> historicalSeriesByTodoId, {
+    void Function()? onBeforeMutate,
+  });
   bool _isMissingRecurrenceSeriesId(TodoItem todo);
   String? _remoteRecurrencePlanSignature(TodoItem todo);
   bool _isRemoteOccurrenceOnRecurrence(TodoItem ruleSource, TodoItem candidate);
@@ -887,7 +904,17 @@ class _StorageServiceImpl extends _StorageServiceBase
         _StorageSyncMerge,
         _StorageSyncPersist,
         _StorageConflict,
-        _StorageSettings {}
+        _StorageSettings {
+  _StorageServiceImpl() {
+    MemoryPressureRegistry.register('storage_recurrence_check_cache', (level) {
+      if (level == MemoryTrimLevel.pressure ||
+          level == MemoryTrimLevel.manualClean) {
+        _recurrenceCheckCache.clear();
+      }
+      _todoQuerySnapshotCache.clear();
+    });
+  }
+}
 
 class _TodoInterval {
   const _TodoInterval({

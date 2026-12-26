@@ -900,7 +900,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 16));
 
     expect(tester.getSize(find.byType(LiquidGlassSwitch)), const Size(58, 26));
-    expect(tester.getSize(find.byType(GlassEffect)), const Size(35.2, 22));
+    // liquid_glass_widgets 1.21 uses the native 37:24 resting lens ratio.
+    const lens = Size(22 * (37 / 24), 22);
+    final thumb = find.byType(GlassEffect);
+    expect(tester.getSize(thumb), lens);
+    final start = tester.getTopLeft(thumb);
+    await tester.tap(find.byType(LiquidGlassSwitch));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(thumb), lens);
+    expect(
+      tester.getTopLeft(thumb).dx - start.dx,
+      closeTo(58 - 4 - lens.width, .01),
+    );
   });
 
   testWidgets('keeps switch list tiles draggable', (tester) async {

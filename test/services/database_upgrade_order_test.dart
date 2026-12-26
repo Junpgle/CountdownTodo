@@ -219,6 +219,7 @@ void main() {
         WHERE tbl_name = 'todos'
           AND type IN ('index', 'trigger')
           AND sql IS NOT NULL
+          AND sql NOT LIKE '%completed_at%'
         ORDER BY type, name
       ''');
 

@@ -183,7 +183,7 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
       final hasDelta = hasUpdate && AppPlatform.isAndroid
           ? await UpdateService.hasUsableDeltaPackage(manifest)
           : false;
-      final downloadedPackagePath = manifest == null
+      final downloadedPackagePath = manifest == null || AppPlatform.isIOS
           ? null
           : await UpdateService.isPackageAlreadyDownloaded(
               manifest.versionName,
@@ -253,6 +253,7 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
   }
 
   bool get _hasDownloadPackage {
+    if (AppPlatform.isIOS) return false;
     final updateInfo = _manifest?.updateInfo;
     if (updateInfo == null) return false;
     return updateInfo.fullPackageUrl.isNotEmpty ||
@@ -533,7 +534,9 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
                           ],
                           const SizedBox(height: 20),
                           AnimatedSize(
-                            duration: const Duration(milliseconds: 260),
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 260),
                             curve: Curves.easeInOut,
                             alignment: Alignment.topCenter,
                             child: Column(
@@ -794,7 +797,9 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   AnimatedSize(
-                    duration: const Duration(milliseconds: 260),
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 260),
                     curve: Curves.easeInOut,
                     alignment: Alignment.topCenter,
                     child: Column(
@@ -879,7 +884,7 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
             Row(
               children: [
                 Expanded(
-                  child: LinearProgressIndicator(
+                  child: AppOperationProgress(
                     value: _downloadProgress == 0 ? null : _downloadProgress,
                     minHeight: 6,
                     borderRadius: BorderRadius.circular(6),
@@ -1245,8 +1250,10 @@ class _UpdateSettingsSectionState extends State<UpdateSettingsSection> {
         child: Column(
           children: [
             _buildBetaReleaseTile(),
-            Divider(height: 1, indent: 62, color: colorScheme.outlineVariant),
-            _buildForceDownloadTile(),
+            if (!AppPlatform.isIOS) ...[
+              Divider(height: 1, indent: 62, color: colorScheme.outlineVariant),
+              _buildForceDownloadTile(),
+            ],
           ],
         ),
       ),

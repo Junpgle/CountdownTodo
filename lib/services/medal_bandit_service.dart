@@ -92,71 +92,81 @@ class MedalBanditService {
       final thirtyDaysAgo = now - _successWindowDays * 24 * 3600 * 1000;
       final ninetyDaysAgo = now - _staleResetDays * 24 * 3600 * 1000;
 
-      final records = await db.query('medal_recommendations');
-      Map<String, MedalProgress>? progressByMedalId;
+      await db.transaction((txn) async {
+        final records = await txn.query('medal_recommendations');
+        Map<String, MedalProgress>? progressByMedalId;
+        final batch = txn.batch();
+        var pendingUpdates = 0;
 
-      for (final record in records) {
-        final medalId = record['medal_id'] as String;
-        final lastShownAt = record['last_shown_at'] as int;
-        final lastOutcomeAt = record['last_outcome_at'] as int;
+        for (final record in records) {
+          final medalId = record['medal_id'] as String;
+          final lastShownAt = record['last_shown_at'] as int;
+          final lastOutcomeAt = record['last_outcome_at'] as int;
 
-        // Reset stale entries (not shown in 90 days)
-        if (lastShownAt < ninetyDaysAgo && lastShownAt > 0) {
-          await db.update(
+          // Reset stale entries (not shown in 90 days)
+          if (lastShownAt < ninetyDaysAgo && lastShownAt > 0) {
+            batch.update(
+              'medal_recommendations',
+              {
+                'alpha': 1.0,
+                'beta_': 1.0,
+                'impression_count': 0,
+                'success_count': 0,
+                'last_shown_at': 0,
+                'last_outcome_at': now,
+                'updated_at': now,
+              },
+              where: 'medal_id = ?',
+              whereArgs: [medalId],
+            );
+            pendingUpdates++;
+            continue;
+          }
+
+          // Only process if shown after last outcome check
+          if (lastShownAt <= lastOutcomeAt) continue;
+
+          final progressIndex = progressByMedalId ??= _indexProgresses(
+            allProgresses,
+          );
+          final progress = progressIndex[medalId];
+          if (progress == null) continue;
+
+          double alphaDelta = 0;
+          double betaDelta = 0;
+          int successDelta = 0;
+
+          if (progress.earned) {
+            alphaDelta = 1.0;
+            successDelta = 1;
+          } else if (lastShownAt < thirtyDaysAgo) {
+            betaDelta = _failurePenalty;
+          } else {
+            continue; // Still within observation window
+          }
+
+          final currentAlpha = (record['alpha'] as num?)?.toDouble() ?? 1.0;
+          final currentBeta = (record['beta_'] as num?)?.toDouble() ?? 1.0;
+
+          batch.update(
             'medal_recommendations',
             {
-              'alpha': 1.0,
-              'beta_': 1.0,
-              'impression_count': 0,
-              'success_count': 0,
-              'last_shown_at': 0,
+              'alpha': max(1.0, currentAlpha + alphaDelta),
+              'beta_': max(1.0, currentBeta + betaDelta),
+              'success_count': (record['success_count'] as int) + successDelta,
               'last_outcome_at': now,
               'updated_at': now,
             },
             where: 'medal_id = ?',
             whereArgs: [medalId],
           );
-          continue;
+          pendingUpdates++;
         }
 
-        // Only process if shown after last outcome check
-        if (lastShownAt <= lastOutcomeAt) continue;
-
-        final progressIndex = progressByMedalId ??= _indexProgresses(
-          allProgresses,
-        );
-        final progress = progressIndex[medalId];
-        if (progress == null) continue;
-
-        double alphaDelta = 0;
-        double betaDelta = 0;
-        int successDelta = 0;
-
-        if (progress.earned) {
-          alphaDelta = 1.0;
-          successDelta = 1;
-        } else if (lastShownAt < thirtyDaysAgo) {
-          betaDelta = _failurePenalty;
-        } else {
-          continue; // Still within observation window
+        if (pendingUpdates > 0) {
+          await batch.commit(noResult: true);
         }
-
-        final currentAlpha = (record['alpha'] as num?)?.toDouble() ?? 1.0;
-        final currentBeta = (record['beta_'] as num?)?.toDouble() ?? 1.0;
-
-        await db.update(
-          'medal_recommendations',
-          {
-            'alpha': max(1.0, currentAlpha + alphaDelta),
-            'beta_': max(1.0, currentBeta + betaDelta),
-            'success_count': (record['success_count'] as int) + successDelta,
-            'last_outcome_at': now,
-            'updated_at': now,
-          },
-          where: 'medal_id = ?',
-          whereArgs: [medalId],
-        );
-      }
+      });
     } catch (e) {
       // debugPrint('Bandit updateOutcomes failed: $e');
     }
@@ -178,55 +188,62 @@ class MedalBanditService {
       final db = await DatabaseHelper.instance.database;
       final now = DateTime.now().millisecondsSinceEpoch;
       final uniqueIds = medalIds.toSet().toList(growable: false);
-      final existingById = <String, Map<String, Object?>>{};
-      const queryChunkSize = 500;
-      for (var start = 0; start < uniqueIds.length; start += queryChunkSize) {
-        final end = start + queryChunkSize < uniqueIds.length
-            ? start + queryChunkSize
-            : uniqueIds.length;
-        final ids = uniqueIds.sublist(start, end);
-        final rows = await db.query(
-          'medal_recommendations',
-          columns: const ['medal_id', 'impression_count'],
-          where: 'medal_id IN (${List.filled(ids.length, '?').join(', ')})',
-          whereArgs: ids,
-        );
-        for (final row in rows) {
-          final id = row['medal_id']?.toString();
-          if (id != null) existingById[id] = row;
-        }
-      }
-
-      for (final id in medalIds) {
-        final existing = existingById[id];
-        if (existing == null) {
-          await db.insert('medal_recommendations', {
-            'medal_id': id,
-            'alpha': 1.0,
-            'beta_': 1.0,
-            'impression_count': 1,
-            'success_count': 0,
-            'last_shown_at': now,
-            'last_outcome_at': 0,
-            'feature_score_cache': 0.0,
-            'updated_at': now,
-          });
-          existingById[id] = {'impression_count': 1};
-        } else {
-          final impressionCount = (existing['impression_count'] as int) + 1;
-          await db.update(
+      await db.transaction((txn) async {
+        final existingById = <String, Map<String, Object?>>{};
+        const queryChunkSize = 500;
+        for (var start = 0; start < uniqueIds.length; start += queryChunkSize) {
+          final end = start + queryChunkSize < uniqueIds.length
+              ? start + queryChunkSize
+              : uniqueIds.length;
+          final ids = uniqueIds.sublist(start, end);
+          final rows = await txn.query(
             'medal_recommendations',
-            {
-              'impression_count': impressionCount,
-              'last_shown_at': now,
-              'updated_at': now,
-            },
-            where: 'medal_id = ?',
-            whereArgs: [id],
+            columns: const ['medal_id', 'impression_count'],
+            where: 'medal_id IN (${List.filled(ids.length, '?').join(', ')})',
+            whereArgs: ids,
           );
-          existingById[id] = {...existing, 'impression_count': impressionCount};
+          for (final row in rows) {
+            final id = row['medal_id']?.toString();
+            if (id != null) existingById[id] = row;
+          }
         }
-      }
+
+        final batch = txn.batch();
+        for (final id in medalIds) {
+          final existing = existingById[id];
+          if (existing == null) {
+            batch.insert('medal_recommendations', {
+              'medal_id': id,
+              'alpha': 1.0,
+              'beta_': 1.0,
+              'impression_count': 1,
+              'success_count': 0,
+              'last_shown_at': now,
+              'last_outcome_at': 0,
+              'feature_score_cache': 0.0,
+              'updated_at': now,
+            });
+            existingById[id] = {'impression_count': 1};
+          } else {
+            final impressionCount = (existing['impression_count'] as int) + 1;
+            batch.update(
+              'medal_recommendations',
+              {
+                'impression_count': impressionCount,
+                'last_shown_at': now,
+                'updated_at': now,
+              },
+              where: 'medal_id = ?',
+              whereArgs: [id],
+            );
+            existingById[id] = {
+              ...existing,
+              'impression_count': impressionCount,
+            };
+          }
+        }
+        await batch.commit(noResult: true);
+      });
     } catch (e) {
       // debugPrint('Bandit recordImpressions failed: $e');
     }

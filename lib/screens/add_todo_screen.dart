@@ -401,6 +401,7 @@ class _AddTodoScreenState extends State<AddTodoScreen>
           : filePath;
       if (imagePath == null || imagePath.isEmpty) return;
 
+      if (!mounted) return;
       setState(() {
         _selectedImagePath = imagePath;
       });
@@ -416,7 +417,7 @@ class _AddTodoScreenState extends State<AddTodoScreen>
 
     try {
       final targetPath = await persistImagePath(sourcePath, 'todo_attachments');
-      if (targetPath != null) {
+      if (targetPath != null && mounted) {
         setState(() {
           _selectedImagePath = targetPath;
         });

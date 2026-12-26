@@ -31,13 +31,12 @@ class ApiService {
 
   /// The retired Cloudflare Worker is kept only for the historical migration
   /// flow. It must not be selected as the current app API endpoint.
-  static const String legacyCloudflareUrl = 'https://mathquiz.junpgle.me';
+  static const String legacyCloudflareUrl = 'https://mathquiz.junpgle.dev';
 
   /// Backwards-compatible name used by the legacy migration code and tests.
   static const String cloudflareUrl = legacyCloudflareUrl;
 
-  /// Web must use the HTTPS Zero Trust route because browsers cannot safely
-  /// call the HTTP origin from an HTTPS page.
+  /// Web uses the API hostname routed directly through the existing Cloudflare Tunnel.
   static const String webAliyunProxyUrl = aliyunCloudflareUrl;
 
   /// Date after which an unreachable Cloudflare proxy route automatically falls
@@ -158,7 +157,8 @@ class ApiService {
     );
     // Direct HTTP and Cloudflare HTTPS both reach the same Aliyun production
     // database, so switching routes must not create a second sync cursor.
-    if (normalized == aliyunProdUrl || normalized == aliyunCloudflareUrl) {
+    if (normalized == aliyunProdUrl ||
+        normalized == aliyunCloudflareUrl) {
       return 'aliyun';
     }
     if (normalized == aliyunTestUrl) return 'aliyun_test';
@@ -1147,6 +1147,11 @@ class ApiService {
           'quota': data['quota'] is Map
               ? Map<String, dynamic>.from(data['quota'] as Map)
               : null,
+          'recentLogs': List<Map<String, dynamic>>.from(
+            (data['recentLogs'] as List? ?? const []).map(
+              (e) => Map<String, dynamic>.from(e as Map),
+            ),
+          ),
         };
       }
       return {'ok': false, 'error': data['error'] ?? '获取云端 MCP Token 失败'};
@@ -1235,6 +1240,144 @@ class ApiService {
       return {'ok': false, 'error': data['error'] ?? '吊销云端 MCP Token 失败'};
     } catch (e) {
       return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> fetchCloudMcpLogs({
+    int limit = 15,
+  }) async {
+    try {
+      final response = await _request(
+        'GET',
+        '/api/mcp/logs?limit=$limit',
+        timeout: const Duration(seconds: 10),
+      );
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode == 200 && data['ok'] == true) {
+        return {
+          'ok': true,
+          'logs': List<Map<String, dynamic>>.from(
+            (data['logs'] as List? ?? const []).map(
+              (e) => Map<String, dynamic>.from(e as Map),
+            ),
+          ),
+        };
+      }
+      return {'ok': false, 'error': data['error'] ?? '获取云端 MCP 操作记录失败'};
+    } catch (e) {
+      return {'ok': false, 'error': '网络错误: $e'};
+    }
+  }
+
+  /// 获取当前登录用户的云端华为健康（WearBar）状态摘要。
+  /// 未登录、网络异常或非 200 时静默返回 null。
+  static Future<Map<String, dynamic>?> fetchWearBarStatus() async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'GET',
+        '/api/wearbar/status',
+        timeout: const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 从 CDT-server 拉取 WearBar 增量健康数据集（含睡眠、指标历史、运动记录、PB 等）。
+  /// 仅拉取不写入，未登录或网络异常时静默返回 null。
+  static Future<Map<String, dynamic>?> pullWearBarSync({
+    int lastSyncTime = 0,
+    String deviceId = 'cdt-flutter',
+  }) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'POST',
+        '/api/wearbar/sync',
+        body: {
+          'device_id': deviceId,
+          'last_sync_time': lastSyncTime,
+        },
+        timeout: const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 获取指定日期范围的 WearBar 历史健康数据（睡眠、每日指标、运动记录）。
+  static Future<Map<String, dynamic>?> fetchWearBarHistory({
+    required String startDay,
+    required String endDay,
+  }) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'GET',
+        '/api/wearbar/history?start_day=$startDay&end_day=$endDay',
+        timeout: const Duration(seconds: 12),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 上传客户端直连华为抓取到的 WearBar 健康数据到 CDT-server。
+  /// 服务端按字段比对去重并返回增量 `server_*` 与 `new_sync_time`。
+  static Future<Map<String, dynamic>?> pushWearBarSync(
+    Map<String, dynamic> payload,
+  ) async {
+    final token = _authToken;
+    if (token == null || token.isEmpty) return null;
+    try {
+      final response = await _request(
+        'POST',
+        '/api/wearbar/sync',
+        body: payload,
+        timeout: const Duration(seconds: 30),
+      );
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded;
+      }
+      if (decoded is Map) {
+        return Map<String, dynamic>.from(decoded);
+      }
+      return null;
+    } catch (_) {
+      return null;
     }
   }
 }

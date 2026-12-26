@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/app_skeleton.dart';
@@ -274,11 +275,14 @@ class _FinanceLoanScreenState extends State<FinanceLoanScreen>
             ],
           ),
           const SizedBox(height: 18),
-          LinearProgressIndicator(
+          AppAnimatedBar(
             value: progress,
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(8),
-            backgroundColor: colors.surfaceContainerHighest,
+            builder: (animatedValue) => LinearProgressIndicator(
+              value: animatedValue,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(8),
+              backgroundColor: colors.surfaceContainerHighest,
+            ),
           ),
           const SizedBox(height: 14),
           FinanceStatusBadge(

@@ -82,21 +82,30 @@ mixin _StorageSyncMerge on _StorageServiceBase {
         entry.item.isSkippedSyncPending = true;
       }
     }
-    final beforeRemoteRepair = {
-      for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
-    };
-    final remoteRecurrenceBaselines = {
-      for (final entry in remoteTodoEntries)
-        entry.item.id: entry.item.detachedCopy(),
-    };
     final rejectedMaintenanceIds =
         (response['todo_maintenance_rejected_uuids'] as List? ?? const [])
             .map((id) => id.toString())
             .toSet();
-    final repairedRemoteTodoIds = _repairMissingRemoteRecurrenceSeriesIds(
-      remoteTodoEntries.map((entry) => entry.item).toList(),
-      allLocalTodos,
-    );
+    final Map<String, TodoItem> beforeRemoteRepair;
+    final Map<String, TodoItem> remoteRecurrenceBaselines;
+    final Set<String> repairedRemoteTodoIds;
+    if (remoteTodoEntries.isEmpty) {
+      beforeRemoteRepair = const <String, TodoItem>{};
+      remoteRecurrenceBaselines = const <String, TodoItem>{};
+      repairedRemoteTodoIds = <String>{};
+    } else {
+      beforeRemoteRepair = {
+        for (final todo in allLocalTodos) todo.id: todo.detachedCopy(),
+      };
+      remoteRecurrenceBaselines = {
+        for (final entry in remoteTodoEntries)
+          entry.item.id: entry.item.detachedCopy(),
+      };
+      repairedRemoteTodoIds = _repairMissingRemoteRecurrenceSeriesIds(
+        remoteTodoEntries.map((entry) => entry.item).toList(),
+        allLocalTodos,
+      );
+    }
 
     // Snapshot items with conflicts before merge, to detect resolutions after merge
     final Set<String> preMergeConflictIds = allLocalTodos

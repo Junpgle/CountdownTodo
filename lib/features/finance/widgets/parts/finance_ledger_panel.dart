@@ -121,6 +121,8 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
   List<FinanceTransaction>? _orderedSourceTransactions;
   _FinanceLedgerFilterKey? _orderedFilterKey;
   List<_FinanceLedgerOrderEntry> _orderedEntries = const [];
+  late final String _memoryTrimId =
+      'finance_ledger_cache_${identityHashCode(this)}';
 
   List<FinanceTransaction> get transactions => widget.transactions;
   Map<String, FinanceCategory> get categories => widget.categories;
@@ -152,6 +154,18 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
   @override
   void initState() {
     super.initState();
+    MemoryPressureRegistry.register(_memoryTrimId, (_) {
+      _categoryDisplayNameCache.clear();
+      _paymentMethodDisplayNameCache.clear();
+      _searchSourceTransactions = null;
+      _searchSourceCategories = null;
+      _searchSourcePaymentMethods = null;
+      _searchEntries = const [];
+      _searchEntriesBuilt = false;
+      _orderedSourceTransactions = null;
+      _orderedFilterKey = null;
+      _orderedEntries = const [];
+    });
     _localKeyword = widget.keyword;
     _localFilterType = widget.filterType;
     _localCategoryUuids =
@@ -197,6 +211,7 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
 
   @override
   void dispose() {
+    MemoryPressureRegistry.unregister(_memoryTrimId);
     _keywordController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
@@ -1021,6 +1036,9 @@ class _FinanceLedgerPanelState extends State<FinanceLedgerPanel> {
                           ? _buildEmptyState(context)
                           : OptionalLiquidGlassScrollOptimizer(
                               child: ListView.builder(
+                                scrollCacheExtent: ScrollCacheExtent.pixels(
+                                  AppMemoryMonitor.listCacheExtent,
+                                ),
                                 padding: EdgeInsets.fromLTRB(
                                   16,
                                   4,
