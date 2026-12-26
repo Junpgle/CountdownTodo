@@ -628,17 +628,18 @@ mixin _HomeDashboardViewMixin
                                             ),
                                             onHideSection: _hideHealthSection,
                                             onConnectHuawei: () async {
-                                              final ok = await Navigator.of(
-                                                context,
-                                              ).push<bool>(
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      HuaweiLoginScreen(
-                                                        username:
-                                                            widget.username,
-                                                      ),
-                                                ),
-                                              );
+                                              final ok =
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).push<bool>(
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          HuaweiLoginScreen(
+                                                            username:
+                                                                widget.username,
+                                                          ),
+                                                    ),
+                                                  );
                                               if (ok == true) {
                                                 unawaited(
                                                   _loadWearBarHealth(
@@ -648,17 +649,18 @@ mixin _HomeDashboardViewMixin
                                               }
                                             },
                                             onReloginHuawei: () async {
-                                              final ok = await Navigator.of(
-                                                context,
-                                              ).push<bool>(
-                                                MaterialPageRoute(
-                                                  builder: (_) =>
-                                                      HuaweiLoginScreen(
-                                                        username:
-                                                            widget.username,
-                                                      ),
-                                                ),
-                                              );
+                                              final ok =
+                                                  await Navigator.of(
+                                                    context,
+                                                  ).push<bool>(
+                                                    MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          HuaweiLoginScreen(
+                                                            username:
+                                                                widget.username,
+                                                          ),
+                                                    ),
+                                                  );
                                               if (ok == true) {
                                                 unawaited(
                                                   _loadWearBarHealth(
@@ -739,6 +741,19 @@ mixin _HomeDashboardViewMixin
                               ),
                             };
 
+                            Widget buildSection(String key) {
+                              final section = sectionBuilders[key]!();
+                              if (key == 'health' || key == 'banners') {
+                                return section;
+                              }
+                              return AppEntrance(
+                                isolatePainting: false,
+                                card: false,
+                                offset: const Offset(0, 8),
+                                child: section,
+                              );
+                            }
+
                             if (!isTablet) {
                               Widget buildScrollableSection(String key) {
                                 if (key == 'daily_ai_suggestion') {
@@ -764,7 +779,7 @@ mixin _HomeDashboardViewMixin
                                       padding: EdgeInsets.only(
                                         bottom: key == 'banners' ? 0.0 : 24.0,
                                       ),
-                                      child: sectionBuilders[key]!(),
+                                      child: buildSection(key),
                                     ),
                                   ),
                                 );
@@ -933,128 +948,43 @@ mixin _HomeDashboardViewMixin
                                 );
                               }
 
-                              if (AppPlatform.isAndroid) {
-                                // Keep each visited list mounted so a
-                                // tab switch can reuse its painted card
-                                // layers and scroll position. The hidden
-                                // list neither paints nor runs tickers.
-                                final homeTabChild = buildMobileList(
-                                  false,
-                                  _homeHeaderExtentNotifier,
-                                );
-                                Widget? focusTabChild = _focusTabVisited
-                                    ? buildMobileList(
-                                        true,
-                                        _focusHeaderExtentNotifier,
-                                      )
-                                    : null;
-                                return ValueListenableBuilder<int>(
-                                  valueListenable: _selectedTabIndexNotifier,
-                                  child: homeTabChild,
-                                  builder:
-                                      (
-                                        context,
-                                        selectedTabIndex,
-                                        cachedHomeTab,
-                                      ) {
-                                        final showFocusTab =
-                                            selectedTabIndex ==
-                                            _homeFocusTabIndex;
-                                        if (showFocusTab) {
-                                          _focusTabVisited = true;
-                                        }
-                                        if (_focusTabVisited &&
-                                            focusTabChild == null) {
-                                          focusTabChild = buildMobileList(
-                                            true,
-                                            _focusHeaderExtentNotifier,
-                                          );
-                                        }
-                                        return Stack(
-                                          fit: StackFit.expand,
-                                          children: [
-                                            Offstage(
-                                              offstage: showFocusTab,
-                                              child: TickerMode(
-                                                enabled: !showFocusTab,
-                                                child: cachedHomeTab!,
-                                              ),
-                                            ),
-                                            if (focusTabChild != null)
-                                              Offstage(
-                                                offstage: !showFocusTab,
-                                                child: TickerMode(
-                                                  enabled: showFocusTab,
-                                                  child: focusTabChild!,
-                                                ),
-                                              ),
-                                          ],
-                                        );
-                                      },
-                                );
-                              }
-
+                              final homeTabChild = buildMobileList(
+                                false,
+                                _homeHeaderExtentNotifier,
+                              );
+                              Widget? focusTabChild = _focusTabVisited
+                                  ? buildMobileList(
+                                      true,
+                                      _focusHeaderExtentNotifier,
+                                    )
+                                  : null;
                               return ValueListenableBuilder<int>(
                                 valueListenable: _selectedTabIndexNotifier,
-                                builder: (context, selectedTabIndex, _) {
-                                  final showFocusTab =
-                                      selectedTabIndex == _homeFocusTabIndex;
-                                  return AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 280),
-                                    reverseDuration: const Duration(
-                                      milliseconds: 240,
-                                    ),
-                                    switchInCurve: Curves.easeOutCubic,
-                                    switchOutCurve: Curves.easeInCubic,
-                                    layoutBuilder:
-                                        (currentChild, previousChildren) {
-                                          return Stack(
-                                            fit: StackFit.expand,
-                                            children: [
-                                              ...previousChildren,
-                                              ?currentChild,
-                                            ],
-                                          );
-                                        },
-                                    transitionBuilder: (child, animation) {
-                                      final focusPage =
-                                          child.key ==
-                                          const ValueKey<String>(
-                                            'home-focus-tab-content',
-                                          );
-                                      final slidePosition = Tween<Offset>(
-                                        begin: Offset(
-                                          focusPage ? 0.035 : -0.035,
-                                          0,
-                                        ),
-                                        end: Offset.zero,
-                                      ).animate(animation);
-                                      return AnimatedBuilder(
-                                        animation: animation,
-                                        child: child,
-                                        builder: (context, child) {
-                                          if (animation.value <= 0.001) {
-                                            return const SizedBox.shrink();
-                                          }
-                                          if (animation.value >= 0.999) {
-                                            return child!;
-                                          }
-                                          return FadeTransition(
-                                            opacity: animation,
-                                            child: SlideTransition(
-                                              position: slidePosition,
-                                              child: child,
-                                            ),
-                                          );
-                                        },
+                                child: homeTabChild,
+                                builder:
+                                    (context, selectedTabIndex, cachedHomeTab) {
+                                      final showFocusTab =
+                                          selectedTabIndex ==
+                                          _homeFocusTabIndex;
+                                      if (showFocusTab) {
+                                        _focusTabVisited = true;
+                                      }
+                                      if (_focusTabVisited &&
+                                          focusTabChild == null) {
+                                        focusTabChild = buildMobileList(
+                                          true,
+                                          _focusHeaderExtentNotifier,
+                                        );
+                                      }
+                                      return HomeDashboardTabs(
+                                        home: cachedHomeTab!,
+                                        focus: focusTabChild,
+                                        showFocus: showFocusTab,
+                                        animate:
+                                            !AppPlatform.isAndroid &&
+                                            PageTransitions.animationsEnabled,
                                       );
                                     },
-                                    child: buildMobileList(
-                                      showFocusTab,
-                                      headerExtentListenable,
-                                    ),
-                                  );
-                                },
                               );
                             }
 
@@ -1091,7 +1021,7 @@ mixin _HomeDashboardViewMixin
                                       estimatedHeight:
                                           estimatedHeights[key] ?? 360,
                                       builder: (context) {
-                                        final section = sectionBuilders[key]!();
+                                        final section = buildSection(key);
                                         return AppSystemUiRegion(
                                           backgroundBrightness:
                                               cardBackgroundBrightness,
@@ -1220,7 +1150,7 @@ mixin _HomeDashboardViewMixin
                                     padding: EdgeInsets.only(
                                       bottom: key == 'banners' ? 0.0 : 24.0,
                                     ),
-                                    child: sectionBuilders[key]!(),
+                                    child: buildSection(key),
                                   ),
                                 ),
                               );

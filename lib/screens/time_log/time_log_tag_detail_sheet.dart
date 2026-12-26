@@ -399,7 +399,7 @@ class _TagDetailSheetState extends State<_TagDetailSheet> {
           const SizedBox(height: 10),
           if (_chartData.length >= 2)
             RepaintBoundary(
-              child: _MiniLineChart(
+              child: TimeLogTrendChart(
                 data: _chartData,
                 xLabels: _xLabels,
                 color: c,

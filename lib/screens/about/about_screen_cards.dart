@@ -141,13 +141,18 @@ extension _AboutScreenCards on _AboutScreenState {
                           const SizedBox(height: 8),
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
-                            child: LinearProgressIndicator(
+                            child: AppAnimatedBar(
                               value: snapshot.peakRatio,
-                              minHeight: 6,
-                              backgroundColor:
-                                  colorScheme.surfaceContainerHighest,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                statusColor,
+                              builder: (value) => LinearProgressIndicator(
+                                value: value,
+                                semanticsValue:
+                                    '${(snapshot.peakRatio * 100).round()}%',
+                                minHeight: 6,
+                                backgroundColor:
+                                    colorScheme.surfaceContainerHighest,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  statusColor,
+                                ),
                               ),
                             ),
                           ),
@@ -1044,7 +1049,7 @@ extension _AboutScreenCards on _AboutScreenState {
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
+                child: AppOperationProgress(
                   value: _migrationProgress,
                   minHeight: 8,
                   backgroundColor: colorScheme.primary.withValues(alpha: 0.1),

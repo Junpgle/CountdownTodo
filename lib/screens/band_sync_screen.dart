@@ -981,7 +981,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     final username = await _getUsername();
     if (username == null || username.isEmpty) {
       _logs.add('未登录，无法同步待办');
-      setState(() => _isSyncing = false);
+      if (mounted) setState(() => _isSyncing = false);
       return;
     }
 
@@ -1009,6 +1009,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     _logs.add('筛选后 ${todoMaps.length} 条待办数据');
 
     final success = await BandSyncService.syncTodos(todoMaps);
+    if (!mounted) return;
     setState(() {
       _isSyncing = false;
       _logs.add(
@@ -1028,7 +1029,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     final username = await _getUsername();
     if (username == null || username.isEmpty) {
       _logs.add('未登录，无法同步课程表');
-      setState(() => _isSyncing = false);
+      if (mounted) setState(() => _isSyncing = false);
       return;
     }
 
@@ -1072,6 +1073,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     _logs.add('筛选后 ${courseMaps.length} 条课程数据');
 
     final success = await BandSyncService.syncCourses(courseMaps);
+    if (!mounted) return;
     setState(() {
       _isSyncing = false;
       _logs.add(
@@ -1091,7 +1093,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     final username = await _getUsername();
     if (username == null || username.isEmpty) {
       _logs.add('未登录，无法同步倒计时');
-      setState(() => _isSyncing = false);
+      if (mounted) setState(() => _isSyncing = false);
       return;
     }
 
@@ -1116,6 +1118,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     _logs.add('筛选后 ${countdownMaps.length} 条倒计时数据');
 
     final success = await BandSyncService.syncCountdowns(countdownMaps);
+    if (!mounted) return;
     setState(() {
       _isSyncing = false;
       _logs.add(
@@ -1138,7 +1141,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
         _logs.add('当前无运行中的番茄钟');
         final success = await BandSyncService.syncPomodoro([]);
         if (!success) _logs.add('番茄钟清空同步失败');
-        setState(() => _isSyncing = false);
+        if (mounted) setState(() => _isSyncing = false);
         return;
       }
 
@@ -1170,6 +1173,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
 
       _logs.add('同步运行中的番茄钟: ${runState.todoTitle ?? "自由专注"}');
       final success = await BandSyncService.syncPomodoro(pomodoroData);
+      if (!mounted) return;
       setState(() {
         _isSyncing = false;
         _logs.add(
@@ -1182,7 +1186,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
       });
     } catch (e) {
       _logs.add('番茄钟同步异常: $e');
-      setState(() => _isSyncing = false);
+      if (mounted) setState(() => _isSyncing = false);
     }
   }
 
@@ -1193,6 +1197,7 @@ class _BandSyncScreenState extends State<BandSyncScreen> {
     await _syncCourses();
     await _syncCountdowns();
     await _syncPomodoro();
+    if (!mounted) return;
     setState(() {
       _isSyncing = false;
       _logs.add('全部同步完成');

@@ -235,6 +235,7 @@ mixin _HomeDashboardPomodoroMixin on _HomeDashboardStateBase {
           sessionUuid: signal.sessionUuid,
           untilMs: signal.isPaused == true ? null : endMs,
         );
+        if (!mounted) return;
         setState(() {
           _remotePomodoro = signal;
           _remotePomodoroRemaining = rem;
@@ -275,6 +276,7 @@ mixin _HomeDashboardPomodoroMixin on _HomeDashboardStateBase {
             signal.sessionUuid ?? _remotePomodoro?.sessionUuid;
         await _setFocusDoNotDisturb(false, sessionUuid: remoteSessionUuid);
         _stopRemotePomodoroTicker();
+        if (!mounted) return;
         setState(() => _remotePomodoro = null);
 
         // 远端专注结束/断连后，将本地仍为 focusing 状态的规划块重置
@@ -293,6 +295,7 @@ mixin _HomeDashboardPomodoroMixin on _HomeDashboardStateBase {
           sessionUuid: signal.sessionUuid ?? _remotePomodoro!.sessionUuid,
           untilMs: isCountUp ? null : _remotePomodoro!.targetEndMs,
         );
+        if (!mounted) return;
         setState(() {
           _remotePomodoro = CrossDevicePomodoroState(
             action: _remotePomodoro!.action,

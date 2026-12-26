@@ -531,13 +531,20 @@ class AppDetailScreen extends StatelessWidget {
                           SizedBox(
                             width: double.infinity,
                             height: 180,
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                painter: LineChartPainter(
-                                  data: trend,
-                                  labels: labels,
-                                  primaryColor: cs.primary,
-                                  textColor: cs.onSurfaceVariant,
+                            child: AppChartReveal(
+                              trigger: Object.hash(
+                                Object.hashAll(trend),
+                                Object.hashAll(labels),
+                              ),
+                              builder: (motion) => RepaintBoundary(
+                                child: CustomPaint(
+                                  painter: LineChartPainter(
+                                    motion: motion,
+                                    data: trend,
+                                    labels: labels,
+                                    primaryColor: cs.primary,
+                                    textColor: cs.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),

@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../models.dart';
@@ -225,7 +226,10 @@ class _HistoricalCountdownsScreenState
                 final recordIndex = _oldestFirst
                     ? visible.length - 1 - visibleIndex
                     : visibleIndex;
-                return _buildCard(visible[recordIndex]);
+                return AppEntrance(
+                  index: recordIndex < 6 ? recordIndex : 0,
+                  child: _buildCard(visible[recordIndex]),
+                );
               },
             ),
           ),

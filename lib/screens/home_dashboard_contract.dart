@@ -28,7 +28,10 @@ mixin _HomeDashboardContract {
 
   void _onDailyAiSuggestionRevisionChanged();
 
-  Future<void> _loadWearBarHealth({bool forceHuawei = false});
+  Future<void> _loadWearBarHealth({
+    bool forceHuawei = false,
+    bool syncDataset = false,
+  });
 
   Future<void> _hideHealthSection();
 
@@ -282,6 +285,7 @@ mixin _HomeDashboardContract {
     bool syncPlanBlocks = true,
     bool syncFixedSchedules = true,
     bool syncHabits = true,
+    bool syncHealth = true,
   });
 
   void _onScreenTimeDataRefresh();

@@ -1017,62 +1017,67 @@ extension _PomodoroWorkbenchSessionExt on PomodoroWorkbenchState {
     final completed = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        title: Text(isCountUp ? '📈 记录专注' : '🍅 专注完成！'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              targetTitle != null
-                  ? '"$targetTitle" 是否已完成？'
-                  : '专注时段已结束，该任务是否已完成？',
-            ),
-            if (isCountUp) ...[
-              const SizedBox(height: 20),
-              const Text(
-                '修改计时时长 (分钟):',
-                style: TextStyle(fontSize: 14, color: Colors.grey),
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [durationCtrl],
+        child: AlertDialog(
+          title: Text(isCountUp ? '📈 记录专注' : '🍅 专注完成！'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                targetTitle != null
+                    ? '"$targetTitle" 是否已完成？'
+                    : '专注时段已结束，该任务是否已完成？',
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: durationCtrl,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+              if (isCountUp) ...[
+                const SizedBox(height: 20),
+                const Text(
+                  '修改计时时长 (分钟):',
+                  style: TextStyle(fontSize: 14, color: Colors.grey),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: durationCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                if (isCountUp) {
+                  final mins =
+                      int.tryParse(durationCtrl.text) ??
+                      (durationSeconds ~/ 60);
+                  editedDuration = mins * 60;
+                }
+                Navigator.pop(ctx, false);
+              },
+              child: const Text('未完成'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (isCountUp) {
+                  final mins =
+                      int.tryParse(durationCtrl.text) ??
+                      (durationSeconds ~/ 60);
+                  editedDuration = mins * 60;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('已完成 ✓'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              if (isCountUp) {
-                final mins =
-                    int.tryParse(durationCtrl.text) ?? (durationSeconds ~/ 60);
-                editedDuration = mins * 60;
-              }
-              Navigator.pop(ctx, false);
-            },
-            child: const Text('未完成'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (isCountUp) {
-                final mins =
-                    int.tryParse(durationCtrl.text) ?? (durationSeconds ~/ 60);
-                editedDuration = mins * 60;
-              }
-              Navigator.pop(ctx, true);
-            },
-            child: const Text('已完成 ✓'),
-          ),
-        ],
       ),
     );
     final record = PomodoroRecord.fromRunState(
@@ -1096,8 +1101,8 @@ extension _PomodoroWorkbenchSessionExt on PomodoroWorkbenchState {
       final localIdx = _todos.indexWhere((t) => t.id == _boundTodo!.id);
       if (localIdx != -1 && mounted) {
         _mutateState(
-          () => _todos[localIdx] = _todos[localIdx].detachedCopy()
-            ..isDone = true,
+          () =>
+              _todos[localIdx] = _todos[localIdx].detachedCopy()..isDone = true,
         );
       }
       if (mounted) {

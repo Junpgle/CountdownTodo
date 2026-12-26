@@ -301,14 +301,23 @@ extension _ScreenTimeDetailSections on _ScreenTimeDetailScreenState {
               child: SizedBox(
                 width: double.infinity,
                 height: height,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: BarChartPainter(
-                      data: totals,
-                      labels: labels,
-                      primaryColor: Theme.of(context).colorScheme.primary,
-                      textColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                      selectedIndex: selectedIndex,
+                child: AppChartReveal(
+                  trigger: Object.hash(
+                    Object.hashAll(totals),
+                    Object.hashAll(labels),
+                  ),
+                  builder: (motion) => RepaintBoundary(
+                    child: CustomPaint(
+                      painter: BarChartPainter(
+                        motion: motion,
+                        data: totals,
+                        labels: labels,
+                        primaryColor: Theme.of(context).colorScheme.primary,
+                        textColor: Theme.of(context)
+                            .colorScheme
+                            .onSurfaceVariant,
+                        selectedIndex: selectedIndex,
+                      ),
                     ),
                   ),
                 ),
@@ -547,11 +556,14 @@ extension _ScreenTimeDetailSections on _ScreenTimeDetailScreenState {
                   // 相对进度条
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
+                    child: AppAnimatedBar(
                       value: ratio,
-                      minHeight: 4,
-                      backgroundColor: cs.primary.withValues(alpha: 0.1),
-                      color: cs.primary.withValues(alpha: 0.6),
+                      builder: (animatedValue) => LinearProgressIndicator(
+                        value: animatedValue,
+                        minHeight: 4,
+                        backgroundColor: cs.primary.withValues(alpha: 0.1),
+                        color: cs.primary.withValues(alpha: 0.6),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),

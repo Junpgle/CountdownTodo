@@ -280,10 +280,15 @@ extension _PersonalTimelineInsightsExt on _PersonalTimelineScreenState {
             child: Stack(
               children: [
                 Center(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      size: const Size(120, 120),
-                      painter: _DonutPainter(sorted, palette),
+                  child: AppChartReveal(
+                    trigger: Object.hashAll(
+                      sorted.map((e) => (e.key, e.value)),
+                    ),
+                    builder: (motion) => RepaintBoundary(
+                      child: CustomPaint(
+                        size: const Size(120, 120),
+                        painter: _DonutPainter(motion, sorted, palette),
+                      ),
                     ),
                   ),
                 ),
@@ -434,30 +439,33 @@ extension _PersonalTimelineInsightsExt on _PersonalTimelineScreenState {
       child: Column(
         children: [
           Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(24, (i) {
-                final h = distribution[i];
-                final bool isPeak = i == peakHour;
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: FractionallySizedBox(
-                      heightFactor: h == 0 ? 0.06 : (h / maxVal),
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: isPeak
-                              ? cs.primary
-                              : cs.primary.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(3),
+            child: AppColumnGrowth(
+              trigger: Object.hashAll(distribution),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(24, (i) {
+                  final h = distribution[i];
+                  final bool isPeak = i == peakHour;
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 1),
+                      child: FractionallySizedBox(
+                        heightFactor: h == 0 ? 0.06 : (h / maxVal),
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isPeak
+                                ? cs.primary
+                                : cs.primary.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              }),
+                  );
+                }),
+              ),
             ),
           ),
           const SizedBox(height: 6),
@@ -988,25 +996,29 @@ class _DonutPainter extends CustomPainter {
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round;
 
-  const _DonutPainter(this.data, this.palette);
+  final Animation<double> motion;
+  _DonutPainter(this.motion, this.data, this.palette) : super(repaint: motion);
 
   @override
   void paint(Canvas canvas, Size size) {
+    if (motion.value <= 0 || size.isEmpty || palette.isEmpty) return;
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
+    final radius = size.shortestSide / 2;
     final strokeWidth = radius * 0.35;
     _paint.strokeWidth = strokeWidth;
 
-    double startAngle = -3.14159 / 2;
+    double startAngle = -math.pi / 2;
     for (int i = 0; i < data.length; i++) {
-      final sweepAngle = data[i].value * 2 * 3.14159;
+      final sweepAngle = data[i].value * 2 * math.pi;
+      if (sweepAngle <= 0) continue;
+      final gap = math.min(0.1, sweepAngle / 4);
       _paint.color = palette[i % palette.length];
 
       // Draw arc with slight gap
       canvas.drawArc(
         Rect.fromCircle(center: center, radius: radius - strokeWidth / 2),
-        startAngle + 0.05,
-        sweepAngle - 0.1,
+        startAngle + gap / 2,
+        (sweepAngle - gap) * motion.value,
         false,
         _paint,
       );
@@ -1016,6 +1028,7 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DonutPainter oldDelegate) =>
+      oldDelegate.motion != motion ||
       !identical(oldDelegate.data, data) ||
       !identical(oldDelegate.palette, palette);
 }
@@ -1035,7 +1048,7 @@ class _SparklinePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (data.length < 2) return;
+    if (data.length < 2 || size.shortestSide <= _paint.strokeWidth) return;
 
     _paint.color = color;
     _path.reset();
@@ -1048,11 +1061,13 @@ class _SparklinePainter extends CustomPainter {
     }
     final double range = (maxVal - minVal).clamp(1.0, double.infinity);
 
-    final double stepX = size.width / (data.length - 1);
+    // Keep rounded caps and the highest/lowest points inside the reveal clip.
+    final bounds = (Offset.zero & size).deflate(_paint.strokeWidth / 2);
+    final double stepX = bounds.width / (data.length - 1);
 
     for (int i = 0; i < data.length; i++) {
-      final x = i * stepX;
-      final y = size.height - ((data[i] - minVal) / range * size.height);
+      final x = bounds.left + i * stepX;
+      final y = bounds.bottom - ((data[i] - minVal) / range * bounds.height);
       if (i == 0) {
         _path.moveTo(x, y);
       } else {

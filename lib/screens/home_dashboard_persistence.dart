@@ -297,6 +297,7 @@ mixin _HomeDashboardPersistenceMixin on _HomeDashboardStateBase {
     bool syncFixedSchedules = true,
     bool syncHabits = true,
     bool syncFinance = true,
+    bool syncHealth = true,
     bool financeSyncExplicitlyAuthorized = false,
   }) async {
     if (_isSyncing || !mounted) return;
@@ -439,6 +440,10 @@ mixin _HomeDashboardPersistenceMixin on _HomeDashboardStateBase {
       if (syncScreenTime) {
         await ScreenTimeService.syncScreenTime(userId);
         await _loadCachedScreenTime();
+      }
+
+      if (syncHealth && mounted) {
+        unawaited(_loadWearBarHealth(syncDataset: true));
       }
 
       await StorageService.updateLastAutoSyncTime(widget.username);

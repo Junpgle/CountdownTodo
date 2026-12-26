@@ -647,7 +647,7 @@ class _PlanGridViewState extends State<_PlanGridView>
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerRight,
           child: Text(
-            '${hour.toString().padLeft(2, '0')}:00',
+            AppTimeFormats.hourMinute(hour, 0),
             style: TextStyle(
               fontSize: 9,
               fontWeight: FontWeight.w600,

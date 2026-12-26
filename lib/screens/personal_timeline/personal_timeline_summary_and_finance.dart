@@ -490,13 +490,16 @@ extension _PersonalTimelineSummaryFinanceExt on _PersonalTimelineScreenState {
                     const SizedBox(height: 4),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
+                      child: AppAnimatedBar(
                         value: maxVal > 0 ? e.value / maxVal : 0,
-                        backgroundColor: Colors.redAccent.withValues(
-                          alpha: 0.1,
+                        builder: (animatedValue) => LinearProgressIndicator(
+                          value: animatedValue,
+                          backgroundColor: Colors.redAccent.withValues(
+                            alpha: 0.1,
+                          ),
+                          color: Colors.redAccent,
+                          minHeight: 4,
                         ),
-                        color: Colors.redAccent,
-                        minHeight: 4,
                       ),
                     ),
                   ],
@@ -546,19 +549,28 @@ extension _PersonalTimelineSummaryFinanceExt on _PersonalTimelineScreenState {
               SizedBox(
                 height: 48,
                 width: 48,
-                child: RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _DonutPainter(
-                      [
-                        MapEntry('HW', _summary!.homeworkRatio),
-                        MapEntry('EX', _summary!.examRatio),
-                        MapEntry(
-                          'OT',
-                          (1.0 - _summary!.homeworkRatio - _summary!.examRatio)
-                              .clamp(0.0, 1.0),
-                        ),
-                      ],
-                      [cs.primary, cs.secondary, cs.outlineVariant],
+                child: AppChartReveal(
+                  trigger: Object.hash(
+                    _summary!.homeworkRatio,
+                    _summary!.examRatio,
+                  ),
+                  builder: (motion) => RepaintBoundary(
+                    child: CustomPaint(
+                      painter: _DonutPainter(
+                        motion,
+                        [
+                          MapEntry('HW', _summary!.homeworkRatio),
+                          MapEntry('EX', _summary!.examRatio),
+                          MapEntry(
+                            'OT',
+                            (1.0 -
+                                    _summary!.homeworkRatio -
+                                    _summary!.examRatio)
+                                .clamp(0.0, 1.0),
+                          ),
+                        ],
+                        [cs.primary, cs.secondary, cs.outlineVariant],
+                      ),
                     ),
                   ),
                 ),
@@ -926,11 +938,14 @@ extension _PersonalTimelineSummaryFinanceExt on _PersonalTimelineScreenState {
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(
-                minHeight: 6,
+              child: AppAnimatedBar(
                 value: maxAmount > 0 ? amount / maxAmount : 0,
-                backgroundColor: cs.surfaceContainerHighest,
-                color: color.withValues(alpha: 0.72),
+                builder: (animatedValue) => LinearProgressIndicator(
+                  minHeight: 6,
+                  value: animatedValue,
+                  backgroundColor: cs.surfaceContainerHighest,
+                  color: color.withValues(alpha: 0.72),
+                ),
               ),
             ),
           ),
@@ -1004,24 +1019,27 @@ extension _PersonalTimelineSummaryFinanceExt on _PersonalTimelineScreenState {
 
     return SizedBox(
       height: 38,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: data
-            .map(
-              (v) => Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 0.5),
-                  child: Container(
-                    height: math.max(3, (v / max) * 38),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(1),
+      child: AppColumnGrowth(
+        trigger: Object.hashAll(data),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: data
+              .map(
+                (v) => Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 0.5),
+                    child: Container(
+                      height: math.max(3, (v / max) * 38),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.4),
+                        borderRadius: BorderRadius.circular(1),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            )
-            .toList(),
+              )
+              .toList(),
+        ),
       ),
     );
   }
@@ -1072,11 +1090,14 @@ extension _PersonalTimelineSummaryFinanceExt on _PersonalTimelineScreenState {
             SizedBox(
               height: 44,
               width: double.infinity,
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _SparklinePainter(
-                    trend,
-                    color.withValues(alpha: 0.5),
+              child: AppTrendReveal(
+                trigger: Object.hashAll(trend),
+                child: RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _SparklinePainter(
+                      trend,
+                      color.withValues(alpha: 0.5),
+                    ),
                   ),
                 ),
               ),

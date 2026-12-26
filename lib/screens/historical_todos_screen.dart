@@ -3,6 +3,7 @@ import 'dart:async';
 import '../widgets/app_skeleton.dart';
 import '../widgets/floating_glass_control.dart';
 
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -1169,10 +1170,16 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
               );
             }
             if (row is _HistoricalTodoSeriesGroup) {
-              return _buildSeriesGroupCard(row);
+              return AppEntrance(
+                index: rowIndex < 6 ? rowIndex : 0,
+                child: _buildSeriesGroupCard(row),
+              );
             }
             if (row is _HistoricalTodoSeriesMemberRow) {
-              return _buildCard(row.item, 1, indented: true);
+              return AppEntrance(
+                index: rowIndex < 6 ? rowIndex : 0,
+                child: _buildCard(row.item, 1, indented: true),
+              );
             }
             if (row is _HistoricalTodoDateHeader) {
               return Padding(
@@ -1185,7 +1192,10 @@ class _HistoricalTodosScreenState extends State<HistoricalTodosScreen>
                 ),
               );
             }
-            return _buildCard(row as TodoItem, section);
+            return AppEntrance(
+              index: rowIndex < 6 ? rowIndex : 0,
+              child: _buildCard(row as TodoItem, section),
+            );
           }
           if (_isLoadingMore) {
             return const Padding(

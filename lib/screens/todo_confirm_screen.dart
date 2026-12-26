@@ -174,6 +174,7 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
       final defaults = await StorageService.getCategoryReminderMinutes(
         username,
       );
+      if (!mounted) return;
       setState(() {
         _todoGroups = groups.where((g) => !g.isDeleted).toList();
         _categoryReminderDefaults = defaults;
@@ -281,6 +282,7 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
       final config = await LLMService.getConfig();
 
       if (config == null || !config.isConfigured) {
+        if (!mounted) return;
         setState(() {
           _isRetrying = false;
           _retryStatus = '需要配置大模型API';
@@ -307,9 +309,11 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
 
       for (int attempt = 1; attempt <= maxRetries + 1; attempt++) {
         try {
-          setState(() {
-            _retryStatus = '第$attempt/${maxRetries + 1}次尝试...';
-          });
+          if (mounted) {
+            setState(() {
+              _retryStatus = '第$attempt/${maxRetries + 1}次尝试...';
+            });
+          }
 
           await NotificationService.showTodoRecognizeProgress(
             currentAttempt: attempt,
@@ -356,13 +360,15 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
             usageSummary: ChatUsageSummary.combine(usageSummaries),
           );
         }
-        setState(() {
-          _allTodos = _parseResults(recognizedResults);
-          _currentIndex = 0;
-          _confirmedTodos.clear();
-          _isRetrying = false;
-          _retryStatus = null;
-        });
+        if (mounted) {
+          setState(() {
+            _allTodos = _parseResults(recognizedResults);
+            _currentIndex = 0;
+            _confirmedTodos.clear();
+            _isRetrying = false;
+            _retryStatus = null;
+          });
+        }
 
         await NotificationService.showTodoRecognizeSuccess(
           todoCount: recognizedResults.length,
@@ -374,10 +380,12 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
             lastError ?? '未识别到可添加的事项',
           );
         }
-        setState(() {
-          _isRetrying = false;
-          _retryStatus = '重试失败: ${lastError ?? "未知错误"}';
-        });
+        if (mounted) {
+          setState(() {
+            _isRetrying = false;
+            _retryStatus = '重试失败: ${lastError ?? "未知错误"}';
+          });
+        }
 
         await NotificationService.showTodoRecognizeFailed(
           errorMsg: lastError ?? '未知错误',
@@ -387,10 +395,12 @@ class _TodoConfirmScreenState extends State<TodoConfirmScreen> {
       if (recognitionHandle != null) {
         await AiRecognitionChatBridge.fail(recognitionHandle, e);
       }
-      setState(() {
-        _isRetrying = false;
-        _retryStatus = '重试失败: $e';
-      });
+      if (mounted) {
+        setState(() {
+          _isRetrying = false;
+          _retryStatus = '重试失败: $e';
+        });
+      }
     }
   }
 

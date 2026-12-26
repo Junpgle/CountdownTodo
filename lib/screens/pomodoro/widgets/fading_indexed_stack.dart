@@ -21,106 +21,108 @@ class FadingIndexedStack extends StatefulWidget {
 }
 
 class _FadingIndexedStackState extends State<FadingIndexedStack>
-    with TickerProviderStateMixin {
-  late AnimationController _ctrl;
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
   late Animation<double> _fadeAnim;
   late Animation<Offset> _slideAnim;
-  int _displayIndex = 0;
-  int _prevIndex = 0;
-  bool _showPrevious = false;
+  late int _displayIndex;
+  bool _reduceMotion = false;
+  final _compactPolicy = AndroidWindowRenderingPolicy.disableShaderContentFade;
+
+  bool get _skip =>
+      _reduceMotion || _compactPolicy.value || widget.duration == Duration.zero;
 
   @override
   void initState() {
     super.initState();
     _displayIndex = widget.index;
-    _prevIndex = widget.index;
-    _ctrl = AnimationController(vsync: this, duration: widget.duration);
-    final curved = _ctrl.drive(CurveTween(curve: widget.curve));
-    _fadeAnim = curved;
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+      value: 1,
+    );
+    _updateAnimations();
+    _compactPolicy.addListener(_onCompactChange);
+  }
+
+  void _updateAnimations() {
+    _fadeAnim = _ctrl.drive(CurveTween(curve: widget.curve));
     _slideAnim = Tween<Offset>(
-      begin: const Offset(0.15, 0.0),
+      begin: const Offset(.15, 0),
       end: Offset.zero,
-    ).animate(curved);
-    _ctrl.value = 1.0;
+    ).animate(_fadeAnim);
+  }
+
+  void _settle() {
+    _ctrl.value = 1;
+    _displayIndex = widget.index;
+  }
+
+  // A HyperOS freeform resize may suspend the ticker halfway through the
+  // fade. Cancel the pending switch as soon as this policy takes effect.
+  void _onCompactChange() {
+    if (_compactPolicy.value) setState(_settle);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        !TickerMode.valuesOf(context).enabled;
+    if (_skip) _settle();
   }
 
   @override
   void didUpdateWidget(FadingIndexedStack old) {
     super.didUpdateWidget(old);
-    if (old.index != widget.index) {
-      _prevIndex = _displayIndex;
-      _showPrevious = true;
-      _ctrl.reverse().then((_) {
-        if (mounted) {
-          setState(() {
-            _displayIndex = widget.index;
-            _showPrevious = false;
-          });
+    _ctrl.duration = widget.duration;
+    if (widget.curve != old.curve) _updateAnimations();
+    if (_skip || _displayIndex >= widget.children.length) {
+      _settle();
+    } else if (old.index != widget.index) {
+      if (_displayIndex == widget.index) {
+        // A second tap returned to the still-visible page. Reverse in place.
+        _ctrl.forward();
+      } else {
+        _ctrl.reverse().then((_) {
+          if (!mounted) return;
+          setState(() => _displayIndex = widget.index);
           _ctrl.forward();
-        }
-      });
+        });
+      }
     }
   }
 
   @override
   void dispose() {
+    _compactPolicy.removeListener(_onCompactChange);
     _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final parentTickerEnabled = TickerMode.valuesOf(context).enabled;
-    return ValueListenableBuilder<bool>(
-      valueListenable: AndroidWindowRenderingPolicy.disableShaderContentFade,
-      builder: (context, disableTransitions, child) {
-        // A HyperOS freeform resize can suspend the ticker halfway through
-        // the initial fade. Render the selected page directly in that mode so
-        // the workbench cannot remain at opacity zero behind the bottom bar.
-        if (disableTransitions) {
-          return IndexedStack(
-            index: widget.index,
-            children: _tickerScopedChildren(
-              activeIndex: widget.index,
-              parentTickerEnabled: parentTickerEnabled,
-            ),
-          );
-        }
-
-        final activeIndex = _showPrevious ? _prevIndex : _displayIndex;
-        final stack = IndexedStack(
-          index: activeIndex,
-          children: _tickerScopedChildren(
-            activeIndex: activeIndex,
-            parentTickerEnabled: parentTickerEnabled,
+    // Keep the same ancestors at both ends of the transition. Removing
+    // them after a fade discards page-local state and restarts chart reveals.
+    return IgnorePointer(
+      ignoring: _displayIndex != widget.index,
+      child: FadeTransition(
+        opacity: _fadeAnim,
+        child: SlideTransition(
+          position: _slideAnim,
+          child: IndexedStack(
+            index: _displayIndex,
+            children: [
+              for (var i = 0; i < widget.children.length; i++)
+                TickerMode(
+                  enabled: i == _displayIndex,
+                  child: widget.children[i],
+                ),
+            ],
           ),
-        );
-        return AnimatedBuilder(
-          animation: _ctrl,
-          child: stack,
-          builder: (context, child) {
-            if (!_showPrevious && _ctrl.value >= 0.999) {
-              return child!;
-            }
-            return FadeTransition(
-              opacity: _fadeAnim,
-              child: SlideTransition(position: _slideAnim, child: child!),
-            );
-          },
-        );
-      },
+        ),
+      ),
     );
-  }
-
-  List<Widget> _tickerScopedChildren({
-    required int activeIndex,
-    required bool parentTickerEnabled,
-  }) {
-    return List<Widget>.generate(widget.children.length, (index) {
-      return TickerMode(
-        enabled: parentTickerEnabled && index == activeIndex,
-        child: widget.children[index],
-      );
-    });
   }
 }

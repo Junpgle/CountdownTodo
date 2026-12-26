@@ -1091,6 +1091,7 @@ class _LoginScreenState extends State<LoginScreen>
     String username,
   ) async {
     await AppSettingsStorage.setPrivacyPolicyAgreed(true);
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final loginResult = await ApiService.login(email, pass);
     if (!mounted) return;

@@ -7,6 +7,7 @@ import '../services/notification_service.dart';
 import '../storage_service.dart';
 import '../utils/app_dialogs.dart';
 import '../widgets/app_skeleton.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/floating_glass_control.dart';
 
 // 新增：用于保存会话状态的类
@@ -56,7 +57,7 @@ class _QuizScreenState extends State<QuizScreen>
   @override
   void initState() {
     super.initState();
-    _pageController = PageController();
+
     _shakeController = AnimationController(
       duration: const Duration(milliseconds: 400),
       vsync: this,
@@ -66,6 +67,10 @@ class _QuizScreenState extends State<QuizScreen>
       end: 1,
     ).animate(_shakeController.drive(CurveTween(curve: Curves.elasticIn)));
     _checkAndLoadSession();
+    _pageController = PageController(
+      initialPage: currentIndex,
+      keepPage: false,
+    );
   }
 
   @override
@@ -200,7 +205,9 @@ class _QuizScreenState extends State<QuizScreen>
           : Colors.red.withValues(alpha: 0.3);
     });
 
-    if (isCorrect) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _shakeController.stop();
+    } else if (isCorrect) {
       // 正确：绿色闪烁
       _playCorrectFlash();
     } else {
@@ -213,7 +220,7 @@ class _QuizScreenState extends State<QuizScreen>
       _answerAdvanceTimer = null;
       if (!mounted) return;
       if (currentIndex < questions.length - 1) {
-        _goToNextQuestion();
+        _moveTo(currentIndex + 1);
       } else {
         _finishTest();
       }
@@ -248,78 +255,40 @@ class _QuizScreenState extends State<QuizScreen>
     _correctFlashClearTimer = null;
   }
 
-  void _goToNextQuestion() {
-    int nextIndex = currentIndex + 1;
-    setState(() {
-      currentIndex = nextIndex;
-      _answerController.clear();
-      _lastAnswerCorrect = null;
-      _feedbackColor = Colors.transparent;
-    });
-
-    _pageController.animateToPage(
-      currentIndex,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
-
-    // 新增：同步进度到静态会话
-    if (_currentSession != null) {
-      _currentSession!.currentIndex = currentIndex;
-    }
-
-    // 切换到下一题，更新通知
-    _updateNotification();
+  void _prevQuestion() {
+    if (currentIndex > 0) _moveTo(currentIndex - 1);
   }
 
-  void _prevQuestion() {
-    if (currentIndex > 0) {
-      _cancelAnswerTimers();
-      setState(() {
-        currentIndex--;
-        if (questions[currentIndex].isAnswered) {
-          _answerController.text = questions[currentIndex].userAnswer
-              .toString();
-        } else {
-          _answerController.clear();
-        }
-        _lastAnswerCorrect = null;
-        _feedbackColor = Colors.transparent;
-      });
-
+  void _moveTo(int page) {
+    _onPageChanged(page);
+    if (!_pageController.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(page);
+    } else {
       _pageController.animateToPage(
-        currentIndex,
+        page,
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
       );
-
-      // 新增：同步进度到静态会话
-      if (_currentSession != null) {
-        _currentSession!.currentIndex = currentIndex;
-      }
-
-      // 返回上一题，更新通知
-      _updateNotification();
     }
   }
 
   void _onPageChanged(int page) {
+    // A programmatic turn has already moved the input to this question.
+    // Its midpoint callback must not overwrite an answer typed during the slide.
+    if (page == currentIndex) return;
     _cancelAnswerTimers();
+    _shakeController.reset();
     setState(() {
       currentIndex = page;
-      if (questions[currentIndex].isAnswered) {
-        _answerController.text = questions[currentIndex].userAnswer.toString();
-      } else {
-        _answerController.clear();
-      }
+      final question = questions[page];
+      _answerController.text = question.isAnswered
+          ? question.userAnswer?.toString() ?? ''
+          : '';
       _lastAnswerCorrect = null;
       _feedbackColor = Colors.transparent;
     });
-
-    if (_currentSession != null) {
-      _currentSession!.currentIndex = currentIndex;
-    }
-
+    _currentSession?.currentIndex = page;
     _updateNotification();
   }
 
@@ -425,7 +394,9 @@ class _QuizScreenState extends State<QuizScreen>
       animation: _shakeAnimation,
       builder: (context, child) {
         double shakeOffset = 0;
-        if (_lastAnswerCorrect == false && _shakeController.isAnimating) {
+        if (!MediaQuery.disableAnimationsOf(context) &&
+            _lastAnswerCorrect == false &&
+            _shakeController.isAnimating) {
           shakeOffset =
               (_shakeAnimation.value * 10) * (index == currentIndex ? 1 : 0);
           if (shakeOffset.abs() < 0.5) shakeOffset = 0;
@@ -439,7 +410,7 @@ class _QuizScreenState extends State<QuizScreen>
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
-          color: _feedbackColor,
+          color: index == currentIndex ? _feedbackColor : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: _lastAnswerCorrect != null && index == currentIndex
@@ -526,32 +497,23 @@ class _QuizScreenState extends State<QuizScreen>
             child: Column(
               children: [
                 // 进度条
-                TweenAnimationBuilder<double>(
-                  tween: Tween<double>(
-                    begin: 0,
-                    end: questions.isNotEmpty
-                        ? (currentIndex + 1) / questions.length
-                        : 0,
+                AppAnimatedBar(
+                  value: (currentIndex + 1) / questions.length,
+                  builder: (value) => LinearProgressIndicator(
+                    value: value,
+                    backgroundColor: Theme.of(context)
+                        .colorScheme
+                        .surfaceContainerHighest,
+                    valueColor: progressValueColor,
+                    minHeight: 8,
                   ),
-                  duration: const Duration(milliseconds: 500),
-                  curve: Curves.easeInOut,
-                  builder: (context, value, child) {
-                    return Column(
-                      children: [
-                        LinearProgressIndicator(
-                          value: value,
-                          backgroundColor: Colors.grey[200],
-                          valueColor: progressValueColor,
-                          minHeight: 8,
-                        ),
-                        const SizedBox(height: 4),
-                        child!,
-                      ],
-                    );
-                  },
-                  child: Text(
-                    "进度: ${currentIndex + 1} / ${questions.length}",
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  "进度: ${currentIndex + 1} / ${questions.length}",
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
                 ),
                 const SizedBox(height: 20),

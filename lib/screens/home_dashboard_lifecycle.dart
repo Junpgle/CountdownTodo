@@ -994,6 +994,7 @@ mixin _HomeDashboardLifecycleMixin on _HomeDashboardStateBase {
       if (mounted) {
         final backgroundUnread =
             await BackgroundNotificationService.getUnreadBackgroundNotifications();
+        if (!mounted) return;
         setState(
           () => _teamPendingCount = totalPending + backgroundUnread.length,
         );

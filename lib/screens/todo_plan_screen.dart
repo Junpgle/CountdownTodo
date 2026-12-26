@@ -632,7 +632,7 @@ class _TodoPlanScreenState extends State<TodoPlanScreen>
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() {
         _clearDragHistory();
         _focusedDate = picked;

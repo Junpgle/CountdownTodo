@@ -1,3 +1,4 @@
+import 'package:countdown_todo/widgets/app_motion.dart';
 import 'package:flutter/material.dart';
 
 import '../utils/time_utils.dart';
@@ -754,14 +755,19 @@ class _MedalWallPageState extends State<MedalWallPage>
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(10),
-                              child: LinearProgressIndicator(
+                              child: AppAnimatedBar(
                                 value: medal.progress,
-                                minHeight: 6,
-                                backgroundColor:
-                                    theme.colorScheme.surfaceContainerHighest,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  medal.medal.color,
-                                ),
+                                builder: (animatedValue) =>
+                                    LinearProgressIndicator(
+                                      value: animatedValue,
+                                      minHeight: 6,
+                                      backgroundColor: theme
+                                          .colorScheme
+                                          .surfaceContainerHighest,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                        medal.medal.color,
+                                      ),
+                                    ),
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -1221,11 +1227,14 @@ class _MedalWallPageState extends State<MedalWallPage>
           const SizedBox(height: 16),
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: LinearProgressIndicator(
+            child: AppAnimatedBar(
               value: medal.progress,
-              minHeight: 10,
-              backgroundColor: medal.medal.color.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation<Color>(medal.medal.color),
+              builder: (animatedValue) => LinearProgressIndicator(
+                value: animatedValue,
+                minHeight: 10,
+                backgroundColor: medal.medal.color.withValues(alpha: 0.1),
+                valueColor: AlwaysStoppedAnimation<Color>(medal.medal.color),
+              ),
             ),
           ),
           const SizedBox(height: 16),

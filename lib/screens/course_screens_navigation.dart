@@ -6,15 +6,14 @@ final RegExp _courseWeekNumberPattern = RegExp(r'[^0-9]');
 
 mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
   void _changeWeek(int delta) {
-    _isNextSlide = delta > 0;
     _jumpToWeek(_currentWeek + delta);
   }
 
   Future<void> _jumpToWeek(int newWeek) async {
-    if (!mounted) return;
+    if (!mounted || newWeek == _currentWeek) return;
     setState(() {
+      _beginPeriodChange(newWeek > _currentWeek);
       _currentWeek = newWeek;
-      _weekViewGeneration++;
       // Keep the old grid in the AnimatedSwitcher instead of replacing it
       // with a skeleton while the optional device-calendar query resolves.
       _deviceCalendarEvents = [];
@@ -27,7 +26,10 @@ mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
       _updateWeekFixedSchedules();
     });
     _checkCollapsedSlots();
-    _courseExpandCtrl.forward(from: 0);
+    // Both grids use this controller. Resetting it would hide the outgoing
+    // cards and play a second entrance on top of the page transition.
+    _courseExpandCtrl.value = 1;
+    _syncPowerSavePulse();
 
     await _loadDeviceCalendarEventsForCurrentView();
     if (!mounted || _currentWeek != newWeek) return;
@@ -38,25 +40,16 @@ mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
   void _toggleViewMode(int mode) {
     if (_viewMode == mode) return;
     setState(() {
+      _beginPeriodChange(mode > _viewMode);
       _viewMode = mode;
       if (mode == 0) {
         _updateWeekTodos();
-        if (AndroidEnergyPolicy.shouldRunDecorativeMotion &&
-            !_pulseController.isAnimating) {
-          _pulseController.repeat(
-            reverse: true,
-            count: AndroidEnergyPolicy.decorativeRepeatCount(androidCount: 5),
-          );
-        }
-      } else {
-        if (_pulseController.isAnimating) {
-          _pulseController.stop();
-        }
-        if (mode > 0 && !_monthDataPrepared) {
-          _groupDataForMonthView();
-        }
+      } else if (!_monthDataPrepared) {
+        _groupDataForMonthView();
       }
     });
+    _courseExpandCtrl.value = 1;
+    _syncPowerSavePulse();
     _loadDeviceCalendarEventsForCurrentView().then((_) {
       if (mounted) setState(() {});
     });
@@ -64,7 +57,7 @@ mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
 
   void _changeMonth(int delta) {
     setState(() {
-      _isNextSlide = delta > 0;
+      _beginPeriodChange(delta > 0);
       _selectedMonth = DateTime(
         _selectedMonth.year,
         _selectedMonth.month + delta,
@@ -913,7 +906,9 @@ mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
                       borderRadius: BorderRadius.circular(10),
                       onTap: () => _handleFilterSelection(preset.$2),
                       child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 160),
+                        duration: _reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 160),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 6,
                           vertical: 8,
@@ -1157,7 +1152,9 @@ mixin _WeeklyCourseNavigation on _WeeklyCourseScreenStateBase {
         child: Row(
           children: [
             AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
+              duration: _reduceMotion
+                  ? Duration.zero
+                  : const Duration(milliseconds: 160),
               width: 28,
               height: 28,
               decoration: BoxDecoration(

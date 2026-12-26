@@ -13,6 +13,7 @@ import '../services/pomodoro_service.dart';
 import '../storage_service.dart';
 import '../utils/app_dialogs.dart';
 import '../utils/page_transitions.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/app_skeleton.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/missed_plan_recovery_flow.dart';
@@ -156,13 +157,14 @@ class _ReviewTrendPoint {
 }
 
 class _ReviewTrendProjection {
-  const _ReviewTrendProjection({
-    required this.points,
-    required this.maxSeconds,
-  });
+  _ReviewTrendProjection({required this.points, required this.maxSeconds})
+    : trigger = Object.hashAll(
+        points.map((p) => (p.date, p.planned, p.actual)),
+      );
 
   final List<_ReviewTrendPoint> points;
   final int maxSeconds;
+  final int trigger;
 }
 
 class _PlanBlockStatsScreenState
@@ -656,7 +658,7 @@ class _PlanBlockStatsScreenState
                 const SizedBox(height: 14),
                 Text(title, style: theme.textTheme.labelLarge),
                 const SizedBox(height: 5),
-                Text(
+                AppMetricText(
                   value,
                   style: theme.textTheme.titleLarge?.copyWith(
                     color: color,
@@ -732,6 +734,21 @@ class _PlanBlockStatsScreenState
   Widget _trend(PlanReviewSummary s) {
     final colors = Theme.of(context).colorScheme;
     final projection = _trendProjectionFor(s);
+    const plotHeight = 82.0;
+    Widget bar(int seconds, Color color) => Flexible(
+      child: Container(
+        width: 24,
+        height: seconds <= 0
+            ? 0
+            : math.max(2.0, plotHeight * seconds / projection.maxSeconds),
+        margin: const EdgeInsets.symmetric(horizontal: 1),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(3),
+        ),
+      ),
+    );
+
     return _section('投入趋势', [
       Wrap(
         spacing: 16,
@@ -743,77 +760,70 @@ class _PlanBlockStatsScreenState
       const SizedBox(height: 20),
       SizedBox(
         height: 112,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: projection.points.map((point) {
-            final date = point.date;
-            return Expanded(
-              child: Tooltip(
-                message:
-                    '${point.dateLabel}\n规划 ${point.plannedLabel}\n专注 ${point.actualLabel}',
-                child: InkWell(
-                  onTap: () => _open(
-                    PlanReviewFilter.focus,
-                    start: date,
-                    end: AppTimeFormats.localDayStartOffset(date, 1),
-                    title: '${point.dateLabel}专注明细',
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            // One timeline for both series. The day labels and hit targets
+            // stay in place even while the chart is still at its baseline.
+            if (projection.points.any((p) => p.planned > 0 || p.actual > 0))
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 24,
+                height: plotHeight,
+                child: AppColumnGrowth(
+                  trigger: projection.trigger,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      SizedBox(
-                        height: 82,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Flexible(
-                              child: Container(
-                                width: 24,
-                                height: math.max(
-                                  2,
-                                  82 * point.planned / projection.maxSeconds,
-                                ),
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.primary,
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                            Flexible(
-                              child: Container(
-                                width: 24,
-                                height: math.max(
-                                  2,
-                                  82 * point.actual / projection.maxSeconds,
-                                ),
-                                margin: const EdgeInsets.symmetric(
-                                  horizontal: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colors.tertiary,
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                            ),
-                          ],
+                      for (final point in projection.points)
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              bar(point.planned, colors.primary),
+                              bar(point.actual, colors.tertiary),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        point.showDayLabel ? '${date.day}' : '',
-                        textScaler: TextScaler.noScaling,
-                        style: const TextStyle(fontSize: 11),
-                      ),
                     ],
                   ),
                 ),
               ),
-            );
-          }).toList(),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final point in projection.points)
+                  Expanded(
+                    child: Tooltip(
+                      message:
+                          '${point.dateLabel}\n规划 ${point.plannedLabel}\n专注 ${point.actualLabel}',
+                      child: InkWell(
+                        onTap: () => _open(
+                          PlanReviewFilter.focus,
+                          start: point.date,
+                          end: AppTimeFormats.localDayStartOffset(
+                            point.date,
+                            1,
+                          ),
+                          title: '${point.dateLabel}专注明细',
+                        ),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: Text(
+                            point.showDayLabel ? '${point.date.day}' : '',
+                            maxLines: 1,
+                            textScaler: TextScaler.noScaling,
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
       const SizedBox(height: 6),

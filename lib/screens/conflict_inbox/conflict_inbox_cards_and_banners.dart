@@ -403,13 +403,11 @@ extension _ConflictInboxCardsExt on _ConflictInboxScreenState {
               const SizedBox(height: 16),
               ClipRRect(
                 borderRadius: BorderRadius.circular(999),
-                child: LinearProgressIndicator(
+                child: AppOperationProgress(
                   value: progress <= 0 ? null : progress / 100,
                   minHeight: 8,
                   backgroundColor: Colors.orangeAccent.withValues(alpha: 0.12),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    Colors.orangeAccent,
-                  ),
+                  color: Colors.orangeAccent,
                 ),
               ),
             ],

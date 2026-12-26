@@ -105,7 +105,10 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
   }
 
   @override
-  Future<void> _loadWearBarHealth({bool forceHuawei = false}) async {
+  Future<void> _loadWearBarHealth({
+    bool forceHuawei = false,
+    bool syncDataset = false,
+  }) async {
     if (!mounted) return;
     if (_wearBarHealthNotifier.value == null) {
       final cached = await WearBarHealthService.loadCached(widget.username);
@@ -139,6 +142,17 @@ mixin _HomeDashboardDataMixin on _HomeDashboardStateBase {
       _wearBarHealthNotifier.value = remote;
     } else if (ApiService.getToken()?.isNotEmpty != true) {
       _wearBarHealthNotifier.value = null;
+    }
+    if (syncDataset && (ApiService.getToken()?.isNotEmpty ?? false)) {
+      try {
+        final dataset = await WearBarHealthService.syncDataset(widget.username);
+        if (!mounted) return;
+        if (dataset != null && dataset.hasData && remote == null) {
+          _wearBarHealthNotifier.value = dataset.toStatus();
+        }
+      } catch (_) {
+        // 增量健康数据拉取失败不应影响其他模块同步
+      }
     }
   }
 

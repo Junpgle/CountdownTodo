@@ -8,6 +8,7 @@ import '../utils/time_utils.dart';
 import '../utils/app_dialogs.dart';
 import '../widgets/optional_liquid_glass_surface.dart';
 import '../widgets/app_skeleton.dart';
+import '../widgets/app_motion.dart';
 import '../widgets/floating_glass_control.dart';
 import '../widgets/team_heatmap_widget.dart';
 import '../widgets/app_sheet_widgets.dart';
@@ -540,7 +541,7 @@ class _UnifiedWaterfallScreenState extends State<UnifiedWaterfallScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          Text(
+          AppMetricText(
             _safeStr(value),
             style: TextStyle(
               fontSize: 24,

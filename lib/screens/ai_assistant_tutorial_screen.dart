@@ -177,6 +177,7 @@ class _AiAssistantTutorialScreenState extends State<AiAssistantTutorialScreen>
   }
 
   Widget _animatedChild(int index, Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) return child;
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, child) {
@@ -203,11 +204,11 @@ class _AiAssistantTutorialScreenState extends State<AiAssistantTutorialScreen>
           opacity: value,
           child: Transform.translate(
             offset: Offset(0, 40 * (1 - value)),
-            child: RepaintBoundary(child: child),
+            child: child,
           ),
         );
       },
-      child: child,
+      child: RepaintBoundary(child: child),
     );
   }
 

@@ -250,11 +250,14 @@ extension _PomodoroStatsSections on PomodoroStatsState {
               const SizedBox(height: 6),
               ClipRRect(
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
+                child: AppAnimatedBar(
                   value: pct,
-                  backgroundColor: color.withValues(alpha: 0.1),
-                  color: color,
-                  minHeight: 8,
+                  builder: (animatedValue) => LinearProgressIndicator(
+                    value: animatedValue,
+                    backgroundColor: color.withValues(alpha: 0.1),
+                    color: color,
+                    minHeight: 8,
+                  ),
                 ),
               ),
             ],
@@ -417,13 +420,16 @@ extension _PomodoroStatsSections on PomodoroStatsState {
                     const SizedBox(height: 10),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
+                      child: AppAnimatedBar(
                         value: ratio,
-                        minHeight: 4,
-                        backgroundColor: colorScheme.primary.withValues(
-                          alpha: 0.1,
+                        builder: (animatedValue) => LinearProgressIndicator(
+                          value: animatedValue,
+                          minHeight: 4,
+                          backgroundColor: colorScheme.primary.withValues(
+                            alpha: 0.1,
+                          ),
+                          color: colorScheme.primary,
                         ),
-                        color: colorScheme.primary,
                       ),
                     ),
                   ],

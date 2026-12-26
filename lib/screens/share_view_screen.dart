@@ -217,119 +217,122 @@ class _ShareViewScreenState extends State<ShareViewScreen> {
     bool submitting = false;
     showAppDialog(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDState) => AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Icon(
-                Icons.person_add_rounded,
-                color: Theme.of(context).colorScheme.secondary,
-              ),
-              const SizedBox(width: 12),
-              const Text('申请加入团队'),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) => AppDialogDisposer(
+        disposables: [emailCtrl, msgCtrl],
+        child: StatefulBuilder(
+          builder: (ctx, setDState) => AlertDialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
               children: [
-                Text(
-                  '填写你的邮箱，管理员审批后你将收到通知。',
-                  style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                Icon(
+                  Icons.person_add_rounded,
+                  color: Theme.of(context).colorScheme.secondary,
                 ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: emailCtrl,
-                  decoration: InputDecoration(
-                    labelText: '邮箱',
-                    hintText: '请输入你的注册邮箱',
-                    prefixIcon: const Icon(Icons.email_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  keyboardType: TextInputType.emailAddress,
-                  autofocus: true,
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: msgCtrl,
-                  decoration: InputDecoration(
-                    labelText: '备注（可选）',
-                    hintText: '简单介绍一下自己',
-                    prefixIcon: const Icon(Icons.message_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  maxLines: 2,
-                ),
+                const SizedBox(width: 12),
+                const Text('申请加入团队'),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('取消'),
-            ),
-            ElevatedButton(
-              onPressed: submitting
-                  ? null
-                  : () async {
-                      final email = emailCtrl.text.trim();
-                      if (email.isEmpty) {
-                        AppSnackBars.showSnackBar(
-                          context,
-                          const SnackBar(content: Text('请输入邮箱')),
-                        );
-                        return;
-                      }
-                      setDState(() => submitting = true);
-                      final res = await ApiService.requestJoinViaShare(
-                        shareCode: widget.shareCode,
-                        email: email,
-                        message: msgCtrl.text.trim(),
-                        accessToken: _accessToken,
-                      );
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                      AppSnackBars.showSnackBar(
-                        ctx,
-                        SnackBar(
-                          content: Text(
-                            res['success'] == true
-                                ? '申请已提交，请等待管理员审批'
-                                : res['error'] ?? '提交失败',
-                          ),
-                          backgroundColor: res['success'] == true
-                              ? Colors.green
-                              : null,
-                        ),
-                      );
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.secondary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              child: submitting
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '填写你的邮箱，管理员审批后你将收到通知。',
+                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: emailCtrl,
+                    decoration: InputDecoration(
+                      labelText: '邮箱',
+                      hintText: '请输入你的注册邮箱',
+                      prefixIcon: const Icon(Icons.email_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    )
-                  : const Text('提交申请'),
+                    ),
+                    keyboardType: TextInputType.emailAddress,
+                    autofocus: true,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: msgCtrl,
+                    decoration: InputDecoration(
+                      labelText: '备注（可选）',
+                      hintText: '简单介绍一下自己',
+                      prefixIcon: const Icon(Icons.message_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    maxLines: 2,
+                  ),
+                ],
+              ),
             ),
-          ],
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('取消'),
+              ),
+              ElevatedButton(
+                onPressed: submitting
+                    ? null
+                    : () async {
+                        final email = emailCtrl.text.trim();
+                        if (email.isEmpty) {
+                          AppSnackBars.showSnackBar(
+                            context,
+                            const SnackBar(content: Text('请输入邮箱')),
+                          );
+                          return;
+                        }
+                        setDState(() => submitting = true);
+                        final res = await ApiService.requestJoinViaShare(
+                          shareCode: widget.shareCode,
+                          email: email,
+                          message: msgCtrl.text.trim(),
+                          accessToken: _accessToken,
+                        );
+                        if (!ctx.mounted) return;
+                        Navigator.pop(ctx);
+                        AppSnackBars.showSnackBar(
+                          ctx,
+                          SnackBar(
+                            content: Text(
+                              res['success'] == true
+                                  ? '申请已提交，请等待管理员审批'
+                                  : res['error'] ?? '提交失败',
+                            ),
+                            backgroundColor: res['success'] == true
+                                ? Colors.green
+                                : null,
+                          ),
+                        );
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Theme.of(context).colorScheme.secondary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                child: submitting
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('提交申请'),
+              ),
+            ],
+          ),
         ),
       ),
     );
