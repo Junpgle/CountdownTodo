@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:countdown_todo/features/finance/services/finance_storage.dart';
 import 'package:countdown_todo/services/database_helper.dart';
+import 'package:countdown_todo/utils/time_utils.dart';
 import 'package:countdown_todo/widgets/app_skeleton.dart';
 import 'package:countdown_todo/widgets/optional_liquid_glass_surface.dart';
 import 'package:countdown_todo/widgets/personal_timeline_section.dart';
@@ -44,13 +45,14 @@ void main() {
     await db.delete('search_history');
   });
 
-  Future<void> settle(WidgetTester tester) async {
+  Future<void> settle(WidgetTester tester, {Finder? until}) async {
     for (var i = 0; i < 20; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 50)),
       );
       await tester.pump(const Duration(milliseconds: 100));
-      if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+      if ((until == null || until.evaluate().isNotEmpty) &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty &&
           find.byType(AppSkeletonScope).evaluate().isEmpty) {
         break;
       }
@@ -122,7 +124,23 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(AppSkeletonScope), findsNothing);
 
-      // Trigger background reload
+      // There is deliberately no spinner during a refresh. Wait for a new
+      // row to render before teardown, so pending SQLite reads can complete.
+      await tester.runAsync(() async {
+        final db = await DatabaseHelper.instance.databaseForUser(username);
+        final now = DateTime.now();
+        await db.insert('todos', {
+          'uuid': 'letter-refresh-test',
+          'content': '刷新后的足迹',
+          'is_completed': 1,
+          'created_at': AppTimeFormats.localDayStartOffset(
+            now,
+            -1,
+          ).millisecondsSinceEpoch,
+          'completed_at': now.millisecondsSinceEpoch,
+          'updated_at': now.millisecondsSinceEpoch,
+        });
+      });
       await tester.pumpWidget(
         const MaterialApp(
           home: Scaffold(
@@ -142,10 +160,10 @@ void main() {
       expect(find.byType(AppSkeletonScope), findsNothing);
       expect(find.text('今日暂无时光轨迹'), findsOneWidget);
 
-      await settle(tester);
+      await settle(tester, until: find.text('刷新后的足迹'));
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(find.byType(AppSkeletonScope), findsNothing);
-      expect(find.text('今日暂无时光轨迹'), findsOneWidget);
+      expect(find.text('刷新后的足迹'), findsOneWidget);
     },
   );
 }

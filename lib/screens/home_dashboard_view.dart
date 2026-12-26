@@ -22,6 +22,12 @@ mixin _HomeDashboardViewMixin
     _scheduleRevision,
   ]);
 
+  void _refreshLetterCountdown() {
+    if (!mounted) return;
+    _loadAllData(domains: const {DataRefreshDomain.countdowns});
+    _timelineRevision.value++;
+  }
+
   Widget build(BuildContext context) {
     bool isDarkMode = Theme.of(context).brightness == Brightness.dark;
     bool showWallpaper = !isDarkMode && _wallpaperShow && _wallpaperUrl != null;
@@ -485,6 +491,7 @@ mixin _HomeDashboardViewMixin
                                       username: widget.username,
                                       isLight: isLight,
                                       refreshTrigger: trigger,
+                                      onCountdownAdded: _refreshLetterCountdown,
                                     );
                                   },
                                 ),
@@ -1439,7 +1446,10 @@ mixin _HomeDashboardViewMixin
       onTimeline: (sourceKey) async {
         await PageTransitions.pushFromRect(
           context: context,
-          page: PersonalTimelineScreen(username: widget.username),
+          page: PersonalTimelineScreen(
+            username: widget.username,
+            onCountdownAdded: _refreshLetterCountdown,
+          ),
           sourceKey: sourceKey,
           placeholderIcon: Icons.timeline_rounded,
           sourceColor: Theme.of(context).brightness == Brightness.dark

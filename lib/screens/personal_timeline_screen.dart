@@ -33,6 +33,7 @@ import '../features/finance/screens/finance_home_screen.dart';
 import '../features/finance/services/finance_repository.dart';
 import '../features/finance/services/finance_storage.dart';
 import '../features/habits/repositories/habit_repository.dart';
+import '../features/year_letter/year_letter_entry.dart';
 import 'medal_wall_page.dart';
 import '../utils/calendar_date_math.dart';
 
@@ -93,12 +94,14 @@ class PersonalTimelineScreen extends StatefulWidget {
   final String username;
   final TimelineDimension initialDimension;
   final DateTime? initialDate;
+  final VoidCallback? onCountdownAdded;
 
   const PersonalTimelineScreen({
     super.key,
     required this.username,
     this.initialDimension = TimelineDimension.daily,
     this.initialDate,
+    this.onCountdownAdded,
   });
 
   @override
@@ -261,6 +264,15 @@ class _PersonalTimelineScreenState extends State<PersonalTimelineScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (_dimension == TimelineDimension.yearly)
+                            YearLetterEntry(
+                              username: widget.username,
+                              reportYear: _selectedDate.year,
+                              onCountdownAdded: () {
+                                widget.onCountdownAdded?.call();
+                                if (mounted) _loadData();
+                              },
+                            ),
                           // Animated Content Area
                           AnimatedSwitcher(
                             duration: const Duration(milliseconds: 600),

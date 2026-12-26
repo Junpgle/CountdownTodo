@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../features/year_letter/year_letter_entry.dart';
 import '../models.dart';
 import '../models/home_section_display_options.dart';
 import '../screens/personal_timeline_screen.dart';
@@ -20,6 +21,7 @@ class PersonalTimelineSection extends StatefulWidget {
   final bool isLight;
   final int refreshTrigger;
   final VoidCallback? onTap;
+  final VoidCallback? onCountdownAdded;
   final TimelineDisplayOptions? displayOptionsOverride;
 
   const PersonalTimelineSection({
@@ -28,6 +30,7 @@ class PersonalTimelineSection extends StatefulWidget {
     this.isLight = false,
     this.refreshTrigger = 0,
     this.onTap,
+    this.onCountdownAdded,
     this.displayOptionsOverride,
   });
 
@@ -128,7 +131,10 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
     final colorScheme = Theme.of(context).colorScheme;
     return PageTransitions.pushFromRect(
       context: context,
-      page: PersonalTimelineScreen(username: widget.username),
+      page: PersonalTimelineScreen(
+        username: widget.username,
+        onCountdownAdded: widget.onCountdownAdded,
+      ),
       sourceKey: _cardKey,
       sourceColor: colorScheme.brightness == Brightness.dark
           ? colorScheme.surface
@@ -273,6 +279,22 @@ class _PersonalTimelineSectionState extends State<PersonalTimelineSection> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            YearLetterEntry(
+              username: widget.username,
+              revision: widget.refreshTrigger,
+              onCountdownAdded: widget.onCountdownAdded,
+              onAnnualReport: (year) => Navigator.push(
+                context,
+                PageTransitions.material(
+                  builder: (_) => PersonalTimelineScreen(
+                    username: widget.username,
+                    initialDimension: TimelineDimension.yearly,
+                    initialDate: DateTime(year),
+                    onCountdownAdded: widget.onCountdownAdded,
+                  ),
+                ),
+              ),
+            ),
             // ── 标题栏（与其他板块统一交互与无边框风格） ──
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
