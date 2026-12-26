@@ -1309,10 +1309,32 @@ class TimelineService {
     required DateTime end,
     required DateTime now,
   }) async {
+    final history = await loadHabitHistory(start: start, end: end, now: now);
+    return summarizeHabitProgress(history.progress);
+  }
+
+  /// Shared historical rules and logical periods for the report and year letter.
+  /// [end] is exclusive, including for habits with a non-midnight boundary.
+  Future<
+    ({
+      Map<HabitGoal, List<HabitDayProgress>> progress,
+      Map<String, List<HabitGoalRuleRevision>> rules,
+    })
+  >
+  loadHabitHistory({
+    required DateTime start,
+    required DateTime end,
+    required DateTime now,
+  }) async {
     final goals = await HabitStorage.getHabitGoals(includeArchived: true);
     final startDay = AppTimeFormats.dayStart(start);
     final endDay = AppTimeFormats.localDayStartOffset(end, -1);
-    if (endDay.isBefore(startDay)) return const TimelineHabitSummary();
+    if (goals.isEmpty || endDay.isBefore(startDay)) {
+      return (
+        progress: const <HabitGoal, List<HabitDayProgress>>{},
+        rules: const <String, List<HabitGoalRuleRevision>>{},
+      );
+    }
 
     final rules = await HabitRepository.getRulesForHabits(
       goals.map((habit) => habit.uuid),
@@ -1380,7 +1402,7 @@ class TimelineService {
       }
     }
 
-    return summarizeHabitProgress(progressByHabit);
+    return (progress: progressByHabit, rules: rulesByHabit);
   }
 
   Future<int> _calculateConsecutiveActiveDays(
