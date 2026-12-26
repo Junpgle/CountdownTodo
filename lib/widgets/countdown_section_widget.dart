@@ -132,6 +132,7 @@ Future<void> showCountdownEditorDialog({
   required List<CountdownItem> countdowns,
   required VoidCallback onDataChanged,
   String? selectedTeamUuid,
+  DateTime? initialDate,
   CountdownItem? item,
 }) async {
   final bool isEditing = item != null;
@@ -141,7 +142,9 @@ Future<void> showCountdownEditorDialog({
 
   final titleCtrl = TextEditingController(text: editingItem?.title);
   DateTime selectedDate =
-      editingItem?.targetDate ?? DateTime.now().add(const Duration(days: 1));
+      editingItem?.targetDate ??
+      initialDate ??
+      DateTime.now().add(const Duration(days: 1));
   String? selectedTeamName = editingItem?.teamName;
   if (!isEditing && selectedTeamUuid != null && selectedTeamName == null) {
     selectedTeamName = teams
